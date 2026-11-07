@@ -31,7 +31,6 @@ import { SpendingPie } from "./family-dashboard";
 import { MovementsPanel } from "./family-movements";
 import { HeaderAvatar } from "./header-avatar";
 import { NotificationsPanel } from "./family-notifications";
-import { ProfileCard } from "./profile-card";
 import { QuickActions } from "./family-quick-actions";
 import { BankPanel } from "./family-banks";
 import { InstallApp } from "./mobile";
@@ -676,8 +675,12 @@ export default function FamilyApp() {
                   className="family-card payment-alerts"
                   aria-label="Alarmes e vencimentos"
                 >
+                  <p className="fine">
+                    Receber avisos no app quando algo estiver para vencer. Nenhum
+                    pagamento é feito automaticamente.
+                  </p>
                   <div className="family-section">
-                    <h2>Alarmes e vencimentos</h2>
+                    
                     <button
                       type="button"
                       onClick={() => {
@@ -688,10 +691,7 @@ export default function FamilyApp() {
                       Configurar alarmes
                     </button>
                   </div>
-                  <p className="fine">
-                    Avisos no app e, com sua permissão, no iPhone. Nenhum
-                    pagamento é feito automaticamente.
-                  </p>
+                  
                   {data.cards
                     .filter(
                       (c) =>
@@ -1183,11 +1183,13 @@ export default function FamilyApp() {
         {tab === "us" && periodReady && (
           <div className="profile-cards">
             {preferences && (
-              <ProfileCard
-                title="Meu perfil"
+              <Collapsible
+                variant="card"
+                activeBorder
+                summary="Meu perfil"
                 description="Foto, cores e aparência do app"
-                expanded={profilePanel === "appearance"}
-                onToggle={() => toggleProfile("appearance")}
+                open={profilePanel === "appearance"}
+                onOpenChange={() => toggleProfile("appearance")}
               >
                 <PreferencesPanel
                   key={auth.user.email}
@@ -1201,13 +1203,15 @@ export default function FamilyApp() {
                     window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                 />
-              </ProfileCard>
+              </Collapsible>
             )}
-            <ProfileCard
-              title="Nosso casal"
+            <Collapsible
+                variant="card"
+                activeBorder
+              summary="Nosso casal"
               description="Quem compartilha este espaço com você"
-              expanded={profilePanel === "couple"}
-              onToggle={() => toggleProfile("couple")}
+              open={profilePanel === "couple"}
+              onOpenChange={() => toggleProfile("couple")}
             >
               <section className="family-card">
                 <h2>Um espaço para vocês dois</h2>
@@ -1262,22 +1266,26 @@ export default function FamilyApp() {
                   </Collapsible>
                 )}
               </section>
-            </ProfileCard>
+            </Collapsible>
             {auth.user.administrator && (
-              <ProfileCard
-                title="Administrar famílias"
+              <Collapsible
+                variant="card"
+                activeBorder
+                summary="Administrar famílias"
                 description="Adicionar e consultar os casais convidados"
-                expanded={profilePanel === "administration"}
-                onToggle={() => toggleProfile("administration")}
+                open={profilePanel === "administration"}
+                onOpenChange={() => toggleProfile("administration")}
               >
                 <FamilyAdministration />
-              </ProfileCard>
+              </Collapsible>
             )}
-            <ProfileCard
-              title="Bancos conectados"
+            <Collapsible
+                variant="card"
+                activeBorder
+              summary="Bancos conectados"
               description="Conectar contas e conferir movimentos"
-              expanded={profilePanel === "banks"}
-              onToggle={() => toggleProfile("banks")}
+              open={profilePanel === "banks"}
+              onOpenChange={() => toggleProfile("banks")}
             >
               <BankPanel
                 initialAccount={bankReviewAccount}
@@ -1287,20 +1295,24 @@ export default function FamilyApp() {
                 hidden={hidden}
                 refresh={load}
               />
-            </ProfileCard>
-            <ProfileCard
-              title="Notificações"
+            </Collapsible>
+            <Collapsible
+                variant="card"
+                activeBorder
+              summary="Notificações"
               description="Lembretes e avisos nos seus aparelhos"
-              expanded={profilePanel === "notifications"}
-              onToggle={() => toggleProfile("notifications")}
+              open={profilePanel === "notifications"}
+              onOpenChange={() => toggleProfile("notifications")}
             >
               <NotificationsPanel />
-            </ProfileCard>
-            <ProfileCard
-              title="Privacidade e acesso"
+            </Collapsible>
+            <Collapsible
+                variant="card"
+                activeBorder
+              summary="Privacidade e acesso"
               description="Proteção dos dados, senha e sair da conta"
-              expanded={profilePanel === "privacy"}
-              onToggle={() => toggleProfile("privacy")}
+              open={profilePanel === "privacy"}
+              onOpenChange={() => toggleProfile("privacy")}
             >
               <section className="family-card">
                 <h2>Privacidade</h2>
@@ -1356,15 +1368,17 @@ export default function FamilyApp() {
                   Sair do nosso espaço
                 </button>
               </section>
-            </ProfileCard>
-            <ProfileCard
-              title="Instalar o app"
+            </Collapsible>
+            <Collapsible
+                variant="card"
+                activeBorder
+              summary="Instalar o app"
               description="Adicionar o Entre Nós ao seu aparelho"
-              expanded={profilePanel === "install"}
-              onToggle={() => toggleProfile("install")}
+              open={profilePanel === "install"}
+              onOpenChange={() => toggleProfile("install")}
             >
               <InstallApp />
-            </ProfileCard>
+            </Collapsible>
           </div>
         )}
       </main>

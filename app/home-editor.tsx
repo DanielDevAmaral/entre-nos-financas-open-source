@@ -1,7 +1,6 @@
 "use client";
 import { Button } from "./button";
 import { Collapsible } from "./collapsible";
-import { HomeDisclosure } from "./home-disclosure";
 import {
   Children,
   isValidElement,
@@ -281,14 +280,15 @@ export function HomeLayout({
               {editing ? (
                 block
               ) : (
-                <HomeDisclosure
-                  cardId={id}
-                  title={label}
-                  caption={block.props.caption}
-                  initiallyOpen={id === "fixed" || id === "variable"}
+                <Collapsible
+                  variant="card"
+                  summary={label}
+                  description={block.props.caption}
+                  defaultOpen={id === "fixed" || id === "variable"}
+                  revealOnHash={id === "cards" ? "#card-" : undefined}
                 >
                   {block}
-                </HomeDisclosure>
+                </Collapsible>
               )}
             </div>
           </div>

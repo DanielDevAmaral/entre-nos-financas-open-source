@@ -431,15 +431,107 @@ body {
   display: list-item;
   padding-top: 10px;
 }
-.ui-collapsible > summary {
+.ui-collapsible--inline > summary {
   padding: 12px 14px;
   background: var(--family-soft-strong);
   border: 1px solid var(--family-line);
   border-radius: 12px;
 }
-.ui-collapsible[open] > summary {
+.ui-collapsible--inline[open] > summary {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
+}
+/* Variant card: substitui os antigos HomeDisclosure e ProfileCard. */
+.family-app .ui-collapsible--card {
+  display: block;
+  min-width: 0;
+  border: 1px solid var(--family-line);
+  background: var(--family-surface);
+  border-radius: 20px;
+  margin-bottom: 16px;
+  overflow: clip;
+}
+.family-app .ui-collapsible--card > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 72px;
+  padding: 18px 20px;
+  cursor: pointer;
+  list-style: none;
+  background: var(--family-soft-strong);
+  color: var(--family-text);
+}
+.family-app .ui-collapsible--card > summary::-webkit-details-marker {
+  display: none;
+}
+.ui-collapsible--card .ui-collapsible-heading {
+  min-width: 0;
+}
+.ui-collapsible--card .ui-collapsible-heading strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ui-collapsible--card .ui-collapsible-heading small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--family-muted);
+  margin-top: 5px;
+}
+.ui-collapsible--card .ui-collapsible-chevron {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  transition: transform 180ms ease;
+}
+.ui-collapsible--card[open] > summary .ui-collapsible-chevron {
+  transform: rotate(180deg);
+}
+.family-app .ui-collapsible--card[open] > summary {
+  background: var(--family-accent);
+  color: var(--family-on-accent);
+}
+.ui-collapsible--card[open] .ui-collapsible-heading small {
+  color: inherit;
+  opacity: 0.9;
+}
+.ui-collapsible--card.ui-collapsible--active-border[open] {
+  border-color: var(--family-accent);
+}
+/* O corpo leva o respiro; o card interno perde a casca (sem borda/fundo
+   duplicados) e o padding uniforme vem só daqui. */
+.ui-collapsible--card > .ui-collapsible-body {
+  padding: 18px;
+  min-width: 0;
+}
+.ui-collapsible-body > .family-card,
+.ui-collapsible-body > .family-plan-group,
+.ui-collapsible-body > .family-month-summary {
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+}
+.ui-collapsible-body > .family-card > h2:first-child,
+.ui-collapsible-body > .family-plan-group > .family-group-heading h3 {
+  display: none;
+}
+.ui-collapsible-body > .install-guide {
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ui-collapsible--card .ui-collapsible-chevron {
+    transition: none;
+  }
 }
 .family-card .family-actions {
   margin-bottom: 0;
@@ -2137,24 +2229,23 @@ dialog.guided-tour{position:fixed;inset:0;margin:0;padding:0;border:0;width:100v
 .quick-actions-list .quick-action{opacity:0;transform:translateY(22px) scale(.92);transform-origin:28px center;transition:transform 220ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease}.family-quick-actions[data-open=true] .quick-action{opacity:1;transform:translateY(0) scale(1)}.family-quick-actions[data-open=true] .quick-action:nth-child(2){transition-delay:45ms}.family-quick-actions[data-open=true] .quick-action:nth-child(1){transition-delay:90ms}
 @media(prefers-reduced-motion:reduce){.quick-actions-list .quick-action{transition:none}}
 
-.profile-cards{display:grid;gap:16px;min-width:0}.profile-card{min-width:0;border:1px solid var(--family-line);background:var(--family-surface);border-radius:20px;box-shadow:0 3px 12px #00000005;overflow:clip}.profile-card[data-expanded=true]{border-color:var(--family-accent)}
-.family-app .profile-card-title{margin:0;font-family:inherit}.family-app .profile-card-title>button{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:90px;padding:20px;text-align:left;border:0;border-radius:20px;background:transparent;color:var(--family-text);white-space:normal}.profile-card-title button>span{min-width:0}.profile-card-title strong{display:block;font-size:16px;font-weight:650;line-height:1.4;overflow-wrap:anywhere}.profile-card-title small{display:block;font-size:12px;font-weight:400;line-height:1.5;color:var(--family-muted);margin-top:5px}.profile-card-title svg{width:22px;height:22px;flex:none;transition:transform 180ms ease}.profile-card[data-expanded=true]>.profile-card-title svg{transform:rotate(180deg)}
-.profile-card-body{padding:0 20px 20px;animation:profile-reveal 160ms ease}.profile-card-body[hidden]{display:none}.profile-card-body>.family-card{padding:0;margin:0;border:0;box-shadow:none;background:transparent;border-radius:0}.profile-card-body>.family-card>h2:first-child{display:none}.profile-card-body>.family-card>p:first-of-type{margin-top:0}.profile-card-body>.install-guide{margin:0}.profile-card-body form{min-width:0}
-@keyframes profile-reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){.profile-card-body{animation:none}.profile-card-title svg{transition:none}}
+.profile-cards{display:grid;gap:16px;min-width:0}
+
+
+
 
 .notification-device{border:1px solid var(--family-line);border-radius:14px;background:var(--family-soft);padding:14px;margin:16px 0}.notification-device strong{font-size:14px}.notification-device p{font-size:13px;line-height:1.6;margin:8px 0 0}.notification-settings .family-actions{flex-wrap:wrap}.notification-settings .family-actions button{flex:1 1 180px;white-space:normal;min-height:48px}.notification-settings details{margin-top:16px}.notification-settings summary{min-height:44px;padding:12px 0;cursor:pointer}.notification-settings li{line-height:1.6;margin-bottom:10px}
 
-.home-disclosure{padding:0;overflow:clip}.family-app .home-disclosure-heading{margin:0}.family-app .home-disclosure-heading>button{display:flex;justify-content:space-between;align-items:center;width:100%;padding:18px 20px;gap:14px;text-align:left;white-space:normal;border:0;border-radius:18px;background:transparent;color:var(--family-text);font-size:16px;font-weight:650;min-height:64px}.home-disclosure-heading button>span{min-width:0;overflow-wrap:anywhere}.home-disclosure-heading small{display:block;font-size:12px;font-weight:400;line-height:1.5;color:var(--family-muted);margin-top:6px}.home-disclosure-heading svg{width:22px;height:22px;flex:none;transition:transform 160ms ease}.home-disclosure[data-expanded=true]>.home-disclosure-heading svg{transform:rotate(180deg)}.home-disclosure-body{padding:0 18px 18px;min-width:0}.home-disclosure-body[hidden]{display:none}.home-disclosure-body>.family-card,.home-disclosure-body>.family-plan-group,.home-disclosure-body>.family-month-summary{margin:0;border:0;box-shadow:none;padding:0;background:transparent;border-radius:0}.home-disclosure-body>.family-card>h2:first-child,.home-disclosure-body>.family-plan-group>.family-group-heading h3{display:none}.personal-home:not(.is-editing) .personal-home-block:has(.home-disclosure-body:empty){display:none}
+.personal-home:not(.is-editing) .personal-home-block:has(.ui-collapsible-body:empty){display:none}
 .credit-total{display:grid;gap:7px;margin:4px 0 16px}.credit-total small{font-size:12px;color:var(--family-muted)}.credit-total>strong{font-size:28px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.credit-distribution{display:flex;height:18px;border-radius:12px;background:var(--family-soft);overflow:hidden;margin:12px 0}.credit-distribution>span{height:100%;flex:none}.card-color-0{background:#8c765e}.card-color-1{background:#648b79}.card-color-2{background:#7488ab}.card-color-3{background:#a17e9a}.card-color-4{background:#b18a50}
 .credit-account>summary.credit-bank-summary{display:flex;align-items:center;gap:10px;list-style:none;min-height:70px;padding:12px 0;cursor:pointer}.credit-bank-summary::-webkit-details-marker{display:none}.credit-bank-dot{width:12px;height:12px;flex:none;border-radius:50%}.credit-bank-summary>span:nth-child(2){flex:1;min-width:0}.credit-bank-summary strong{font-size:13px;overflow-wrap:anywhere}.credit-bank-summary>strong{max-width:40%;text-align:right;font-variant-numeric:tabular-nums}.credit-bank-summary small{display:block;font-size:11px;color:var(--family-muted);line-height:1.5;margin-top:5px}.credit-bank-summary:after{content:'⌄';flex:none;color:var(--family-muted)}.credit-account[open]>.credit-bank-summary:after{content:'⌃'}.credit-bank-detail{padding:8px 0 10px}.credit-account{padding:0}
-@media(prefers-reduced-motion:reduce){.home-disclosure-heading svg{transition:none}}
+
 
 /* The personal accent is the primary action color and the secondary surface color. */
 .family-app,.family-login{--family-soft:color-mix(in srgb,var(--family-accent) 17%,var(--family-surface));--family-soft-strong:color-mix(in srgb,var(--family-accent) 28%,var(--family-surface));--family-line:color-mix(in srgb,var(--family-accent) 28%,var(--family-surface));background:color-mix(in srgb,var(--family-accent) 7%,var(--family-bg))}
 .family-app .primary,.family-login .primary,.family-app .family-actions .primary{background:var(--family-accent);border-color:var(--family-accent);color:var(--family-on-accent)}
 .family-app .family-nav{background:color-mix(in srgb,var(--family-accent) 9%,var(--family-surface));border-top-color:var(--family-line)}.family-app .family-nav button[aria-current]{background:var(--family-accent);color:var(--family-on-accent)}
-.family-app .home-disclosure-heading>button,.family-app .profile-card-title>button{background:var(--family-soft-strong)}.family-app .home-disclosure[data-expanded=true]>.home-disclosure-heading>button,.family-app .profile-card[data-expanded=true]>.profile-card-title>button{background:var(--family-accent);color:var(--family-on-accent)}.home-disclosure[data-expanded=true]>.home-disclosure-heading small,.profile-card[data-expanded=true]>.profile-card-title small{color:inherit;opacity:.9}
+
 .family-app .family-period-pill{background:var(--family-soft);border-color:var(--family-line)}.family-app :focus-visible{outline-color:color-mix(in srgb,var(--family-accent) 65%,var(--family-text))}.family-app input[type=checkbox],.family-app input[type=radio]{accent-color:var(--family-accent)}.family-app .card-color-0{background:var(--family-accent)}.family-header .personal-avatar{width:36px;height:36px;object-fit:cover;border-radius:50%;display:block;flex:none}.family-header .family-icon:has(.personal-avatar){padding:4px}
 /* Unified month controls, aligned with the home cards. */
 .month-controls{display:grid;gap:10px;margin:4px 0 20px;padding:10px;border:1px solid var(--family-line);border-radius:22px;background:var(--family-surface)}.month-control-bar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px}.family-app .month-control-bar>button{min-height:44px;border:0;background:transparent;color:var(--family-text);padding:8px;font-size:26px;border-radius:14px}.family-app .month-control-bar>.month-control-title{font-size:15px;font-weight:650;display:flex;justify-content:center;align-items:center;gap:8px;text-transform:capitalize}.month-control-title span:first-child{overflow-wrap:anywhere}.month-control-title span:last-child{font-size:16px;color:var(--family-muted)}.month-plan-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--family-soft);padding:4px;border-radius:14px}.family-app .month-plan-tabs>button{min-height:40px;border:0;background:transparent;font-size:12px;padding:8px 4px;border-radius:11px;color:var(--family-muted)}.family-app .month-plan-tabs>button[aria-pressed=true]{background:var(--family-surface);color:var(--family-text);box-shadow:0 1px 5px #0000000d;font-weight:650}.family-logo img{display:block;border-radius:24%;object-fit:cover}.family-header .family-logo{display:grid;place-items:center}
