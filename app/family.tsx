@@ -387,7 +387,9 @@ export default function FamilyApp() {
       <main className="family-login">
         <h1>Preparando nosso mês…</h1>
         {banner}
-        <button onClick={() => void load()}>Tentar novamente</button>
+        <Button type="button" onClick={() => void load()}>
+          Tentar novamente
+        </Button>
       </main>
     );
   const periodReady =
@@ -457,14 +459,15 @@ export default function FamilyApp() {
     timeZone: "UTC",
   }).format(new Date(month + "-01T12:00:00Z"));
   const periodControl = (
-    <button
+    <Button
+      type="button"
       className="family-period-chip"
       aria-label={`Escolher mês: ${monthTitle}`}
       onClick={() => open("period")}
     >
       <span>{monthTitle}</span>
       <span aria-hidden="true">⌄</span>
-    </button>
+    </Button>
   );
   const extras = data.state.events.filter((e) => e.sources.length === 0);
   const unresolved = data.state.bankRows.filter((r) => !r.recorded).length;
@@ -493,15 +496,17 @@ export default function FamilyApp() {
                     ? "Panorama"
                     : "Movimentos"}
         </h1>
-        <button
+        <Button
+          type="button"
           className="family-icon"
           onClick={() => setHidden(!hidden)}
           aria-label={hidden ? "Mostrar valores" : "Ocultar valores"}
           aria-pressed={hidden}
         >
           <FamilyIcon name="eye" />
-        </button>
-        <button
+        </Button>
+        <Button
+          type="button"
           className="family-icon"
           data-tour="profile"
           aria-label="Nosso espaço e configurações"
@@ -512,7 +517,7 @@ export default function FamilyApp() {
             hasPhoto={preferences?.has_photo ?? false}
             revision={preferences?.revision ?? 0}
           />
-        </button>
+        </Button>
       </header>
       <main id="family-content" className="family-main">
         {!["us", "month", "help"].includes(tab) && (
@@ -523,11 +528,12 @@ export default function FamilyApp() {
           <div className="family-period-loading" role="status">
             <span>Carregando o mês selecionado…</span>
             {error && (
-              <button
+              <Button
+                type="button"
                 onClick={() => void load().catch((e) => setError(e.message))}
               >
                 Tentar novamente
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -538,14 +544,14 @@ export default function FamilyApp() {
               aria-label="Mês e contas do planejamento"
             >
               <div className="month-control-bar" data-tour="month">
-                <button
+                <Button
                   type="button"
                   aria-label="Mês anterior"
                   onClick={() => setMonth(moveMonth(month, -1))}
                 >
                   ‹
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   className="month-control-title"
                   aria-label={`Escolher mês: ${monthTitle}`}
@@ -553,14 +559,14 @@ export default function FamilyApp() {
                 >
                   <span>{monthTitle}</span>
                   <span aria-hidden="true">⌄</span>
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
                   aria-label="Próximo mês"
                   onClick={() => setMonth(moveMonth(month, 1))}
                 >
                   ›
-                </button>
+                </Button>
               </div>
               <div
                 className="month-plan-tabs"
@@ -572,14 +578,14 @@ export default function FamilyApp() {
                   ["open", "Em aberto"],
                   ["done", "Concluídas"],
                 ].map(([value, label]) => (
-                  <button
+                  <Button
                     type="button"
                     key={value}
                     aria-pressed={filter === value}
                     onClick={() => setFilter(value)}
                   >
                     {label}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </section>
@@ -681,7 +687,7 @@ export default function FamilyApp() {
                   </p>
                   <div className="family-section">
                     
-                    <button
+                    <Button
                       type="button"
                       onClick={() => {
                         setProfilePanel("notifications");
@@ -689,7 +695,7 @@ export default function FamilyApp() {
                       }}
                     >
                       Configurar alarmes
-                    </button>
+                    </Button>
                   </div>
                   
                   {data.cards
@@ -721,7 +727,7 @@ export default function FamilyApp() {
                   {data.cards
                     .filter((c) => c.projection && !c.projection.needs_review)
                     .map((c) => (
-                      <button
+                      <Button
                         type="button"
                         className="payment-alert"
                         key={"card-cycle-" + c.id}
@@ -742,10 +748,10 @@ export default function FamilyApp() {
                           {money(c.projection!.total_cents, currency, hidden)}
                           <small>estimativa</small>
                         </span>
-                      </button>
+                      </Button>
                     ))}
                   {reminders.dated.slice(0, 3).map((r) => (
-                    <button
+                    <Button
                       type="button"
                       className={"payment-alert alert-" + r.urgency}
                       key={r.id}
@@ -767,7 +773,7 @@ export default function FamilyApp() {
                         </small>
                       </span>
                       <span>{money(r.remaining_cents, currency, hidden)}</span>
-                    </button>
+                    </Button>
                   ))}
                   {!reminders.dated.length && (
                     <p className="fine">
@@ -784,7 +790,7 @@ export default function FamilyApp() {
                       }
                     >
                       {reminders.missingDates.map((r) => (
-                        <button
+                        <Button
                           type="button"
                           className="payment-alert"
                           key={r.id}
@@ -797,7 +803,7 @@ export default function FamilyApp() {
                         >
                           {r.label}
                           <span>Definir data</span>
-                        </button>
+                        </Button>
                       ))}
                     </Collapsible>
                   )}
@@ -863,9 +869,11 @@ export default function FamilyApp() {
                               (i.status === "done" ? "is-done" : "")
                             }
                           >
-                            <button
+                            <Button
+                              type="button"
                               className="family-check"
-                              disabled={busy || auth.user?.role === "reader"}
+                              disabled={auth.user?.role === "reader"}
+                              busy={busy}
                               aria-label={
                                 (i.status === "done"
                                   ? "Reabrir "
@@ -880,8 +888,9 @@ export default function FamilyApp() {
                                   : i.purpose === "income"
                                     ? "↓"
                                     : "○"}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
+                              type="button"
                               className="family-item-body"
                               onClick={() => open("item", i)}
                             >
@@ -929,7 +938,7 @@ export default function FamilyApp() {
                                   </span>
                                 )}
                               </span>
-                            </button>
+                            </Button>
                             <strong className="family-amount">
                               {money(i.planned_cents, currency, hidden)}
                             </strong>
@@ -943,10 +952,12 @@ export default function FamilyApp() {
                           </p>
                         )}
                       </div>
-                      <button
+                      <Button
+                        type="button"
                         className="family-plan-add"
                         aria-label={group.action}
-                        disabled={busy || auth.user?.role === "reader"}
+                        disabled={auth.user?.role === "reader"}
+                        busy={busy}
                         onClick={() => {
                           open(
                             "item",
@@ -965,7 +976,7 @@ export default function FamilyApp() {
                         }}
                       >
                         ＋ {group.action}
-                      </button>
+                      </Button>
                     </section>
                   </HomeBlock>
                 );
@@ -987,8 +998,10 @@ export default function FamilyApp() {
               plano, sem duplicar os movimentos.
             </p>
             {!items.length && (
-              <button
-                disabled={busy || auth.user?.role === "reader"}
+              <Button
+                type="button"
+                disabled={auth.user?.role === "reader"}
+                busy={busy}
                 onClick={() =>
                   void work(async () => {
                     await api("routine/copy", {
@@ -1000,7 +1013,7 @@ export default function FamilyApp() {
                 }
               >
                 Usar planejamento do mês anterior
-              </button>
+              </Button>
             )}
             {items.some((i) => i.source_line_id) && (
               <p className="family-footnote">
@@ -1261,7 +1274,9 @@ export default function FamilyApp() {
                           required
                         />
                       </Field>
-                      <button disabled={busy}>Criar acesso dela</button>
+                      <Button type="submit" disabled={busy}>
+                        Criar acesso dela
+                      </Button>
                     </form>
                   </Collapsible>
                 )}
@@ -1352,11 +1367,14 @@ export default function FamilyApp() {
                         required
                       />
                     </Field>
-                    <button disabled={busy}>Salvar nova senha</button>
+                    <Button type="submit" disabled={busy}>
+                      Salvar nova senha
+                    </Button>
                   </form>
                 </Collapsible>
-                <button
-                  disabled={busy}
+                <Button
+                  type="button"
+                  busy={busy}
                   onClick={() =>
                     void work(async () => {
                       await api("auth/logout", {});
@@ -1366,7 +1384,7 @@ export default function FamilyApp() {
                   }
                 >
                   Sair do nosso espaço
-                </button>
+                </Button>
               </section>
             </Collapsible>
             <Collapsible
@@ -1422,7 +1440,8 @@ export default function FamilyApp() {
         aria-label="Áreas da família"
       >
         {tabs.map(([id, label, icon]) => (
-          <button
+          <Button
+            type="button"
             key={id}
             aria-current={tab === id ? "page" : undefined}
             onClick={() => navigate(id)}
@@ -1431,7 +1450,7 @@ export default function FamilyApp() {
               <FamilyIcon name={icon} />
             </span>
             {label}
-          </button>
+          </Button>
         ))}
       </nav>
       <dialog
@@ -1462,30 +1481,33 @@ export default function FamilyApp() {
                       ? "Ajustar nosso plano"
                       : "Planejar um compromisso"}
           </h2>
-          <button
+          <Button
+            type="button"
             aria-label="Fechar"
-            disabled={busy}
+            busy={busy}
             onClick={() => setModal(null)}
           >
             ✕
-          </button>
+          </Button>
         </div>
         {modal === "period" && (
           <div className="family-period-options">
             <div className="family-period-step">
-              <button
+              <Button
+                type="button"
                 aria-label="Mês anterior"
                 onClick={() => setMonth(moveMonth(month, -1))}
               >
                 ‹
-              </button>
+              </Button>
               <strong>{monthTitle}</strong>
-              <button
+              <Button
+                type="button"
                 aria-label="Próximo mês"
                 onClick={() => setMonth(moveMonth(month, 1))}
               >
                 ›
-              </button>
+              </Button>
             </div>
             <Field label="Ir para outro mês">
               <input
@@ -1503,14 +1525,15 @@ export default function FamilyApp() {
             <Button variant="primary" onClick={() => setModal(null)}>
               Ver este mês
             </Button>
-            <button
+            <Button
+              type="button"
               onClick={() => {
                 setMonth(today().slice(0, 7));
                 setModal(null);
               }}
             >
               Voltar ao mês atual
-            </button>
+            </Button>
           </div>
         )}
         {modal === "entry" && (
@@ -1522,9 +1545,9 @@ export default function FamilyApp() {
             >
               Já recebi · registrar entrada
             </Button>
-            <button onClick={() => open("item", null, "income")}>
+            <Button type="button" onClick={() => open("item", null, "income")}>
               Vou receber · planejar entrada
-            </button>
+            </Button>
             <p className="fine">
               Se a entrada já existe no extrato ou no plano, atualize o item
               existente para evitar duplicar.
