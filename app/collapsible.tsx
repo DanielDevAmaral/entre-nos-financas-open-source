@@ -31,14 +31,17 @@ export function Collapsible({
   defaultOpen = false,
   onOpenChange,
   children,
+  className,
   ...rest
 }: CollapsibleProps) {
   const controlled = open !== undefined;
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const isOpen = controlled ? open : internalOpen;
+  const classes = ["ui-collapsible", className].filter(Boolean).join(" ");
   return (
     <details
       {...rest}
+      className={classes}
       open={isOpen}
       onToggle={(e) => {
         const next = e.currentTarget.open;
