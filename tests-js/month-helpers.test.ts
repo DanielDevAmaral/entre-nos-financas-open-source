@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ddmm, monthLabel, toReais, toWholeReais } from "../app/month/format.ts";
 import { CARDS_LABEL, NO_CATEGORY_LABEL, categoryColor, flowCategory } from "../app/month/palette.ts";
-import { confidenceTone, gapSentence, lowDayCaption } from "../app/month/copy.ts";
+import { confidenceTone, gapHref, gapSentence, lowDayCaption } from "../app/month/copy.ts";
+import { gapRows } from "../app/month/rows.ts";
 import { wireToView } from "../app/projection-view.ts";
 import type { ProjectionMonthWire, ProjectionFlowWire } from "../src/server/projection.ts";
 
@@ -136,5 +137,28 @@ test("wireToView: current recorta pelo horizonte e pelo mês pedido", () => {
   assert.deepEqual(
     view!.upcoming.map((u) => u.key),
     ["item:in-month"],
+  );
+});
+
+test("gapHref: destino por tipo de lacuna", () => {
+  assert.equal(gapHref("stale-balance"), "/?view=us#family-banks");
+  assert.equal(gapHref("income"), "/?view=us#family-banks");
+  assert.equal(gapHref("bill"), "/?view=month");
+  assert.equal(gapHref("other"), undefined);
+});
+
+test("gapRows: cada linha leva o href do seu tipo de lacuna", () => {
+  const rows = gapRows(
+    [
+      { key: "income:x", reason: "", impactCents: "unbounded" },
+      { key: "stale:saldo:1", reason: "", impactCents: "500" },
+      { key: "bill:2", reason: "", impactCents: "400" },
+      { key: "zzz", reason: "Confira isto", impactCents: "300" },
+    ],
+    "BRL",
+  );
+  assert.deepEqual(
+    rows.map((r) => r.href),
+    ["/?view=us#family-banks", "/?view=us#family-banks", "/?view=month", undefined],
   );
 });

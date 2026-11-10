@@ -2923,6 +2923,15 @@ dialog.guided-tour{position:fixed;inset:0;margin:0;padding:0;border:0;width:100v
   align-items: center;
   font-size: 13px;
 }
+/* Row com href (ex.: Precisa de você): link sem cara de link, foco visível */
+a.ds-row {
+  color: inherit;
+  text-decoration: none;
+}
+a.ds-row:focus-visible {
+  outline: 2px solid var(--family-accent);
+  outline-offset: 2px;
+}
 .ds-row.bordered {
   padding: 11px 0;
   border-top: 1px solid var(--family-line);

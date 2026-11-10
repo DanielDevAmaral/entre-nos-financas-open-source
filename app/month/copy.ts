@@ -50,6 +50,20 @@ export const GAP_TITLE: Record<Exclude<GapKind, "other">, string> = {
   bill: "Confira o valor da fatura",
 };
 
+/** Destino de cada lacuna: onde a pessoa resolve a pendência. "other" não tem
+ *  lugar certo, então fica sem link. */
+export function gapHref(kind: GapKind): string | undefined {
+  switch (kind) {
+    case "stale-balance":
+    case "income":
+      return "/?view=us#family-banks";
+    case "bill":
+      return "/?view=month";
+    case "other":
+      return undefined;
+  }
+}
+
 /** "No pior dia (DD/MM), o saldo chega a R$ X." — mesma frase repetida 3x nos
  *  estados de StatBanner da projeção. */
 export function lowDayCaption(

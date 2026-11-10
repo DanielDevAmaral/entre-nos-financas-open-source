@@ -11,7 +11,7 @@ import { formatted } from "../../src/domain/format.ts";
 import type { MonthlyItem } from "../../src/server/routine.ts";
 import type { MonthAnalysis } from "../month-analysis.ts";
 import { pendingGaps, type ProjectionView } from "../projection-view.ts";
-import { GAP_TITLE } from "./copy.ts";
+import { GAP_TITLE, gapHref } from "./copy.ts";
 import { ddmm, toReais, toWholeReais } from "./format.ts";
 import { categoryColor, flowCategory } from "./palette.ts";
 
@@ -59,6 +59,7 @@ export function gapRows(gaps: ProjectionView["gaps"], currency: Currency): RowPr
         ? "Sem isso, a gente não consegue calcular o mês."
         : `Pode mudar o saldo em ${formatted(g.impactCents, currency)}.`,
     bordered: true,
+    href: gapHref(g.kind),
   }));
 }
 

@@ -29,6 +29,8 @@ export type RowProps = Toned & {
   trail?: RowTrail;
   /** Borda superior (linhas separadas). */
   bordered?: boolean;
+  /** Com href a linha inteira vira um link (o texto do link é o conteúdo). */
+  href?: string;
 };
 
 function isTonedTrail(t: RowTrail): t is { value: ReactNode; tone?: Tone } {
@@ -53,6 +55,7 @@ export function Row({
   children,
   trail,
   bordered,
+  href,
 }: RowProps) {
   let lead: ReactNode = null;
   if (sw != null) {
@@ -82,9 +85,16 @@ export function Row({
     ) : (
       <span className="ds-row-trail">{trail}</span>
     );
+  } else if (href) {
+    trailNode = (
+      <span className="ds-row-trail" aria-hidden="true">
+        ›
+      </span>
+    );
   }
-  return (
-    <div className={cx("ds-row", bordered && "bordered")}>
+  const className = cx("ds-row", bordered && "bordered");
+  const content = (
+    <>
       <span className="ds-row-lead">{lead}</span>
       <span className="ds-row-main">
         {title ? <b>{title}</b> : null}
@@ -92,6 +102,13 @@ export function Row({
         {children}
       </span>
       {trailNode}
-    </div>
+    </>
+  );
+  return href ? (
+    <a className={className} href={href}>
+      {content}
+    </a>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }
