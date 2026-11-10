@@ -2382,7 +2382,7 @@ body {
 .family-app label.manual-card-paid{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:10px;min-height:44px}.family-app .manual-card-paid input[type="checkbox"]{width:22px;height:22px;min-width:22px;margin:0;flex:none}
 
 /* Individual preferences: touch-first controls and private profile. */
-.personal-home{display:grid;gap:20px;min-width:0}.personal-home-block{min-width:0}.personal-home-block:empty{display:none}
+.personal-home{display:grid;gap:20px;min-width:0;margin-top:20px}.personal-home-block{min-width:0}.home-card-preview>.ds-panel:last-child{margin-bottom:0}.personal-home-block:empty{display:none}
 .personal-home-block>.family-card,.personal-home-block>.family-plan-group,.personal-home-block>.family-month-summary{margin:0}
 .personal-home-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px}
 .personal-avatar{width:32px;height:32px;object-fit:cover;border-radius:50%}
