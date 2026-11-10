@@ -150,8 +150,7 @@ export default function FamilyApp() {
   const [modal, setModal] = useState<
       "item" | "movement" | "check" | "entry" | "period" | null
     >(null),
-    [selected, setSelected] = useState<Item | null>(null),
-    [filter, setFilter] = useState("all");
+    [selected, setSelected] = useState<Item | null>(null);
   const [bankReviewAccount, setBankReviewAccount] = useState("");
   const [profilePanel, setProfilePanel] = useState<string | null>(null);
   const toggleProfile = (panel: string) =>
@@ -620,26 +619,6 @@ export default function FamilyApp() {
                 onNext={() => setMonth(moveMonth(month, 1))}
                 onLabelClick={() => open("period")}
               />
-              <div
-                className="month-plan-tabs"
-                role="group"
-                aria-label="Filtrar contas do plano"
-              >
-                {[
-                  ["all", "Todas"],
-                  ["open", "Em aberto"],
-                  ["done", "Concluídas"],
-                ].map(([value, label]) => (
-                  <button
-                    type="button"
-                    key={value}
-                    aria-pressed={filter === value}
-                    onClick={() => setFilter(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
             </section>
             <HeroBlock model={monthModel} currency={currency} />
             <HomeLayout
@@ -822,13 +801,7 @@ export default function FamilyApp() {
                     }) === group.id
                   );
                 });
-                const shown = groupItems.filter(
-                  (i) =>
-                    filter === "all" ||
-                    (filter === "done"
-                      ? i.status === "done"
-                      : i.status !== "done"),
-                );
+                const shown = groupItems;
                 return (
                   <HomeBlock cardId={group.id as HomeCardId} key={group.id}>
                     <section
