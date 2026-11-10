@@ -180,3 +180,60 @@ test("home editing moves only visible cards and retains hidden cards without los
   assert.deepEqual([...last].sort(), [...base].sort());
   assert.equal(reorderCard(base, "summary", "summary"), base);
 });
+
+test("readPreferences normalizes a legacy 9-id card_order read from the database, appending the 4 new month-block ids at the end", async () => {
+  const db = await openDatabase();
+  try {
+    const ownerId = await createFamily(db, {
+      name: "Teste",
+      familyName: "Casa",
+      email: "prefs-legacy@example.invalid",
+      password: "Sintetica!2026abcd",
+    });
+    const familyId = (
+      await db.query<{ household_id: string }>(
+        "SELECT household_id FROM members WHERE user_id=$1",
+        [ownerId],
+      )
+    ).rows[0].household_id;
+    const u = {
+      userId: ownerId,
+      familyId,
+      name: "Teste",
+      email: "prefs-legacy@example.invalid",
+      role: "owner",
+    } as Identity;
+    const legacyOrder = [
+      "alerts",
+      "categories",
+      "summary",
+      "receipts",
+      "cards",
+      "income",
+      "fixed",
+      "variable",
+      "saving",
+    ];
+    // Grava direto no banco (não via savePreferences) uma linha como a de um
+    // usuário de antes da Etapa 3: 9 ids, satisfazendo o CHECK ainda vigente
+    // na migration 015 (jsonb_array_length(card_order)=9).
+    await asUser(db, ownerId, (tx) =>
+      tx.query(
+        "INSERT INTO user_preferences(user_id,card_order,hidden_cards) VALUES($1,$2::jsonb,$3::jsonb)",
+        [ownerId, JSON.stringify(legacyOrder), JSON.stringify(["cards"])],
+      ),
+    );
+    const p = await readPreferences(db, u);
+    assert.equal(p.card_order.length, 13);
+    assert.deepEqual(p.card_order.slice(0, 9), legacyOrder);
+    assert.deepEqual(p.card_order.slice(9), [
+      "upcoming",
+      "pending",
+      "path",
+      "composition",
+    ]);
+    assert.deepEqual(p.hidden_cards, ["cards"]);
+  } finally {
+    await db.close();
+  }
+});
