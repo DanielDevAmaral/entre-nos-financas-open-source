@@ -39,6 +39,7 @@ import { FamilyIcon, FuturePanel, HelpPanel } from "./family-extras";
 import type { ProjectionMonthWire } from "../src/server/projection.ts";
 import { buildMonthModel } from "./month/model.ts";
 import { HeroBlock } from "./month/blocks/hero-block.tsx";
+import { MonthHeader } from "./month/blocks/month-header.tsx";
 import { categoryIconFor } from "./month/blocks/icon.tsx";
 import { CopilotScreen } from "./copilot/copilot-screen.tsx";
 import { MONTH_BLOCKS, MONTH_BLOCK_ORDER } from "./month/blocks/registry.ts";
@@ -538,6 +539,11 @@ export default function FamilyApp() {
     mode: screen.mode,
     iconFor: categoryIconFor,
   });
+  // Saudação do cabeçalho do mês: os membros do casal (buscados só na aba
+  // "Nosso espaço") quando já chegaram; senão, só a pessoa logada.
+  const greetPeople = (members.length > 0 ? members : [auth.user]).map(
+    (m) => ({ name: m.name }),
+  );
   return (
     <div className={`family-app${tab === "help" ? " is-chat" : ""}`}>
       <a className="skip-link" href="#family-content">
@@ -603,31 +609,17 @@ export default function FamilyApp() {
               className="month-controls"
               aria-label="Mês e contas do planejamento"
             >
-              <div className="month-control-bar" data-tour="month">
-                <button
-                  type="button"
-                  aria-label="Mês anterior"
-                  onClick={() => setMonth(moveMonth(month, -1))}
-                >
-                  ‹
-                </button>
-                <button
-                  type="button"
-                  className="month-control-title"
-                  aria-label={`Escolher mês: ${monthTitle}`}
-                  onClick={() => open("period")}
-                >
-                  <span>{monthTitle}</span>
-                  <span aria-hidden="true">⌄</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label="Próximo mês"
-                  onClick={() => setMonth(moveMonth(month, 1))}
-                >
-                  ›
-                </button>
-              </div>
+              <MonthHeader
+                people={greetPeople}
+                label={monthTitle}
+                caption={screen.statusWord ?? monthModel.defaultStepperCaption}
+                prevLabel="Mês anterior"
+                nextLabel="Próximo mês"
+                labelAriaLabel={`Escolher mês: ${monthTitle}`}
+                onPrev={() => setMonth(moveMonth(month, -1))}
+                onNext={() => setMonth(moveMonth(month, 1))}
+                onLabelClick={() => open("period")}
+              />
               <div
                 className="month-plan-tabs"
                 role="group"

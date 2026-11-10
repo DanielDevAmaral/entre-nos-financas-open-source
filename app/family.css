@@ -2644,6 +2644,15 @@ dialog.guided-tour{position:fixed;inset:0;margin:0;padding:0;border:0;width:100v
   color: var(--family-muted);
   margin-top: 1px;
 }
+/* Label clicável (onLabelClick): mesmo texto, agora um <button>. Anula o
+   reset genérico de .ds-stepper button (grid, largura e altura fixas) para
+   manter o layout do span original. */
+.ds-stepper .ds-stepper-label-button {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0;
+}
 
 /* P5 Panel */
 .ds-panel {

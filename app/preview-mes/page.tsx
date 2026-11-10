@@ -259,6 +259,7 @@ export default function PreviewMes() {
             month={month}
             currency={currency}
             onMoveMonth={setMonth}
+            people={[{ name: user.name }]}
             balanceCents={balanceCents}
             projection={screen.view}
             mode={screen.mode}

@@ -13,6 +13,12 @@ type StepperProps = {
   nextLabel?: string;
   onPrev?: () => void;
   onNext?: () => void;
+  /** Presente: o label vira um botão focável (mesmas classes de texto) que
+   *  dispara isto ao ser clicado — ex.: abrir o seletor de período. Ausente:
+   *  nada muda, o label continua um texto simples. */
+  onLabelClick?: () => void;
+  /** aria-label do botão do label, quando onLabelClick está presente. */
+  labelAriaLabel?: string;
 };
 
 /**
@@ -28,7 +34,15 @@ export function Stepper({
   nextLabel = "Próximo",
   onPrev,
   onNext,
+  onLabelClick,
+  labelAriaLabel,
 }: StepperProps) {
+  const labelContent = (
+    <>
+      <b>{label}</b>
+      {caption != null ? <small>{caption}</small> : null}
+    </>
+  );
   return (
     <div className="ds-stepper">
       <button
@@ -39,10 +53,18 @@ export function Stepper({
       >
         ‹
       </button>
-      <span className="ds-stepper-label">
-        <b>{label}</b>
-        {caption != null ? <small>{caption}</small> : null}
-      </span>
+      {onLabelClick ? (
+        <button
+          type="button"
+          className="ds-stepper-label ds-stepper-label-button"
+          aria-label={labelAriaLabel}
+          onClick={onLabelClick}
+        >
+          {labelContent}
+        </button>
+      ) : (
+        <span className="ds-stepper-label">{labelContent}</span>
+      )}
       <button
         type="button"
         disabled={!canNext}

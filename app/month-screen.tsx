@@ -8,8 +8,7 @@
 // do registry, na ordem de MONTH_BLOCK_ORDER.
 import type { Currency } from "../src/domain/finance.ts";
 import type { MonthlyItem } from "../src/server/routine.ts";
-import { Stepper } from "./ds/stepper.tsx";
-import { AvatarCluster } from "./ds/avatar-cluster.tsx";
+import { MonthHeader, type MonthHeaderPerson } from "./month/blocks/month-header.tsx";
 import type { ProjectionMode, ProjectionView } from "./projection-view.ts";
 import { monthLabel } from "./month/format.ts";
 import { buildMonthModel, type Category } from "./month/model.ts";
@@ -24,6 +23,9 @@ type MonthScreenProps = {
   month: string;
   currency: Currency;
   onMoveMonth: (month: string) => void;
+  /** Pessoas da saudação do cabeçalho ("Oi, A e B"). Pelo menos uma — a
+   *  pessoa logada, no mínimo. */
+  people: MonthHeaderPerson[];
   /** Saldo total das contas (centavos), pro bloco "Caminho do saldo".
    *  Ausente/null: placeholder honesto, sem inventar projeção. */
   balanceCents?: string | null;
@@ -43,6 +45,7 @@ export function MonthScreen({
   month,
   currency,
   onMoveMonth,
+  people,
   balanceCents,
   projection,
   mode = "current",
@@ -60,16 +63,8 @@ export function MonthScreen({
   });
   return (
     <div className="ds-list ds-stagger">
-      <div className="ds-greet">
-        <p className="ds-greet-hello">Oi, Aléxia e Alline 👋</p>
-        <AvatarCluster
-          people={[
-            { initial: "A", color: "var(--family-cat-6)" },
-            { initial: "A", color: "var(--family-cat-4)" },
-          ]}
-        />
-      </div>
-      <Stepper
+      <MonthHeader
+        people={people}
         label={monthLabel(month)}
         caption={statusWord ?? model.defaultStepperCaption}
         prevLabel="Mês anterior"
