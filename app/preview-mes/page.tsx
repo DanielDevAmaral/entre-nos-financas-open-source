@@ -8,18 +8,11 @@
 // "pisca" dos dados.
 import { useEffect, useState, type FormEvent } from "react";
 import { MonthScreen } from "../month-screen.tsx";
-import type { ProjectionView } from "../projection-view.ts";
+import { wireToView } from "../projection-view.ts";
 import { useAuth } from "../hooks/use-auth.ts";
 import { useMonth } from "../hooks/use-month.ts";
 import { useMonthData } from "../hooks/use-month-data.ts";
 import { monthMode } from "../../src/domain/projection-month.ts";
-import {
-  inMonth,
-  summarizeCategories,
-  summarizeFlowBuckets,
-  summarizeUpcoming,
-  withinHorizon,
-} from "../projection-view.ts";
 import { api } from "../lib/api.ts";
 import type { Currency } from "../../src/domain/finance.ts";
 
@@ -67,72 +60,18 @@ export default function PreviewMes() {
       })()
     : null;
 
-  // Projeção de caixa (motor F0/F1): converte o retrato do coletor (ProjectionWire,
-  // já em centavos-string no fio — ver src/server/projection.ts) para o
-  // ProjectionView que a tela consome. F2: usamos `shown` do coletor (o número
-  // de "quanto dá pra gastar"), que o motor SÓ preenche nos estados com folga
-  // calculável (COM_RESSALVA/CONFIRMADO); nos demais vem null e a tela mostra a
-  // palavra do estado em vez de um número — nunca fabricamos "0", que o
-  // MonthScreen pintaria como alarme falso de "Sem espaço". horizonEnd (fim da
-  // janela) alimenta o rótulo "Livre até DD/MM". Os
-  // baldes de "Seu mês" e a lista "O que vem" reusam summarizeFlowBuckets /
-  // summarizeUpcoming (app/projection-view.ts) — a MESMA soma/ordenação que
-  // toProjectionView usa — em vez de reimplementar ou zerar os valores aqui.
-  // O coletor devolve fluxos além de horizonEnd (o motor os ignora no saldo);
-  // a tela recorta igual ao motor para as somas baterem com o herói.
-  // Só confia na projeção quando é do mês pedido (evita a velha durante o
-  // fetch). closed/unavailable não têm flows/series: nada é montado.
+  // Projeção de caixa (motor F0/F1): converte o retrato do coletor
+  // (ProjectionMonthWire, já em centavos-string no fio — ver
+  // src/server/projection.ts) para o ProjectionView que a tela consome.
+  // wireToView (app/projection-view.ts) faz a conversão — inclui o recorte de
+  // horizonte/mês e a regra "só confia na projeção do mês pedido, em modo
+  // current/future" (evita a velha durante o fetch; closed/unavailable não
+  // têm flows/series). `projectionReady` (só o mês, qualquer modo) ainda serve
+  // pra decidir screenMode/statusWord abaixo, que valem mesmo em closed/
+  // unavailable.
   const projectionReady =
     !!projection && projection.monthStart === month + "-01";
-  const fullProjection =
-    projectionReady &&
-    (projection.mode === "current" || projection.mode === "future")
-      ? projection
-      : null;
-  const horizonFlows = fullProjection
-    ? withinHorizon(fullProjection.flows, fullProjection.horizonEnd)
-    : [];
-  // Os três resumos (Seu mês, O que vem, Composição) olham só o mês pedido; a
-  // curva, o pior dia e o número do topo seguem na janela do horizonte.
-  const monthFlows = fullProjection
-    ? inMonth(horizonFlows, fullProjection.monthStart, fullProjection.monthEnd)
-    : [];
-  const projectionView: ProjectionView | null = fullProjection
-    ? {
-        hero: {
-          availableCents: fullProjection.shown,
-          nextIncomeDate: fullProjection.nextIncomeDate,
-          horizonEnd: fullProjection.horizonEnd,
-          state: fullProjection.state,
-          low: {
-            day: fullProjection.low.cons.day,
-            cents: fullProjection.low.cons.cents,
-          },
-        },
-        flow: summarizeFlowBuckets(monthFlows),
-        upcoming: summarizeUpcoming(monthFlows),
-        categories: summarizeCategories(monthFlows),
-        path: fullProjection.series.map((p) => ({
-          day: p.day,
-          cents: p.cons,
-        })),
-        gaps: fullProjection.gaps.map((g) => ({
-          key: g.key,
-          reason: g.reason,
-          impactCents: g.impact,
-        })),
-        // future: saldo previsto no 1º dia do mês (startCents, pode ser null:
-        // nunca fabricamos 0). current: saldo de partida do motor, como antes.
-        start:
-          fullProjection.mode === "future"
-            ? { cents: fullProjection.startCents, date: fullProjection.monthStart }
-            : {
-                cents: fullProjection.sConf,
-                date: fullProjection.snapshotDate,
-              },
-        deficit: fullProjection.deficit,
-      }
-    : null;
+  const projectionView = wireToView(projection, month);
 
   // Modo da tela: com projeção do mês, o do servidor manda. Se a projeção falhou
   // (null e não carregando), deriva localmente pelo mesmo cálculo do servidor

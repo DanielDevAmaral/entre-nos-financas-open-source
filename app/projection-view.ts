@@ -8,6 +8,8 @@ import type {
   ConfidenceState,
   Gap,
 } from "../src/domain/projection-confidence.ts";
+import type { ProjectionMonthWire } from "../src/server/projection.ts";
+import { flowCategory, NO_CATEGORY_LABEL } from "./month/palette.ts";
 
 // View-model PURO da tela Mês: adapta o resultado do motor de caixa
 // (ConfidenceResult + fluxos conciliados) numa estrutura pronta pra renderizar,
@@ -149,8 +151,7 @@ export function summarizeCategories<T extends FlowLike>(
   const byLabel = new Map<string, bigint>();
   for (const f of flows) {
     if (f.direction !== "out") continue;
-    const label =
-      f.category ?? (f.key.startsWith("bill:") ? "Cartões" : "Sem categoria");
+    const label = flowCategory(f) ?? NO_CATEGORY_LABEL;
     byLabel.set(label, (byLabel.get(label) ?? 0n) + BigInt(f.cons.cents));
   }
   return [...byLabel.entries()]
@@ -293,5 +294,50 @@ export function visibleBlocks(mode: ProjectionMode): {
     gaps: showAll,
     path: showAll,
     notice: !showAll,
+  };
+}
+
+// Converte o retrato do coletor do mês (ProjectionMonthWire, já em
+// centavos-string — ver src/server/projection.ts) no ProjectionView que a
+// tela consome. Só confia na projeção quando é do mês pedido (evita a velha
+// durante o fetch) e o modo é current/future (closed/unavailable não têm
+// flows/série no coletor). Extraído de preview-mes/page.tsx (Etapa 1): mesma
+// lógica, sem repetir por tela que precisar da projeção de um mês.
+export function wireToView(
+  wire: ProjectionMonthWire | null,
+  month: string,
+): ProjectionView | null {
+  if (!wire || wire.monthStart !== month + "-01") return null;
+  if (wire.mode !== "current" && wire.mode !== "future") return null;
+
+  const horizonFlows = withinHorizon(wire.flows, wire.horizonEnd);
+  // Os três resumos (Seu mês, O que vem, Composição) olham só o mês pedido; a
+  // curva, o pior dia e o número do topo seguem na janela do horizonte.
+  const monthFlows = inMonth(horizonFlows, wire.monthStart, wire.monthEnd);
+
+  return {
+    hero: {
+      availableCents: wire.shown,
+      nextIncomeDate: wire.nextIncomeDate,
+      horizonEnd: wire.horizonEnd,
+      state: wire.state,
+      low: { day: wire.low.cons.day, cents: wire.low.cons.cents },
+    },
+    flow: summarizeFlowBuckets(monthFlows),
+    upcoming: summarizeUpcoming(monthFlows),
+    categories: summarizeCategories(monthFlows),
+    path: wire.series.map((p) => ({ day: p.day, cents: p.cons })),
+    gaps: wire.gaps.map((g) => ({
+      key: g.key,
+      reason: g.reason,
+      impactCents: g.impact,
+    })),
+    // future: saldo previsto no 1º dia do mês (startCents, pode ser null:
+    // nunca fabricamos 0). current: saldo de partida do motor, como antes.
+    start:
+      wire.mode === "future"
+        ? { cents: wire.startCents, date: wire.monthStart }
+        : { cents: wire.sConf, date: wire.snapshotDate },
+    deficit: wire.deficit,
   };
 }
