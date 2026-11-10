@@ -62,7 +62,11 @@ export function HomeLayout({
     return () => cancelAnimationFrame(frame);
   }, [dragging]);
   const blocks = Children.toArray(children).filter(
-      isValidElement<{ cardId: HomeCardId; caption?: string }>,
+      isValidElement<{
+        cardId: HomeCardId;
+        caption?: string;
+        collapsible?: boolean;
+      }>,
     ),
     p = editing ? draft : preferences;
   const visible = p.card_order.filter((id) => !p.hidden_cards.includes(id));
@@ -275,7 +279,7 @@ export function HomeLayout({
               </div>
             )}
             <div className="home-card-preview" inert={editing}>
-              {editing ? (
+              {editing || block.props.collapsible === false ? (
                 block
               ) : (
                 <HomeDisclosure

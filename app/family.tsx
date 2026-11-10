@@ -1008,7 +1008,7 @@ export default function FamilyApp() {
               {MONTH_BLOCK_ORDER.map((id) => {
                 const { Component } = MONTH_BLOCKS[id];
                 return (
-                  <HomeBlock cardId={id} key={id}>
+                  <HomeBlock cardId={id} collapsible={false} key={id}>
                     <Component model={monthModel} currency={currency} />
                   </HomeBlock>
                 );

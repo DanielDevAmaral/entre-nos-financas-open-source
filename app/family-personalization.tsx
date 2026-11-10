@@ -12,6 +12,9 @@ export function HomeBlock({
 }: {
   cardId: HomeCardId;
   caption?: string;
+  // Read by HomeLayout: false renders the block always open, without the
+  // collapsible HomeDisclosure wrapper (default true).
+  collapsible?: boolean;
   children: ReactNode;
 }) {
   return <>{children}</>;
