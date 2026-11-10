@@ -42,6 +42,11 @@ import { HeroBlock } from "./month/blocks/hero-block.tsx";
 import { categoryIconFor } from "./month/blocks/icon.tsx";
 import { CopilotScreen } from "./copilot/copilot-screen.tsx";
 import { MONTH_BLOCKS, MONTH_BLOCK_ORDER } from "./month/blocks/registry.ts";
+import { useRefreshOnReturn } from "./hooks/use-refresh-on-return.ts";
+import {
+  useBankReadDue,
+  notifyBanksUpdated,
+} from "./hooks/use-bank-read-due.ts";
 import {
   balanceCentsFor,
   projectionScreen,
@@ -267,29 +272,13 @@ export default function FamilyApp() {
       requestSequence.current++;
     };
   }, [load]);
-  useEffect(() => {
-    if (!auth?.user || auth.user.role === "reader") return;
-    let ended = false;
-    const read = async () => {
-      for (let i = 0; i < 5 && !ended; i++) {
-        const result = await api<{ checked: number; failed: number }>(
-          "banks/read-due",
-          {},
-        ).catch(() => null);
-        if (!result || (!result.checked && !result.failed)) break;
-        if (result.checked && !ended) {
-          await load().catch(() => {});
-          window.dispatchEvent(new Event("family-banks-updated"));
-        }
-      }
-    };
-    void read();
-    const timer = window.setInterval(() => void read(), 30 * 60 * 1000);
-    return () => {
-      ended = true;
-      window.clearInterval(timer);
-    };
-  }, [auth?.user?.email, auth?.user?.role, load]);
+  // Leitura dos bancos só dispara o evento; useRefreshOnReturn escuta o evento
+  // e chama load() uma única vez (sem carregar 2x).
+  useBankReadDue(
+    !!auth?.user && auth.user.role !== "reader",
+    notifyBanksUpdated,
+  );
+  useRefreshOnReturn(load, !!auth?.user);
   async function work(
     action: () => Promise<void>,
     message = "Salvo para vocês dois.",

@@ -11,6 +11,11 @@ import { MonthScreen } from "../month-screen.tsx";
 import { useAuth } from "../hooks/use-auth.ts";
 import { useMonth } from "../hooks/use-month.ts";
 import { useMonthData } from "../hooks/use-month-data.ts";
+import { useRefreshOnReturn } from "../hooks/use-refresh-on-return.ts";
+import {
+  useBankReadDue,
+  notifyBanksUpdated,
+} from "../hooks/use-bank-read-due.ts";
 import { api } from "../lib/api.ts";
 import type { Currency } from "../../src/domain/finance.ts";
 import {
@@ -29,6 +34,10 @@ export default function PreviewMes() {
     currency,
     !!user,
   );
+
+  // Atualiza sozinha: ao voltar para a aba e quando os bancos são relidos.
+  useBankReadDue(!!user && user.role !== "reader", notifyBanksUpdated);
+  useRefreshOnReturn(reloadMonth, !!user);
 
   // Guard do family.tsx: só confia nos itens quando o `data` em mãos é do mês
   // e da moeda pedidos (sem isso, mostra itens do mês errado durante o fetch).
