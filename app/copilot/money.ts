@@ -13,6 +13,11 @@ export function signedMoney(money: Money, value: bigint): string {
   return (value < 0n ? "−" : "+") + money(abs);
 }
 
+// Centavos -> texto no formato que a API aceita ("150,00").
+export function apiAmount(cents: bigint): string {
+  return `${cents / 100n},${(cents % 100n).toString().padStart(2, "0")}`;
+}
+
 // Cores fixas por posição do objetivo, matizes alternados (tokens do tema).
 export const GOAL_COLORS = [
   "var(--family-cat-4)",

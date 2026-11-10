@@ -7,6 +7,8 @@ import { ddmm } from "../month/format.ts";
 import { useCopilot } from "../hooks/use-copilot.ts";
 import { moneyOf } from "./money.ts";
 import { TotalPanel } from "./total-panel.tsx";
+import { MoneyHero } from "./money-hero.tsx";
+import { NextStep } from "./next-step.tsx";
 import { GoalCard } from "./goal-card.tsx";
 import { InvestmentsPanel } from "./investments-panel.tsx";
 import { BillsPanel } from "./bills-panel.tsx";
@@ -20,8 +22,11 @@ export function CopilotScreen({
   hidden: boolean;
   reader: boolean;
 }) {
-  const { goals, investments, bills, error, reload, write } = useCopilot(today);
+  const { copilot, goals, investments, bills, error, reload, write } =
+    useCopilot(today);
   const money = moneyOf(hidden);
+  const listed =
+    goals?.find((g) => g.id === copilot?.goal?.id) ?? null;
   return (
     <div className="ds-list ds-stagger cop-screen">
       <Stepper label="Copiloto" caption={`Hoje, ${ddmm(today)}`} canPrev={false} canNext={false} />
@@ -37,6 +42,18 @@ export function CopilotScreen({
         <p role="status" className="ds-caption">
           Carregando suas reservas…
         </p>
+      )}
+      {copilot && (
+        <>
+          <MoneyHero copilot={copilot} money={money} />
+          <NextStep
+            copilot={copilot}
+            listed={listed}
+            money={money}
+            reader={reader}
+            write={write}
+          />
+        </>
       )}
       {goals && (
         <>

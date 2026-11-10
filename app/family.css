@@ -3193,3 +3193,5 @@ a.ds-row:focus-visible {
 .personal-home:not(.is-editing) .personal-home-block:has(> .home-card-preview:empty) {
   display: none;
 }
+.family-app .cop-amount { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; margin-top: 10px; }
+.family-app .cop-amount output { text-align: center; font-family: var(--family-font-numeric); font-size: 24px; font-weight: 600; }

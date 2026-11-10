@@ -25,6 +25,7 @@ import {
   type CycleStatus,
 } from "../domain/reserve.ts";
 import type { ConfidenceState } from "../domain/projection-confidence.ts";
+import { breakdown, type Breakdown } from "../domain/copilot-breakdown.ts";
 
 type Plan = {
   id: string;
@@ -58,6 +59,7 @@ export type Copilot = {
   action: NextAction;
   overspent: Overspent[];
   overdue: OverdueItem[];
+  breakdown: Breakdown;
 };
 
 type Wire<T> = T extends bigint
@@ -185,5 +187,12 @@ export async function readCopilot(
     action,
     overspent: spend.overspent,
     overdue,
+    breakdown: breakdown({
+      today,
+      sConf: report.sConf,
+      flows: report.flows,
+      low: report.low.cons,
+      margin,
+    }),
   };
 }

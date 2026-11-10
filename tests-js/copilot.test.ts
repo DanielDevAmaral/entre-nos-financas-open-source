@@ -16,6 +16,7 @@ import {
   savePlan,
 } from "../src/server/reserves.ts";
 import { readReserves, saveGoalLocation } from "../src/server/reserve-goal.ts";
+import { addMovement } from "../src/server/reserve-movements.ts";
 import { UserError } from "../src/server/imports.ts";
 
 const TODAY = "2026-11-09";
@@ -161,6 +162,13 @@ test("renda detectada, histórico e saldo: decide com metade da capacidade arred
     expected < room ? expected : (room / 1000n) * 1000n,
   );
   assert.equal(c.goal, null);
+  // "Como chegamos nesse valor" fecha com o livre mostrado.
+  const b = c.breakdown;
+  assert.equal(b.livre, c.livre);
+  assert.equal(
+    b.start + b.income - b.bills - b.everyday - b.reserve + b.adjust - b.margin,
+    c.livre,
+  );
   const wire = toCopilotWire(c);
   assert.equal(typeof wire.livre, "string");
   assert.equal(typeof wire.margin, "string");
@@ -182,6 +190,21 @@ test("plano combinado e não separado com data de hoje: separate", async () => {
   assert.equal(c.action.kind, "separate");
   assert.equal(c.goal?.plan?.remaining, 10000n);
   assert.equal(c.goal?.cycle, "planned");
+  assert.equal(c.breakdown.reserve, 10000n, "plano não separado aparece na conta");
+
+  // "Já separei": depósito ligado ao plano zera o que falta e sai do separate.
+  await saveGoalLocation(db, user, { goal_id: goal.id, location: "elsewhere", version: goal.version });
+  await addMovement(db, user, {
+    goal_id: goal.id,
+    plan_id: planId,
+    kind: "deposit",
+    amount: "100,00",
+    date: TODAY,
+  });
+  const separated = await readCopilot(db, user, { today: TODAY });
+  assert.equal(separated.goal?.plan?.remaining, 0n);
+  assert.equal(separated.goal?.cycle, "done");
+  assert.notEqual(separated.action.kind, "separate");
 });
 
 test("sem saldo informado: need_data com lacuna de saldo", async () => {

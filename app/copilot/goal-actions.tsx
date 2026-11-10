@@ -47,8 +47,14 @@ export function GoalActions({
     const parsed = parseAmount(value, form === "withdrawal" ? balance : null, money);
     if (!parsed.ok) return setError(parsed.error);
     const amount = money(parsed.cents);
+    // Guardar com plano do mês combinado conta para esse plano.
+    const plan = goal.current_plan;
+    const planId =
+      form === "deposit" && plan && plan.planned_cents !== "0"
+        ? plan.id
+        : undefined;
     void run(
-      { kind: form, goal_id: goal.id, amount: parsed.value },
+      { kind: form, goal_id: goal.id, amount: parsed.value, plan_id: planId },
       form === "deposit"
         ? `${amount} guardados. Fica aguardando o extrato.`
         : `Retirada de ${amount} registrada. Fica aguardando o extrato.`,
