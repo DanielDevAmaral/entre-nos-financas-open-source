@@ -34,6 +34,8 @@ export type ReconcileInput = {
   bills: BillInput[];
   scheduled: ScheduledInput[];
   receipts: ReceiptInput[];
+  // Só o Copiloto: recebimento de hoje ainda não detectado não conta no cons.
+  strictToday?: boolean;
 };
 
 export function reconcile(input: ReconcileInput): ReconciledFlow[] {
@@ -74,7 +76,7 @@ export function reconcile(input: ReconcileInput): ReconciledFlow[] {
     flows.push(...reconcileScheduled(item, today));
 
   for (const item of input.receipts)
-    flows.push(...reconcileReceipt(item, today));
+    flows.push(...reconcileReceipt(item, today, input.strictToday === true));
 
   // Determinístico: ordenar por key. Keys duplicadas são erro de domínio.
   flows.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

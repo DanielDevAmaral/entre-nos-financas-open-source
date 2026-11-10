@@ -82,21 +82,33 @@ export async function readCashSnapshot(
 // Configuração financeira da família para o motor: colchão (cushion) e a
 // declaração de "não tenho renda". Sem linha configurada, cushion 0 e declaração
 // falsa (padrão da migration).
-export type FinanceSettings = { cushion: bigint; noIncomeDeclared: boolean };
+export type FinanceSettings = {
+  cushion: bigint;
+  noIncomeDeclared: boolean;
+  everydayWeekly: bigint | null;
+};
 
 export async function readFinanceSettings(
   tx: Transaction,
   familyId: string,
 ): Promise<FinanceSettings> {
   const row = (
-    await tx.query<{ cushion_cents: string; no_income_declared: boolean }>(
-      "SELECT cushion_cents::text,no_income_declared FROM household_finance_settings WHERE household_id=$1",
+    await tx.query<{
+      cushion_cents: string;
+      no_income_declared: boolean;
+      everyday_weekly_cents: string | null;
+    }>(
+      "SELECT cushion_cents::text,no_income_declared,everyday_weekly_cents::text FROM household_finance_settings WHERE household_id=$1",
       [familyId],
     )
   ).rows[0];
   return {
     cushion: row ? BigInt(row.cushion_cents) : 0n,
     noIncomeDeclared: row?.no_income_declared ?? false,
+    everydayWeekly:
+      row?.everyday_weekly_cents == null
+        ? null
+        : BigInt(row.everyday_weekly_cents),
   };
 }
 

@@ -2,15 +2,19 @@ import { asUser, type Database } from "./db.ts";
 import type { Transaction } from "@electric-sql/pglite";
 import type { Identity } from "./auth.ts";
 import { dateOnly } from "../domain/finance.ts";
+import { addDays } from "../domain/day.ts";
 import { resolveCategory } from "./assisted.ts";
 import { reconcile } from "../domain/projection-reconcile.ts";
 import type { Quality, ReconciledFlow } from "../domain/projection-reconcile.ts";
 import {
   assessConfidence,
+  groupGaps,
   type ConfidenceState,
   type Gap,
   type GapFlow,
 } from "../domain/projection-confidence.ts";
+import { everydayFlows } from "../domain/everyday.ts";
+import { readEverydayRates } from "./projection-reads-everyday.ts";
 import type { DayPoint } from "../domain/projection.ts";
 import {
   STATUS_WORD,
@@ -29,6 +33,11 @@ import {
   stalenessFrom,
 } from "./projection-reads-cash.ts";
 import { readBills } from "./projection-reads-bills.ts";
+import { readReserve } from "./projection-reads-reserve.ts";
+import {
+  reconcileReserve,
+  reserveCushion,
+} from "../domain/projection-reserve.ts";
 import { readRecurrenceFlows } from "./projection-reads-recurrences.ts";
 import {
   readItems,
@@ -70,6 +79,9 @@ export type ProjectionReport = {
     cons: { day: string; cents: bigint };
   };
   deficit: { cents: bigint; day: string } | null;
+  // Colchão efetivo que o motor descontou (margem + reserva guardada na
+  // própria conta). Exposto para quem precisa da mesma margem sem recalcular.
+  cushion: bigint;
 };
 
 // Tipo de FIO (wire): mesmo retrato acima, mas com todo valor monetário em
@@ -198,15 +210,13 @@ export function toProjectionWire(report: ProjectionReport): ProjectionWire {
   };
 }
 
+const NO_EVERYDAY_HISTORY = {
+  key: "everyday:sem-historico",
+  reason: "Ainda não há histórico suficiente para estimar o gasto do dia a dia.",
+};
+
 const HORIZON_CAP_DAYS = 62;
 const HORIZON_FALLBACK_DAYS = 31;
-
-// Soma dias a uma data ISO (sem fuso: âncora meio-dia UTC, como o motor).
-function addDays(day: string, days: number): string {
-  const d = new Date(day + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 
 // horizonEnd = véspera do SEGUNDO recebimento futuro (limitado a today+62).
 // Sem um segundo recebimento futuro, today+31. Nunca antes de today.
@@ -352,6 +362,9 @@ async function resolveFlowNames(
       const label = incLabel.get(id);
       if (label) labelByKey.set(key, label);
       // renda é direction 'in': category null.
+    } else if (key.startsWith("day:")) {
+      labelByKey.set(key, "Gasto do dia a dia");
+      categoryByKey.set(key, "Dia a dia");
     } else if (key.startsWith("cardplan:")) {
       labelByKey.set(key, "Compras de cartão previstas");
       // category = null.
@@ -370,10 +383,15 @@ async function readToday(tx: Transaction): Promise<string> {
   ).rows[0].today;
 }
 
+// `copilot` liga o que só o Copiloto usa: gasto do dia a dia estimado e a
+// reserva. A aba Mês (default) mantém o cálculo pelos itens reais, sem essas
+// estimativas, para não mudar os números que ela já mostrava.
+type ProjectionOpts = { today?: string; horizonEnd?: string; copilot?: boolean };
+
 export async function readProjection(
   db: Database,
   user: Identity,
-  opts: { today?: string; horizonEnd?: string } = {},
+  opts: ProjectionOpts = {},
 ): Promise<ProjectionReport> {
   return (await readProjectionRaw(db, user, opts)).report;
 }
@@ -389,16 +407,15 @@ type RawProjection = {
 async function readProjectionRaw(
   db: Database,
   user: Identity,
-  opts: { today?: string; horizonEnd?: string } = {},
+  opts: ProjectionOpts = {},
 ): Promise<RawProjection> {
+  const copilot = opts.copilot === true;
   return asUser(db, user.userId, async (tx) => {
     const today = opts.today ?? (await readToday(tx));
     dateOnly(today);
 
-    const { cushion, noIncomeDeclared } = await readFinanceSettings(
-      tx,
-      user.familyId,
-    );
+    const settings = await readFinanceSettings(tx, user.familyId);
+    const { noIncomeDeclared } = settings;
 
     const hasIncomeRule =
       (
@@ -414,9 +431,14 @@ async function readProjectionRaw(
     const monthKey = today.slice(0, 7);
     const months = [monthKey, nextMonth(monthKey)];
 
+    const reserve = copilot
+      ? await readReserve(tx, { familyId: user.familyId, months })
+      : null;
+    const cushion = settings.cushion + (reserve ? reserveCushion(reserve) : 0n);
+
     const [items, bills, scheduled, receipts] = await Promise.all([
       readItems(tx, user.familyId, months),
-      readBills(tx, user.familyId, competence, months),
+      readBills(tx, user.familyId, competence, months, copilot),
       readScheduled(tx, user.familyId, snapshot.snapshotDate),
       readReceipts(tx, user.familyId, today),
     ]);
@@ -428,15 +450,6 @@ async function readProjectionRaw(
           receipts.filter((r) => !r.detected).map((r) => r.expected),
         );
 
-    const reconciled = reconcile({
-      today,
-      snapshotDate: snapshot.snapshotDate ?? today,
-      items,
-      bills,
-      scheduled,
-      receipts,
-    });
-
     // Recorrências previstas pelo histórico (F0c): entram como fluxos extras,
     // antes da confiabilidade e da ordenação por data.
     const recurrences = await readRecurrenceFlows(
@@ -446,7 +459,54 @@ async function readProjectionRaw(
       today,
       months,
     );
-    const flows = [...reconciled, ...recurrences.flows];
+
+    // Gasto do dia a dia ainda não feito (só Copiloto): PIX/débito por dia,
+    // cartão na fatura.
+    const rates = copilot
+      ? await readEverydayRates(tx, {
+          familyId: user.familyId,
+          today,
+          recurrenceKeys: recurrences.flows.map((f) => f.key),
+          declaredWeekly: settings.everydayWeekly,
+        })
+      : null;
+    const everyday: ReconciledFlow[] = rates
+      ? everydayFlows({
+          today,
+          horizonEnd,
+          cash: rates.cash,
+          cards: new Map(
+            [...rates.cards].map(([card, rate]) => [
+              card,
+              { rate, versions: competence.versions.get(card) ?? [] },
+            ]),
+          ),
+        })
+      : [];
+    const noEverydayHistory =
+      rates !== null && !rates.cash && rates.cards.size === 0;
+
+    const reconciled = reconcile({
+      today,
+      snapshotDate: snapshot.snapshotDate ?? today,
+      items,
+      bills,
+      scheduled,
+      receipts,
+      strictToday: copilot,
+    });
+    const reserveFlows = reserve
+      ? reconcileReserve(
+          { today, snapshotDate: snapshot.snapshotDate ?? today },
+          reserve,
+        )
+      : [];
+    const flows = [
+      ...reconciled,
+      ...recurrences.flows,
+      ...everyday,
+      ...reserveFlows,
+    ];
 
     // Defasagem do saldo (staleness): dias desde o snapshot e a taxa diária de
     // gasto estimada pela média recente. Sem snapshot (nenhuma conta com data
@@ -465,11 +525,18 @@ async function readProjectionRaw(
       cushion,
       sConf: snapshot.sConf,
       flows: gapFlows,
-      unbounded: snapshot.unbounded,
+      unbounded: noEverydayHistory
+        ? [...snapshot.unbounded, NO_EVERYDAY_HISTORY]
+        : snapshot.unbounded,
       hasIncomeRule,
       noIncomeDeclared,
       staleness: staleness ?? undefined,
     });
+    const everydayGroup = {
+      prefix: "day:",
+      key: "everyday",
+      reason: "Gasto do dia a dia estimado pelas últimas semanas.",
+    };
 
     // Data do próximo salário: o MENOR recebimento previsto futuro (>today)
     // ainda não detectado (ordenado asc). null quando não há nenhum — a tela
@@ -487,7 +554,16 @@ async function readProjectionRaw(
       user.familyId,
       flows,
       months,
-      recurrences.names,
+      {
+        labelByKey: new Map([
+          ...recurrences.names.labelByKey,
+          ...(reserve?.names.labelByKey ?? []),
+        ]),
+        categoryByKey: new Map([
+          ...recurrences.names.categoryByKey,
+          ...(reserve?.names.categoryByKey ?? []),
+        ]),
+      },
     );
 
     // Fluxos ordenados por data (nom), depois por key para desempate estável.
@@ -512,13 +588,14 @@ async function readProjectionRaw(
         state: assessment.state,
         shown: assessment.shown,
         nextIncomeDate,
-        gaps: assessment.gaps,
-        needed: assessment.needed,
+        gaps: groupGaps(assessment.gaps, everydayGroup),
+        needed: groupGaps(assessment.needed, everydayGroup),
         flows: byDate,
         names,
         series: compressSeries(assessment.result.series),
         low: assessment.result.low,
         deficit: assessment.result.deficit,
+        cushion,
       },
       rawSeries: assessment.result.series,
       cushion,

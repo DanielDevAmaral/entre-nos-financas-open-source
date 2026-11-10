@@ -92,6 +92,40 @@ function stalenessFlow(
   };
 }
 
+function compareGaps(a: Gap, b: Gap): number {
+  if (a.impact !== b.impact) {
+    if (a.impact === "unbounded") return -1;
+    if (b.impact === "unbounded") return 1;
+    return a.impact > b.impact ? -1 : 1;
+  }
+  return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+}
+
+// Junta as lacunas cuja key começa com `prefix` numa só (impacto somado),
+// mantendo a ordenação de assessConfidence.
+export function groupGaps(
+  gaps: readonly Gap[],
+  group: { prefix: string; key: string; reason: string },
+): Gap[] {
+  const members = gaps.filter((g) => g.key.startsWith(group.prefix));
+  if (members.length === 0) return [...gaps];
+  let impact: bigint | "unbounded" = 0n;
+  for (const g of members)
+    impact =
+      impact === "unbounded" || g.impact === "unbounded"
+        ? "unbounded"
+        : impact + g.impact;
+  const merged: Gap = {
+    key: group.key,
+    quality: "estimated",
+    impact,
+    reason: group.reason,
+  };
+  return [...gaps.filter((g) => !g.key.startsWith(group.prefix)), merged].sort(
+    compareGaps,
+  );
+}
+
 export function assessConfidence(input: ConfidenceInput): ConfidenceResult {
   // Fonte de fluxos: os informados + o fluxo de defasagem quando o saldo está
   // vencido (days > 0). Não muta o input.
@@ -160,14 +194,7 @@ export function assessConfidence(input: ConfidenceInput): ConfidenceResult {
 
   // Ordenação determinística: impacto desc, depois key asc. 'unbounded' vem
   // antes de qualquer impacto numérico (incerteza sem teto pesa mais).
-  gaps.sort((a, b) => {
-    if (a.impact !== b.impact) {
-      if (a.impact === "unbounded") return -1;
-      if (b.impact === "unbounded") return 1;
-      return a.impact > b.impact ? -1 : 1;
-    }
-    return a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
-  });
+  gaps.sort(compareGaps);
 
   const hasUnbounded = gaps.some((gap) => gap.impact === "unbounded");
   const hasPositiveGap = gaps.some(

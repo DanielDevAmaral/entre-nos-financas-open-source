@@ -65,13 +65,17 @@ export function reconcileScheduled(
 export function reconcileReceipt(
   item: ReceiptInput,
   today: Day,
+  strictToday = false,
 ): ReconciledFlow[] {
   if (item.detected) return [];
   const expected = dateOnly(item.expected);
   const key = `inc:${item.id}`;
   const source = key;
-  if (expected < today) {
-    // Atrasado: nom entra em today com o valor, cons entra em today com 0.
+  const late = expected < today;
+  // strictToday (só Copiloto): previsto para hoje sem janela e não detectado
+  // ainda pode não ter caído, então não conta no cons (igual ao atrasado).
+  if (late || (strictToday && expected === today && item.windowEnd === null)) {
+    // Nom entra em today com o valor, cons entra em today com 0.
     return [
       inFlow(
         key,
@@ -81,7 +85,9 @@ export function reconcileReceipt(
         0n,
         "inconsistent",
         [source],
-        "Recebimento previsto atrasado; ainda não detectado.",
+        late
+          ? "Recebimento previsto atrasado; ainda não detectado."
+          : "Recebimento previsto para hoje; ainda não detectado.",
       ),
     ];
   }

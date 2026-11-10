@@ -1,0 +1,179 @@
+import type { Transaction } from "@electric-sql/pglite";
+import { economicEffect, type Kind } from "../domain/finance.ts";
+import { AUTO_OUTFLOW_SQL } from "../domain/bank-analysis.ts";
+import { merchantKey, resolveCategory } from "./assisted.ts";
+import type { CardMeta } from "./card-competence.ts";
+
+// Fonte única de "gasto já realizado": eventos aprovados + o que o banco já
+// trouxe e ainda está pendente. Só leitura, por família (RLS + household_id).
+
+export type PendingCardPurchase = {
+  description: string;
+  amount_cents: string;
+  transaction_date: string;
+  local_account_id: string;
+  bank_account_id: string;
+  account_name: string;
+  card_meta: CardMeta | null;
+};
+
+export type AutoCountedChecking = {
+  description: string;
+  amount_cents: string;
+  local_account_id: string;
+  transaction_date: string;
+};
+
+export type RealizedSpend = {
+  date: string;
+  cents: bigint;
+  scope: string;
+  merchant: string;
+  categoryName: string | null;
+  source: "event" | "pending";
+};
+
+type Window = { familyId: string; from: string; to: string };
+
+export async function readPendingCardPurchases(
+  tx: Transaction,
+  p: Window & { accountId?: string | null },
+): Promise<PendingCardPurchase[]> {
+  return (
+    await tx.query<PendingCardPurchase>(
+      `SELECT t.description,t.amount_cents::text,t.transaction_date::text,t.local_account_id,t.bank_account_id,a.name AS account_name,t.card_meta
+               FROM bank_transactions t
+               JOIN accounts a ON a.id=t.local_account_id
+               WHERE t.household_id=$1 AND a.kind='card'
+                 AND t.status='pending' AND t.event_id IS NULL
+                 AND NOT t.changed AND NOT t.missing
+                 AND t.currency='BRL' AND t.amount_cents<>0
+                 AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')
+                 AND NOT (t.operation_type ~* 'PAGAMENTO_FATURA' OR t.description ~* 'PAGAMENTO.*FATURA')
+                 AND ($4::uuid IS NULL OR t.local_account_id=$4)
+                 /* amount_cents<0 = compra; >0 = estorno que abate o gasto
+                    do mesmo mês de competência (não é pagamento de fatura,
+                    já excluído acima, nem grupo card/transfer/duplicate/history). */
+                 AND t.transaction_date>=$2::date
+                 AND t.transaction_date<$3::date`,
+      [p.familyId, p.from, p.to, p.accountId ?? null],
+    )
+  ).rows;
+}
+
+// Saída AUTOMÁTICA que conta como gasto do mês sem pedir aprovação (Forma B).
+// Movimentos de CONTA CORRENTE que contam nos totais SEM aprovação (o que
+// já aconteceu entra; aprovar virou só ajuste de categoria). Conta não
+// cartão, ainda não virado evento (event_id IS NULL evita dupla contagem),
+// e NÃO ambíguo (NOT IN duplicate/history/card/transfer exclui repetição,
+// pagamento de fatura e transferência própria com par detectado). Cobre:
+//  - GASTO: débito classificado `expense`, OU saída automática
+//    PIX/TED/DOC/débito automático de serviço (AUTO_OUTFLOW_SQL) — inclui
+//    o PIX para terceiros (sem par -> não é transfer) e o agendado
+//    (provider_status=PENDING), ambos gasto do mês da data de saída;
+//  - ENTRADA: crédito classificado `income`.
+// Transferência própria (par detectado), pagamento de fatura e duplicata
+// ficam fora: o grupo já os marca e a UI os exibe neutros/avisados. Cartão
+// segue pela competência (readPendingCardPurchases), intocado. Forma 2:
+// derivado na soma, sem materializar evento.
+export async function readAutoCountedChecking(
+  tx: Transaction,
+  p: Window,
+): Promise<AutoCountedChecking[]> {
+  return (
+    await tx.query<AutoCountedChecking>(
+      `SELECT t.description,t.amount_cents::text,t.local_account_id,t.transaction_date::text
+               FROM bank_transactions t
+               JOIN accounts a ON a.id=t.local_account_id
+               WHERE t.household_id=$1 AND a.kind<>'card'
+                 AND t.status='pending' AND t.event_id IS NULL
+                 AND NOT t.missing AND NOT t.changed
+                 AND t.currency='BRL' AND t.amount_cents<>0
+                 AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')
+                 AND (
+                   (t.amount_cents<0 AND (coalesce(t.analysis->>'group','')='expense' OR ${AUTO_OUTFLOW_SQL}))
+                   OR (t.amount_cents>0 AND coalesce(t.analysis->>'group','')='income')
+                 )
+                 AND NOT EXISTS (
+                   SELECT 1 FROM reserve_movements rm
+                   WHERE rm.household_id=t.household_id
+                     AND rm.bank_transaction_id=t.id AND rm.voided_at IS NULL)
+                 AND t.transaction_date>=$2::date
+                 AND t.transaction_date<$3::date`,
+      [p.familyId, p.from, p.to],
+    )
+  ).rows;
+}
+
+async function readEventSpend(
+  tx: Transaction,
+  p: Window,
+): Promise<RealizedSpend[]> {
+  const rows = (
+    await tx.query<{
+      kind: Kind;
+      amount_cents: string;
+      description: string;
+      transaction_date: string;
+      account_id: string;
+      is_card: boolean;
+      category_name: string | null;
+    }>(
+      `SELECT e.kind,e.amount_cents::text,e.description,e.transaction_date::text,
+        e.account_id,(a.kind='card') AS is_card,c.name AS category_name
+       FROM economic_events e
+       JOIN accounts a ON a.household_id=e.household_id AND a.id=e.account_id
+       LEFT JOIN categories c ON c.household_id=e.household_id AND c.id=e.category_id
+       WHERE e.household_id=$1 AND e.currency='BRL'
+         AND e.kind IN ('expense','card_purchase','fee')
+         AND e.counter_account_id IS NULL
+         AND e.transaction_date>=$2::date AND e.transaction_date<$3::date
+       ORDER BY e.transaction_date,e.id`,
+      [p.familyId, p.from, p.to],
+    )
+  ).rows;
+  return rows.map((r) => ({
+    date: r.transaction_date,
+    cents: economicEffect(r.kind, BigInt(r.amount_cents)).expense,
+    scope: r.is_card ? r.account_id : "cash",
+    merchant: merchantKey(r.description),
+    categoryName: r.category_name,
+    source: "event",
+  }));
+}
+
+export async function readRealizedSpend(
+  tx: Transaction,
+  p: Window,
+): Promise<RealizedSpend[]> {
+  const [events, cards, checking, rules] = await Promise.all([
+    readEventSpend(tx, p),
+    readPendingCardPurchases(tx, p),
+    readAutoCountedChecking(tx, p),
+    tx.query<{ match_text: string; category_name: string }>(
+      "SELECT match_text,category_name FROM merchant_rules WHERE household_id=$1",
+      [p.familyId],
+    ),
+  ]);
+  const pending = (
+    row: { description: string; amount_cents: string },
+    scope: string,
+    date: string,
+  ): RealizedSpend => ({
+    date,
+    cents: -BigInt(row.amount_cents),
+    scope,
+    merchant: merchantKey(row.description),
+    categoryName: resolveCategory(rules.rows, row.description).name,
+    source: "pending",
+  });
+  return [
+    ...events,
+    ...cards
+      .filter((c) => BigInt(c.amount_cents) < 0n)
+      .map((c) => pending(c, c.local_account_id, c.transaction_date)),
+    ...checking
+      .filter((c) => BigInt(c.amount_cents) < 0n)
+      .map((c) => pending(c, "cash", c.transaction_date)),
+  ];
+}

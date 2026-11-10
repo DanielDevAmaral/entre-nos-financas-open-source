@@ -46,6 +46,9 @@ export async function readBills(
   familyId: string,
   competence: CardCompetenceContext,
   months: string[],
+  // Só o Copiloto: compras já aprovadas (com event_id) seguem na fatura. A aba
+  // Mês mantém o filtro antigo para não mudar os números dela.
+  includeApproved = false,
 ): Promise<BillInput[]> {
   const bankBills = (
     await tx.query<RawBill>(
@@ -64,7 +67,13 @@ export async function readBills(
       [familyId, months],
     )
   ).rows;
-  const estimate = await estimateBills(tx, familyId, competence, months);
+  const estimate = await estimateBills(
+    tx,
+    familyId,
+    competence,
+    months,
+    includeApproved,
+  );
 
   // Chave card|dueMonth para juntar banco, manual e estimativa.
   type Acc = {
@@ -150,6 +159,7 @@ async function estimateBills(
   familyId: string,
   competence: CardCompetenceContext,
   months: string[],
+  includeApproved: boolean,
 ): Promise<Map<string, bigint>> {
   const rows = (
     await tx.query<{
@@ -171,11 +181,11 @@ async function estimateBills(
         b.amount_cents::text,b.operation_type,b.description,b.card_meta
        FROM bank_transactions b JOIN bank_accounts ba ON ba.id=b.bank_account_id
        WHERE b.household_id=$1 AND ba.account_type='CREDIT'
-         AND b.status<>'ignored' AND b.event_id IS NULL
+         AND b.status<>'ignored' AND ($3::boolean OR b.event_id IS NULL)
          AND NOT b.changed AND NOT b.missing AND b.amount_cents<0
          AND coalesce(b.analysis->>'group','') NOT IN ('duplicate','history')
          AND b.transaction_date>=(now() AT TIME ZONE 'America/Sao_Paulo')::date-make_interval(months=>$2)`,
-      [familyId, CARD_LOOKBACK_MONTHS],
+      [familyId, CARD_LOOKBACK_MONTHS, includeApproved],
     )
   ).rows;
   const wanted = new Set(months);

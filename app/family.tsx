@@ -40,6 +40,7 @@ import type { ProjectionMonthWire } from "../src/server/projection.ts";
 import { buildMonthModel } from "./month/model.ts";
 import { HeroBlock } from "./month/blocks/hero-block.tsx";
 import { categoryIconFor } from "./month/blocks/icon.tsx";
+import { CopilotScreen } from "./copilot/copilot-screen.tsx";
 import { MONTH_BLOCKS, MONTH_BLOCK_ORDER } from "./month/blocks/registry.ts";
 import {
   balanceCentsFor,
@@ -64,11 +65,19 @@ type User = {
   administrator?: boolean;
 };
 type Item = Data["routine"]["items"][number];
-type Tab = "month" | "movements" | "future" | "help" | "panorama" | "us";
+type Tab =
+  | "month"
+  | "movements"
+  | "future"
+  | "copiloto"
+  | "help"
+  | "panorama"
+  | "us";
 const tabs: [Tab, string, string][] = [
   ["month", "Mês", "month"],
   ["movements", "Movimentos", "movements"],
   ["future", "Futuro", "future"],
+  ["copiloto", "Copiloto", "copiloto"],
   ["help", "Judite", "help"],
 ];
 const purposes: Record<string, string> = {
@@ -174,9 +183,15 @@ export default function FamilyApp() {
     const params = new URLSearchParams(location.search),
       view = params.get("view");
     if (
-      ["month", "movements", "future", "help", "panorama", "us"].includes(
-        view || "",
-      )
+      [
+        "month",
+        "movements",
+        "future",
+        "copiloto",
+        "help",
+        "panorama",
+        "us",
+      ].includes(view || "")
     )
       setTab(view as Tab);
     if (
@@ -547,7 +562,9 @@ export default function FamilyApp() {
               ? "Nosso espaço"
               : tab === "future"
                 ? "Nosso futuro"
-                : tab === "help"
+                : tab === "copiloto"
+                  ? "Copiloto"
+                  : tab === "help"
                   ? "Judite"
                   : tab === "panorama"
                     ? "Panorama"
@@ -575,11 +592,11 @@ export default function FamilyApp() {
         </button>
       </header>
       <main id="family-content" className="family-main">
-        {!["us", "month", "help"].includes(tab) && (
+        {!["us", "month", "help", "copiloto"].includes(tab) && (
           <div className="family-period-context">{periodControl}</div>
         )}
         {banner}
-        {!periodReady && (
+        {!periodReady && tab !== "copiloto" && (
           <div className="family-period-loading" role="status">
             <span>Carregando o mês selecionado…</span>
             {error && (
@@ -1070,6 +1087,13 @@ export default function FamilyApp() {
             plan={() => open("item")}
             record={(kind) => open("movement", null, kind)}
             panorama={() => navigate("panorama")}
+          />
+        )}
+        {tab === "copiloto" && (
+          <CopilotScreen
+            today={today()}
+            hidden={hidden}
+            reader={auth.user.role === "reader"}
           />
         )}
         <div className="family-chat-slot" hidden={tab !== "help"}>

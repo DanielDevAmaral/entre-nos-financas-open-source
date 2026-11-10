@@ -12,6 +12,7 @@ import {
 } from "./card-competence.ts";
 import { dateOnly } from "./finance.ts";
 import { brDate } from "./format.ts";
+import { addDays } from "./day.ts";
 
 export type { CycleRule };
 export type VersionRow = CycleRule & {
@@ -32,11 +33,6 @@ export type CyclePlan =
 // Distância máxima do "próximo fechamento" digitado no primeiro cadastro.
 export const MAX_NEXT_CLOSE_DAYS = 62;
 
-function addDays(day: string, days: number) {
-  const d = new Date(day + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
 function sameRule(a: CycleRule, b: CycleRule) {
   return (
     a.closing_day === b.closing_day &&

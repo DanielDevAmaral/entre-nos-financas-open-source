@@ -3167,6 +3167,18 @@ a.ds-row:focus-visible {
     animation: none;
   }
 }
+
+/* Tela Copiloto (app/copilot): formulários e ações dentro do cartão do objetivo. */
+.family-app .cop-inline { display: grid; gap: 6px; margin-top: 10px; }
+.family-app .cop-inline input { font-family: var(--family-font-numeric); font-size: 18px; }
+.family-app .cop-actions { display: grid; gap: 8px; margin-top: 6px; }
+.family-app .cop-actions .ds-button { width: 100%; }
+.family-app .cop-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
+.family-app .cop-links .ds-button { min-height: 36px; padding: 0; }
+.family-app .cop-err { margin: 0; font-size: 12px; color: var(--family-warn); }
+.family-app .cop-screen .ds-panel .ds-caption { font-size: 12px; line-height: 1.5; color: var(--family-muted); margin: 8px 0 0; }
+.family-app .cop-screen .ds-stat .ds-disc { margin-top: 12px; }
+.family-app .cop-screen .ds-disc .ds-stat-expand-h { margin-top: 14px; }
 /* Bloco sem colapsável (HomeBlock collapsible=false) que renderizou vazio
    (ex.: Precisa de você sem pendências): some, como o colapsável vazio. */
 .personal-home:not(.is-editing) .personal-home-block:has(> .home-card-preview:empty) {

@@ -16,6 +16,13 @@ export function FamilyIcon({ name }: { name: string }) {
     ),
     movements: <path d="M4 7h15m-4-4 4 4-4 4M20 17H5m4-4-4 4 4 4" />,
     future: <path d="m3 17 6-6 4 3 8-10m-6 0h6v6M3 21h18" />,
+    copiloto: (
+      <>
+        <circle cx="12" cy="12" r="8.5" />
+        <circle cx="12" cy="12" r="4" />
+        <path d="M12 3.5v2m0 13v2M3.5 12h2m13 0h2" />
+      </>
+    ),
     help: (
       <path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4L12 3Z" />
     ),

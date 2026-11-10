@@ -4,6 +4,16 @@ import {
   readProfilePhoto,
   completeOnboarding,
 } from "../../../src/server/preferences.ts";
+import { readCopilot, toCopilotWire } from "../../../src/server/copilot.ts";
+import {
+  readReserves,
+  saveGoalLocation,
+} from "../../../src/server/reserve-goal.ts";
+import { savePlan, saveEverydayWeekly } from "../../../src/server/reserves.ts";
+import {
+  addMovement,
+  voidMovement,
+} from "../../../src/server/reserve-movements.ts";
 import { allowedMethods, logSecurity } from "../../../src/server/api-policy.ts";
 import {
   isAdministrator,
@@ -463,6 +473,20 @@ async function handleRequest(
         .parse(url.searchParams.get("month") ?? undefined);
       return json(await readProjectionMonth(db, user, month));
     }
+    if (route === "family/copilot" && request.method === "GET")
+      return json(toCopilotWire(await readCopilot(db, user)));
+    if (route === "reserves" && request.method === "GET")
+      return json(await readReserves(db, user));
+    if (route === "reserves/plan" && request.method === "POST")
+      return json(await savePlan(db, user, await bodyJson(request)));
+    if (route === "reserves/movement" && request.method === "POST")
+      return json(await addMovement(db, user, await bodyJson(request)));
+    if (route === "reserves/void" && request.method === "POST")
+      return json(await voidMovement(db, user, await bodyJson(request)));
+    if (route === "reserves/everyday" && request.method === "POST")
+      return json(await saveEverydayWeekly(db, user, await bodyJson(request)));
+    if (route === "reserves/location" && request.method === "POST")
+      return json(await saveGoalLocation(db, user, await bodyJson(request)));
     if (route === "routine" && request.method === "GET")
       return json(
         await readRoutine(

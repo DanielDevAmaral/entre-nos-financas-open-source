@@ -1,0 +1,251 @@
+import { before, after, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import type { PGlite } from "@electric-sql/pglite";
+import { openDatabase, asUser } from "../src/server/db.ts";
+import {
+  createFamily,
+  issueSession,
+  identity,
+  type Identity,
+} from "../src/server/auth.ts";
+import { readCopilot, toCopilotWire } from "../src/server/copilot.ts";
+import {
+  ensureFirstGoal,
+  listGoals,
+  savePlan,
+} from "../src/server/reserves.ts";
+import { readReserves, saveGoalLocation } from "../src/server/reserve-goal.ts";
+import { UserError } from "../src/server/imports.ts";
+
+const TODAY = "2026-11-09";
+const WEEKS = [
+  "2026-09-16",
+  "2026-09-23",
+  "2026-09-30",
+  "2026-10-07",
+  "2026-10-14",
+  "2026-10-21",
+  "2026-10-28",
+  "2026-11-04",
+];
+
+let db: PGlite;
+let seq = 0;
+
+type Seed = {
+  balance?: boolean;
+  incomeDetected?: boolean;
+  history?: boolean;
+  overdue?: boolean;
+  bigSpend?: number;
+};
+
+async function family(tag: string, seed: Seed): Promise<Identity> {
+  const email = `${tag}-${seq++}@example.invalid`;
+  await createFamily(db, {
+    email,
+    name: tag,
+    password: "SenhaFicticia!2026",
+    familyName: tag,
+  });
+  const userId = (
+    await db.query<{ id: string }>("SELECT id FROM users WHERE email=$1", [
+      email,
+    ])
+  ).rows[0].id;
+  const user = (await identity(db, await issueSession(db, userId)))!;
+  const run = (sql: string, params: unknown[] = []) =>
+    asUser(db, user.userId, (tx) => tx.query(sql, params));
+  const bank = randomUUID();
+  const opening = seed.balance === false ? null : 0;
+  await run(
+    "INSERT INTO accounts(id,household_id,name,institution,currency,kind,opening_cents,opening_date,created_by) VALUES($1,$2,'Banco','Inst','BRL','checking',$4,$5,$3)",
+    [
+      bank,
+      user.familyId,
+      user.userId,
+      opening,
+      opening === null ? null : "2025-12-31",
+    ],
+  );
+  if (seed.balance !== false)
+    await run(
+      "UPDATE accounts SET balance_confirmed_cents=500000,balance_confirmed_at=$2 WHERE id=$1",
+      [bank, TODAY],
+    );
+  const category = randomUUID();
+  await run(
+    "INSERT INTO categories(id,household_id,name) VALUES($1,$2,'Mercado')",
+    [category, user.familyId],
+  );
+  const spend = async (date: string, cents: number) => {
+    const eventId = randomUUID();
+    await asUser(db, user.userId, async (tx) => {
+      await tx.query(
+        `INSERT INTO economic_events(id,household_id,account_id,kind,transaction_date,description,original_description,amount_cents,currency,category_id,created_by)
+         VALUES($1,$2,$3,'expense',$4,$5,$5,$6,'BRL',$7,$8)`,
+        [
+          eventId,
+          user.familyId,
+          bank,
+          date,
+          "LOJA " + date,
+          -cents,
+          category,
+          user.userId,
+        ],
+      );
+      await tx.query(
+        `INSERT INTO ledger_entries(id,household_id,event_id,account_id,nominal,currency,amount_cents,transaction_date)
+         VALUES($1,$2,$3,$4,NULL,'BRL',$6,$8),($5,$2,$3,NULL,'expense','BRL',$7,$8)`,
+        [
+          randomUUID(),
+          user.familyId,
+          eventId,
+          bank,
+          randomUUID(),
+          -cents,
+          cents,
+          date,
+        ],
+      );
+    });
+  };
+  if (seed.history !== false) for (const date of WEEKS) await spend(date, 1000);
+  if (seed.bigSpend) await spend("2026-11-06", seed.bigSpend);
+  if (seed.incomeDetected) {
+    const rule = randomUUID();
+    const item = randomUUID();
+    await run(
+      `INSERT INTO income_rules(id,household_id,account_id,label,match_text,day,expected_cents,effective_month,created_by)
+       VALUES($1,$2,$3,'Salário','SALARIO',5,600000,'2026-01-01',$4)`,
+      [rule, user.familyId, bank, user.userId],
+    );
+    await run(
+      `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,status,created_by)
+       VALUES($1,$2,'2026-11-01','Salário','income','BRL',600000,'open',$3)`,
+      [item, user.familyId, user.userId],
+    );
+    await run(
+      `INSERT INTO income_occurrences(id,household_id,rule_id,pay_month,expected_date,budget_month,monthly_item_id,state)
+       VALUES($1,$2,$3,'2026-11-01','2026-11-05','2026-11-01',$4,'detected')`,
+      [randomUUID(), user.familyId, rule, item],
+    );
+  }
+  if (seed.overdue)
+    await run(
+      `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,due_date,status,created_by)
+       VALUES($1,$2,'2026-11-01','Luz','expense','BRL',15000,'2026-11-03','open',$3)`,
+      [randomUUID(), user.familyId, user.userId],
+    );
+  return user;
+}
+
+before(async () => {
+  db = await openDatabase();
+});
+after(async () => {
+  await db?.close();
+});
+
+test("renda detectada, histórico e saldo: decide com metade da capacidade arredondada", async () => {
+  const user = await family("decide", { incomeDetected: true });
+  const c = await readCopilot(db, user, { today: TODAY });
+  assert.equal(c.action.kind, "decide");
+  assert.ok(c.capacity !== null && c.capacity > 0n);
+  const expected = ((c.capacity as bigint) / 2n / 1000n) * 1000n;
+  const room = c.target;
+  assert.equal(
+    c.suggestion,
+    expected < room ? expected : (room / 1000n) * 1000n,
+  );
+  assert.equal(c.goal, null);
+  const wire = toCopilotWire(c);
+  assert.equal(typeof wire.livre, "string");
+  assert.equal(typeof wire.margin, "string");
+});
+
+test("plano combinado e não separado com data de hoje: separate", async () => {
+  const user = await family("separate", { incomeDetected: true });
+  await asUser(db, user.userId, (tx) => ensureFirstGoal(tx, { user }));
+  const [goal] = await listGoals(db, user);
+  const planId = randomUUID();
+  await asUser(db, user.userId, (tx) =>
+    tx.query(
+      `INSERT INTO reserve_plans(id,household_id,goal_id,month,planned_cents,plan_date,created_by)
+       VALUES($1,$2,$3,'2026-11-01',10000,$4,$5)`,
+      [planId, user.familyId, goal.id, TODAY, user.userId],
+    ),
+  );
+  const c = await readCopilot(db, user, { today: TODAY });
+  assert.equal(c.action.kind, "separate");
+  assert.equal(c.goal?.plan?.remaining, 10000n);
+  assert.equal(c.goal?.cycle, "planned");
+});
+
+test("sem saldo informado: need_data com lacuna de saldo", async () => {
+  const user = await family("semsaldo", {
+    balance: false,
+    incomeDetected: true,
+  });
+  const c = await readCopilot(db, user, { today: TODAY });
+  assert.equal(c.action.kind, "need_data");
+  if (c.action.kind === "need_data")
+    assert.ok(c.action.gap?.key.startsWith("saldo:"));
+});
+
+test("conta vencida em aberto: overdue", async () => {
+  const user = await family("vencida", { incomeDetected: true, overdue: true });
+  const c = await readCopilot(db, user, { today: TODAY });
+  assert.equal(c.action.kind, "overdue");
+  assert.equal(c.overdue[0].label, "Luz");
+  assert.equal(c.overdue[0].amount, 15000n);
+});
+
+test("categoria muito acima do normal aparece em overspent", async () => {
+  const user = await family("acima", { incomeDetected: true, bigSpend: 30000 });
+  const c = await readCopilot(db, user, { today: TODAY });
+  assert.equal(c.overspent[0]?.category, "Mercado");
+  assert.ok(c.overspent[0].over >= 2000n);
+  const normal = await family("normal", { incomeDetected: true });
+  assert.deepEqual(
+    (await readCopilot(db, normal, { today: TODAY })).overspent,
+    [],
+  );
+});
+
+test("leitor: não grava plano nem cria objetivo ao listar", async () => {
+  const owner = await family("leitor", { incomeDetected: true });
+  const reader: Identity = { ...owner, role: "reader" };
+  assert.deepEqual(await readReserves(db, reader), []);
+  await assert.rejects(
+    savePlan(db, reader, {
+      goal_id: randomUUID(),
+      month: "2026-11",
+      planned: "100,00",
+    }),
+    UserError,
+  );
+  assert.equal((await readReserves(db, owner)).length, 1);
+});
+
+test("saveGoalLocation: versão errada é recusada e a certa grava", async () => {
+  const user = await family("local", { incomeDetected: true });
+  const [goal] = await readReserves(db, user);
+  await assert.rejects(
+    saveGoalLocation(db, user, {
+      goal_id: goal.id,
+      location: "elsewhere",
+      version: goal.version + 5,
+    }),
+    UserError,
+  );
+  const saved = await saveGoalLocation(db, user, {
+    goal_id: goal.id,
+    location: "elsewhere",
+    version: goal.version,
+  });
+  assert.equal(saved.version, goal.version + 1);
+  assert.equal((await readReserves(db, user))[0].location, "elsewhere");
+});
