@@ -13,11 +13,10 @@ import { AvatarCluster } from "./ds/avatar-cluster.tsx";
 import type { ProjectionMode, ProjectionView } from "./projection-view.ts";
 import { monthLabel } from "./month/format.ts";
 import { buildMonthModel, type Category } from "./month/model.ts";
-import { CategoryIcon } from "./family-categories.tsx";
+import { categoryIconFor } from "./month/blocks/icon.tsx";
 import { HeroBlock } from "./month/blocks/hero-block.tsx";
 import { MONTH_BLOCKS, MONTH_BLOCK_ORDER } from "./month/blocks/registry.ts";
 
-const categoryIconFor = (name: string) => <CategoryIcon name={name} />;
 
 type MonthScreenProps = {
   items: MonthlyItem[];

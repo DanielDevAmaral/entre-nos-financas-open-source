@@ -8,13 +8,16 @@
 // "pisca" dos dados.
 import { useEffect, useState, type FormEvent } from "react";
 import { MonthScreen } from "../month-screen.tsx";
-import { wireToView } from "../projection-view.ts";
 import { useAuth } from "../hooks/use-auth.ts";
 import { useMonth } from "../hooks/use-month.ts";
 import { useMonthData } from "../hooks/use-month-data.ts";
-import { monthMode } from "../../src/domain/projection-month.ts";
 import { api } from "../lib/api.ts";
 import type { Currency } from "../../src/domain/finance.ts";
+import {
+  balanceCentsFor,
+  monthCategories,
+  projectionScreen,
+} from "../month/screen-input.ts";
 
 export default function PreviewMes() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -38,54 +41,28 @@ export default function PreviewMes() {
   const items = periodReady
     ? data!.routine.items.filter((i) => i.currency === currency)
     : [];
-  const categories = periodReady
-    ? data!.state.categories.map((c) => ({
-        id: c.id,
-        name: c.name,
-        colorIndex: c.color_index,
-      }))
-    : [];
+  const categories = periodReady ? monthCategories(data!.state.categories) : [];
   // Saldo atual: soma dos saldos das contas na moeda corrente (centavos). Só
   // quando o período carregou e há conta com saldo conhecido; senão null, e a
   // tela mostra "informe o saldo" (sem inventar projeção).
   const balanceCents = periodReady
-    ? (() => {
-        const withBalance = data!.state.accounts.filter(
-          (acc) => acc.currency === currency && acc.balance_cents != null,
-        );
-        if (withBalance.length === 0) return null;
-        return withBalance
-          .reduce((sum, acc) => sum + BigInt(acc.balance_cents!), 0n)
-          .toString();
-      })()
+    ? balanceCentsFor(data!.state.accounts, currency)
     : null;
 
-  // Projeção de caixa (motor F0/F1): converte o retrato do coletor
-  // (ProjectionMonthWire, já em centavos-string no fio — ver
-  // src/server/projection.ts) para o ProjectionView que a tela consome.
-  // wireToView (app/projection-view.ts) faz a conversão — inclui o recorte de
-  // horizonte/mês e a regra "só confia na projeção do mês pedido, em modo
-  // current/future" (evita a velha durante o fetch; closed/unavailable não
-  // têm flows/series). `projectionReady` (só o mês, qualquer modo) ainda serve
-  // pra decidir screenMode/statusWord abaixo, que valem mesmo em closed/
-  // unavailable.
-  const projectionReady =
-    !!projection && projection.monthStart === month + "-01";
-  const projectionView = wireToView(projection, month);
-
-  // Modo da tela: com projeção do mês, o do servidor manda. Se a projeção falhou
-  // (null e não carregando), deriva localmente pelo mesmo cálculo do servidor
-  // para um mês 2+ à frente mostrar o aviso em vez de conteúdo normal.
-  const localMode =
-    projection === null && !loading
-      ? monthMode(
-          new Intl.DateTimeFormat("sv-SE", {
-            timeZone: "America/Sao_Paulo",
-          }).format(new Date()),
-          month,
-        )
-      : undefined;
-  const screenMode = projectionReady ? projection.mode : localMode;
+  // Projeção de caixa (motor F0/F1): projectionScreen (app/month/screen-input.ts)
+  // junta a conversão do retrato do coletor (wireToView — recorte de
+  // horizonte/mês, só confia na projeção do mês pedido em modo current/future)
+  // com o fallback local de modo (monthMode) quando a projeção falhou e não há
+  // busca em voo, pra um mês 2+ à frente mostrar o aviso em vez de conteúdo
+  // normal.
+  const screen = projectionScreen(
+    projection,
+    month,
+    loading,
+    new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "America/Sao_Paulo",
+    }).format(new Date()),
+  );
 
   // LOG DE DIAGNÓSTICO: imprime, A CADA render, qual VISTA a tela mostra agora
   // (carregando / login / mês real). O "pisca" é a vista alternando; o console
@@ -274,9 +251,9 @@ export default function PreviewMes() {
             currency={currency}
             onMoveMonth={setMonth}
             balanceCents={balanceCents}
-            projection={projectionView}
-            mode={screenMode}
-            statusWord={projectionReady ? projection.statusWord : undefined}
+            projection={screen.view}
+            mode={screen.mode}
+            statusWord={screen.statusWord}
           />
         ) : null}
       </div>

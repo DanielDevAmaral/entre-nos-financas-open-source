@@ -27,7 +27,6 @@ import { CategoryPicker, CategoryIcon } from "./family-categories";
 import { CardsPanel } from "./family-cards";
 import type { readCards } from "../src/server/cards.ts";
 import { paymentReminders } from "../src/domain/reminders.ts";
-import { SpendingPie } from "./family-dashboard";
 import { MovementsPanel } from "./family-movements";
 import { HeaderAvatar } from "./header-avatar";
 import { NotificationsPanel } from "./family-notifications";
@@ -37,6 +36,21 @@ import { BankPanel } from "./family-banks";
 import { InstallApp } from "./mobile";
 import { FamilyAdministration } from "./family-administration";
 import { FamilyIcon, FuturePanel, HelpPanel } from "./family-extras";
+import type { ProjectionMonthWire } from "../src/server/projection.ts";
+import { buildMonthModel } from "./month/model.ts";
+import { HeroBlock } from "./month/blocks/hero-block.tsx";
+import { categoryIconFor } from "./month/blocks/icon.tsx";
+import { MONTH_BLOCKS, MONTH_BLOCK_ORDER } from "./month/blocks/registry.ts";
+import {
+  balanceCentsFor,
+  projectionScreen,
+  monthCategories,
+} from "./month/screen-input.ts";
+
+// Mesmo iconFor de app/month-screen.tsx: ícone de categoria por nome, injetado
+// no buildMonthModel. Não exportado dali (month-screen.tsx é a vitrine
+// isolada, fora do escopo desta etapa) — repetir esta linha não duplica a
+// lógica da tela Mês, só a amarração trivial de ícone.
 
 type Data = {
   cards: Awaited<ReturnType<typeof readCards>>;
@@ -110,6 +124,7 @@ export default function FamilyApp() {
     user: User | null;
   } | null>(null);
   const [data, setData] = useState<Data | null>(null),
+    [projection, setProjection] = useState<ProjectionMonthWire | null>(null),
     [month, setMonth] = useState(() => today().slice(0, 7));
   const currency: Currency = "BRL";
   const [tab, setTab] = useState<Tab>("month"),
@@ -190,12 +205,32 @@ export default function FamilyApp() {
     if (seq !== requestSequence.current) return;
     setAuth(status);
     if (status.user) {
-      const [next, prefs] = await Promise.all([
+      // Projeção (family/projection) entra no MESMO Promise.all e no MESMO
+      // controle de sequência do mês/preferências — mas nunca aborta o load:
+      // allSettled aqui dentro faz uma falha da projeção virar null (o mês
+      // continua carregando) em vez de rejeitar o Promise.all inteiro. Moeda
+      // diferente de BRL nem busca (a projeção só existe em BRL).
+      const fetchProjection = async (): Promise<ProjectionMonthWire | null> => {
+        if (currency !== "BRL") return null;
+        const [result] = await Promise.allSettled([
+          api<ProjectionMonthWire>(
+            "family/projection?" + new URLSearchParams({ month }),
+          ),
+        ]);
+        if (result.status === "rejected") {
+          console.error("[family] projeção falhou", result.reason);
+          return null;
+        }
+        return result.value;
+      };
+      const [next, prefs, proj] = await Promise.all([
         api<Data>("family/month?" + new URLSearchParams({ month, currency })),
         api<Preferences>("profile/preferences"),
+        fetchProjection(),
       ]);
       if (seq === requestSequence.current) {
         setData(next);
+        setProjection(proj);
         setPersonal((prior) =>
           prior?.email === status.user!.email &&
           prior.preferences.revision >= prefs.revision &&
@@ -206,6 +241,7 @@ export default function FamilyApp() {
       }
     } else {
       setData(null);
+      setProjection(null);
       setPersonal(null);
       setTourReplay(false);
     }
@@ -420,18 +456,8 @@ export default function FamilyApp() {
   const planned = total(expenses),
     incoming = total(income),
     received = total(income, true);
-  const bills = expenses.filter((i) => i.purpose !== "saving");
-  const unpaid = bills.filter((i) => i.status !== "done");
   const current = today();
   const reminders = paymentReminders(items, current);
-  const overdue = unpaid.filter(
-    (i) => i.due_date && i.due_date < current,
-  ).length;
-  const remaining = unpaid.reduce((sum, i) => {
-    const balance =
-      BigInt(i.planned_cents ?? "0") - BigInt(i.paid_cents ?? "0");
-    return sum + (balance > 0n ? balance : 0n);
-  }, 0n);
   const groups = [
     {
       id: "income",
@@ -491,6 +517,23 @@ export default function FamilyApp() {
   const extraIncome = extras
     .filter((e) => ["income", "yield"].includes(e.kind))
     .reduce((n, e) => n + BigInt(e.amount_cents), 0n);
+  // Modelo pronto da tela Mês (topo fixo + os 4 blocos personalizáveis),
+  // montado uma vez por render — mesma função que app/month-screen.tsx usa.
+  // `loading=false`: mês e projeção são buscados no mesmo Promise.all/
+  // sequência (load() acima), então quando periodReady é true a projeção
+  // deste ciclo já assentou (sucesso ou null por allSettled), nunca "ainda
+  // buscando".
+  const screen = projectionScreen(projection, month, false, current);
+  const monthModel = buildMonthModel({
+    items,
+    categories: monthCategories(data.state.categories),
+    month,
+    currency,
+    balanceCents: balanceCentsFor(data.state.accounts, currency),
+    projection: screen.view,
+    mode: screen.mode,
+    iconFor: categoryIconFor,
+  });
   return (
     <div className={`family-app${tab === "help" ? " is-chat" : ""}`}>
       <a className="skip-link" href="#family-content">
@@ -600,6 +643,7 @@ export default function FamilyApp() {
                 ))}
               </div>
             </section>
+            <HeroBlock model={monthModel} currency={currency} />
             <HomeLayout
               preferences={preferences ?? defaultPreferences}
               editing={homeEditing}
@@ -623,69 +667,6 @@ export default function FamilyApp() {
                     <p className="fine">{r.note}</p>
                   </aside>
                 ))}
-              </HomeBlock>
-              <HomeBlock
-                cardId="summary"
-                caption={
-                  !bills.length
-                    ? "Vamos organizar o mês?"
-                    : unpaid.length
-                      ? `${unpaid.length} contas para pagar`
-                      : "Contas do mês em dia"
-                }
-              >
-                <section
-                  className="family-month-summary"
-                  aria-label="Resumo das contas do mês"
-                >
-                  <div className="family-summary-heading">
-                    <span className="family-summary-kicker">
-                      NOSSO PLANEJAMENTO
-                    </span>
-                  </div>
-                  <h2>
-                    {!bills.length
-                      ? "Vamos organizar o mês?"
-                      : unpaid.length
-                        ? `Ainda ${unpaid.length === 1 ? "falta 1 conta para pagar" : `faltam ${unpaid.length} contas para pagar`}`
-                        : "Contas do mês em dia"}
-                  </h2>
-                  <p>
-                    {unpaid.length
-                      ? `${money(remaining.toString(), currency, hidden)} em aberto${unpaid.some((i) => i.planned_cents === null) ? " · total parcial" : ""}`
-                      : "Planejem juntos e acompanhem cada pagamento por aqui."}
-                  </p>
-                  {overdue > 0 && (
-                    <span className="family-due-alert">
-                      {overdue}{" "}
-                      {overdue === 1
-                        ? "conta com vencimento passado"
-                        : "contas com vencimento passado"}
-                    </span>
-                  )}
-                  <footer className="family-month-totals">
-                    <span>
-                      Entradas registradas{" "}
-                      <strong>
-                        {money(
-                          data.state.summary.income_cents,
-                          currency,
-                          hidden,
-                        )}
-                      </strong>
-                    </span>
-                    <span>
-                      Saídas registradas{" "}
-                      <strong>
-                        {money(
-                          data.state.summary.expense_cents,
-                          currency,
-                          hidden,
-                        )}
-                      </strong>
-                    </span>
-                  </footer>
-                </section>
               </HomeBlock>
               <HomeBlock cardId="alerts">
                 <section
@@ -1024,19 +1005,14 @@ export default function FamilyApp() {
                   </HomeBlock>
                 );
               })}
-              <HomeBlock cardId="categories">
-                <SpendingPie
-                  key={month + currency}
-                  events={data.state.events}
-                  currency={currency}
-                  hidden={hidden}
-                  items={items}
-                  categories={data.state.categories}
-                  reader={auth.user?.role === "reader"}
-                  refresh={load}
-                  competenceSpending={data.state.competenceSpending}
-                />
-              </HomeBlock>
+              {MONTH_BLOCK_ORDER.map((id) => {
+                const { Component } = MONTH_BLOCKS[id];
+                return (
+                  <HomeBlock cardId={id} key={id}>
+                    <Component model={monthModel} currency={currency} />
+                  </HomeBlock>
+                );
+              })}
             </HomeLayout>
             <p className="family-footnote">
               Fixos e variáveis têm uma classificação sugerida pelo nome. Toque

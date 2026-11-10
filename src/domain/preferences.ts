@@ -1,6 +1,4 @@
 export const homeCards = [
-  ["categories", "Gráfico por categoria"],
-  ["summary", "Resumo do mês"],
   ["receipts", "Recebimentos para o próximo mês"],
   ["alerts", "Alarmes e vencimentos"],
   ["cards", "Cartões do mês"],
@@ -16,6 +14,10 @@ export const homeCards = [
   ["pending", "Precisa de você"],
   ["path", "Caminho do saldo"],
   ["composition", "Composição das saídas"],
+  // Etapa 4: "summary" (Resumo do mês) e "categories" (Gráfico por categoria)
+  // saíram daqui — o topo fixo (HeroBlock) e o card "composition" acima os
+  // substituem na tela Mês. normalizeHomeOrder descarta os dois ids, que
+  // ainda podem existir em card_order salvo de usuárias antigas.
 ] as const;
 export type HomeCardId = (typeof homeCards)[number][0];
 export type Preferences = {
