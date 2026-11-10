@@ -10,6 +10,21 @@ export type Movement = {
   kind: string | null;
   review: boolean;
   duplicate: boolean;
+  // Fonte da linha a conferir: "import" (staged_transactions) ou "bank"
+  // (bank_transactions, leitura do banco conectado). Ausente em lançamentos
+  // confirmados. "blocked" marca um pendente do banco que o fluxo ainda não
+  // deixa registrar (provisório/alterado/sumido).
+  source?: "import" | "bank";
+  blocked?: boolean;
+  // Nome do cartão quando a linha é uma compra de cartão de crédito; a timeline
+  // mostra como um rótulo pequeno (ex.: "· PERSONNALITE BLACK"). A compra
+  // aparece na data da compra; o impacto no orçamento é no vencimento da fatura
+  // (calculado no servidor), não aqui.
+  cardLabel?: string;
+  // Verdadeiro quando é um PIX/transferência agendado (saída futura ainda não
+  // debitada pelo banco). A linha já conta como gasto do mês (somado no
+  // servidor) e não pede aprovação; a timeline mostra o selo "Agendado".
+  scheduled?: boolean;
 };
 export type MovementFilter =
   "all" | "income" | "expense" | "transfer" | "card" | "review";
@@ -19,6 +34,10 @@ export function movementGroup(row: Movement): MovementFilter {
   if (["expense", "fee", "refund"].includes(row.kind ?? "")) return "expense";
   if (["transfer", "fx"].includes(row.kind ?? "")) return "transfer";
   if (["card_purchase", "card_payment"].includes(row.kind ?? "")) return "card";
+  // Compra de cartão pendente de pagamento entra com kind=null (fora dos
+  // totais), mas carrega o rótulo do cartão: classifica pelo cardLabel para
+  // aparecer no filtro "Cartão", não em "all".
+  if (row.cardLabel) return "card";
   return "all";
 }
 const normalized = (text: string) =>

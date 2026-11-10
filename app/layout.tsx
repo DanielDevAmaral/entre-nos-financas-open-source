@@ -1,6 +1,21 @@
 import type { Metadata, Viewport } from "next";
+import { DM_Sans, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import "./family.css";
+
+/** Fontes do design system. DM Sans no texto, Space Grotesk nos números.
+ *  Expostas como CSS vars (--family-font-sans / --family-font-numeric) e lidas
+ *  pelo family.css; next/font evita FOUT e hospeda localmente (sem @import). */
+const dmSans = DM_Sans({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--family-font-sans",
+});
+const spaceGrotesk = Space_Grotesk({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--family-font-numeric",
+});
 export const metadata: Metadata = {
   title: "Entre Nós · Finanças da família",
   description: "Nosso planejamento, nossas contas e nossos planos.",
@@ -30,7 +45,7 @@ export const viewport: Viewport = {
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" className={`${dmSans.variable} ${spaceGrotesk.variable}`}>
       <body>{children}</body>
     </html>
   );

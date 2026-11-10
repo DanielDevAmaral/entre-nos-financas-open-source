@@ -5,6 +5,7 @@ import { validSecret } from "./deployment.ts";
 import { asUser, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
 import { UserError } from "./imports.ts";
+import { syncCurrentCycle } from "./card-cycle.ts";
 
 export function safePushEndpoint(endpoint: string) {
   const u = new URL(endpoint);
@@ -232,6 +233,21 @@ export async function sendDueReminders(db: Database) {
 async function sendMemberReminders(db: Database, userId: string) {
   const pair = await keys(db),
     token = randomUUID();
+  // Alinha card_cycles à versão de ciclo vigente hoje antes da query do
+  // lembrete (que lê card_cycles): uma mudança agendada que já venceu passa a
+  // valer no vencimento usado pelo lembrete. A família/data são resolvidas
+  // pela conexão de serviço (members não é legível pelo papel family_app); o
+  // sync em si roda em asUser (card_cycles/_versions são family-scoped).
+  const context = (
+    await db.query<{ household_id: string; today: string }>(
+      "SELECT household_id,(now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS today FROM members WHERE user_id=$1 LIMIT 1",
+      [userId],
+    )
+  ).rows[0];
+  if (context)
+    await asUser(db, userId, (tx) =>
+      syncCurrentCycle(tx, context.household_id, context.today),
+    );
   const rows = (
     await asUser(db, userId, (tx) =>
       tx.query<PushTarget>(

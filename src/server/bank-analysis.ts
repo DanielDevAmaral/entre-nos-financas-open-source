@@ -9,7 +9,7 @@ import {
   type Observation,
   type Evidence,
 } from "../domain/bank-analysis.ts";
-import { categoryFor } from "./assisted.ts";
+import { resolveCategory } from "./assisted.ts";
 import { normalize } from "../domain/finance.ts";
 import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
@@ -71,15 +71,17 @@ export async function analyzeBanksTx(tx: Transaction, u: Identity) {
   for (const row of bank) {
     const a = analysis.get(row.id)!;
     const text = normalize(row.description);
-    const category = categoryFor(row.description);
+    // Precedência regra->regex->fallback centralizada em resolveCategory (DRY);
+    // `known` serve só para anexar a nota da regra à sugestão, quando existir.
+    const resolved = resolveCategory(merchants, row.description);
     const known = merchants.find((m) => text.includes(normalize(m.match_text)));
     if (
       !["transfer", "card", "investment", "income"].includes(a.group) &&
-      BigInt(row.amount_cents) < 0n
+      BigInt(row.amount_cents) < 0n &&
+      resolved.strong
     ) {
-      if (known)
-        a.category_suggestion = known.category_name + " · " + known.note;
-      else if (category.strong) a.category_suggestion = category.name;
+      a.category_suggestion =
+        known && known.note ? resolved.name + " · " + known.note : resolved.name;
     }
     const matchedIncome = incomeRules.find(
       (rule) =>

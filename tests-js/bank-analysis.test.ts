@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
   analyzeObservations,
+  billPayment,
   incomeDate,
   fifthBusinessDay,
   followingMonth,
   type Observation,
 } from "../src/domain/bank-analysis.ts";
+import { normalize } from "../src/domain/finance.ts";
 import { openDatabase, asUser } from "../src/server/db.ts";
 import { createFamily, type Identity } from "../src/server/auth.ts";
 import { configureIncome, analyzeBanks } from "../src/server/bank-analysis.ts";
@@ -23,6 +25,16 @@ const row = (v: Partial<Observation> = {}): Observation => ({
   owner_id: "owner",
   status: "pending",
   ...v,
+});
+test("billPayment recognizes invoice settlement across bank wordings but not a normal purchase", () => {
+  // Formas reais que quitam fatura (descrição normalizada, sem acento).
+  assert.equal(billPayment(normalize("Débito automático Fatura Person Mult Black")), true);
+  assert.equal(billPayment(normalize("PAGAMENTO FATURA")), true);
+  assert.equal(billPayment(normalize("Pagamento recebido")), true);
+  assert.equal(billPayment("", "PAGAMENTO_FATURA"), true);
+  // Compra comum no cartão NÃO é pagamento de fatura.
+  assert.equal(billPayment(normalize("TAUSTE SUPERMERCADOS")), false);
+  assert.equal(billPayment(normalize("ANTHROPIC CLAUDE")), false);
 });
 test("salary schedule anticipates Saturday/Sunday only; budget rolls into next year; variable salary uses a window", () => {
   assert.equal(incomeDate("2026-10"), "2026-10-23");
@@ -45,20 +57,31 @@ test("income hints use only explicitly supplied family rules and the matching ac
     label: "Recebimento configurado",
     budget_offset: 1,
   };
+  // Crédito em conta corrente sem regra agora é entrada por padrão.
   assert.equal(
     analyzeObservations([sample], [], []).get(sample.id)?.group,
-    "unclear",
+    "income",
   );
+  // Uma regra casada também produz entrada (continua reconhecendo salário).
   assert.equal(
     analyzeObservations([sample], [], [], [rule]).get(sample.id)?.group,
     "income",
   );
+  // Proteção: estorno/cancelamento NÃO vira entrada, mesmo sendo crédito.
   assert.equal(
     analyzeObservations(
-      [sample],
+      [{ ...sample, description: "CANCELAMENTO PARCIAL DE COMPRA" }],
       [],
       [],
-      [{ ...rule, account_id: "other" }],
+    ).get(sample.id)?.group,
+    "unclear",
+  );
+  // Proteção: crédito em cartão NÃO vira entrada (estorno/ajuste de fatura).
+  assert.equal(
+    analyzeObservations(
+      [{ ...sample, account_kind: "card", description: "CREDITO AVULSO" }],
+      [],
+      [],
     ).get(sample.id)?.group,
     "unclear",
   );

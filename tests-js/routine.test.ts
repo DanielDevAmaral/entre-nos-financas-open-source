@@ -87,7 +87,16 @@ test("existing spreadsheet becomes a checklist; paid and partial notes survive w
     await db.exec(
       await readFile("db/migrations/008_monthly_cost_type.sql", "utf8"),
     );
-    for (const migration of ["009_bank_readonly", "010_bank_analysis_income"])
+    for (const migration of [
+      "009_bank_readonly",
+      "010_bank_analysis_income",
+      "011_card_bills_reminders",
+      "012_bill_precision_evidence",
+      "013_card_cycles_limits",
+      "020_category_fixed",
+      "021_monthly_items_delete",
+      "022_card_cycle_versions",
+    ])
       await db.exec(
         await readFile("db/migrations/" + migration + ".sql", "utf8"),
       );

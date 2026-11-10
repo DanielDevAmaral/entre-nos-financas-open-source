@@ -22,6 +22,35 @@ test("plan groups keep income and savings separate and respect explicit choices"
     "variable",
   );
   assert.equal(planGroup({ purpose: "card", label: "Fatura" }), "variable");
+  // Categoria decide fixo quando o rótulo não casaria: Moradia, Educação,
+  // Seguros, Telefonia e internet e Assinaturas são fixas por natureza.
+  assert.equal(
+    planGroup({ purpose: "expense", label: "Pagamento", category_name: "Moradia" }),
+    "fixed",
+  );
+  assert.equal(
+    planGroup({ purpose: "expense", label: "Gasto", category_name: "Educação" }),
+    "fixed",
+  );
+  assert.equal(
+    planGroup({ purpose: "expense", label: "Gasto", category_name: "Telefonia e internet" }),
+    "fixed",
+  );
+  // Categoria variável não força fixo; cai no palpite por rótulo.
+  assert.equal(
+    planGroup({ purpose: "expense", label: "Compra", category_name: "Supermercado e feira" }),
+    "variable",
+  );
+  // A classificação manual sempre vence a categoria.
+  assert.equal(
+    planGroup({
+      purpose: "expense",
+      label: "Aluguel",
+      category_name: "Moradia",
+      cost_type: "variable",
+    }),
+    "variable",
+  );
 });
 test("pie counts consumption once, nets refunds, includes uncategorized and excludes own movements", () => {
   const base = { category_id: "food", category_name: "Alimentação" };

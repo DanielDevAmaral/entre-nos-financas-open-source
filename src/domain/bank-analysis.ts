@@ -59,6 +59,35 @@ const card = (s: string) =>
   /FATURA|PAGAMENTO RECEBIDO|PAGAMENTO DE CARTAO|PAGAMENTO CARTAO/.test(s);
 const investment = (s: string) =>
   /RDB|APLICACAO|RESGATE|INVESTIMENTO|CDB/.test(s);
+/**
+ * Reconhece um débito/crédito que QUITA uma fatura de cartão (não é compra).
+ * Fonte única da verdade — os pontos que separam pagamento-de-fatura das compras
+ * (state.ts, cards.ts, pending.ts) devem chamar isto, nunca regex própria, para
+ * não divergir. Passe description e operation_type JÁ normalizados (normalize()
+ * tira acento, então "Débito automático Fatura" vira "DEBITO AUTOMATICO FATURA").
+ * Cobre: "PAGAMENTO_FATURA" (operation_type), "PAGAMENTO ... FATURA/RECEBIDO"
+ * e o "DEBITO AUTOMATICO FATURA <cartão>" do Itaú (o que faltava).
+ */
+export const billPayment = (description: string, operationType = "") =>
+  /PAGAMENTO_FATURA/.test(operationType) ||
+  /PAGAMENTO.*(FATURA|RECEBIDO)/.test(description) ||
+  /DEBITO AUTOMATICO.*FATURA/.test(description);
+/**
+ * Fragmento SQL (sobre o alias `t` de bank_transactions) que reconhece uma
+ * SAÍDA AUTOMÁTICA de serviço — a que conta como gasto do mês sem pedir
+ * aprovação. Fonte única da verdade: state.ts (soma no gasto) e a coluna
+ * autospend/scheduled do bankPending devem usar ESTA constante, nunca uma
+ * regex própria, para não divergir.
+ * Cobre:
+ *  - PIX/TED/DOC/TRANSFER de saída (operation_type), o padrão original; e
+ *  - "DEBITO AUTOMATICO" de serviço na descrição (Vivo, Enel, etc.).
+ * NÃO cobre pagamento de fatura: o débito automático de fatura cai no grupo
+ * `card` (billPayment), que os chamadores já excluem via NOT IN ('card'). Aqui
+ * exigimos ainda que a descrição não contenha FATURA, defesa em profundidade
+ * caso a análise não tenha rodado.
+ */
+export const AUTO_OUTFLOW_SQL =
+  "(t.operation_type ~* '^(PIX|TED|DOC|TRANSFER)' OR (t.description ~* 'DEBITO AUTOMATICO' AND t.description !~* 'FATURA'))";
 const similar = (a: string, b: string) => {
   const words = normalize(a)
     .split(/\W+/)
@@ -221,7 +250,7 @@ export function analyzeObservations(
         "Escolha a conta/cartão correspondente; evite contar a fatura como uma nova despesa.";
     }
     if (a.group === "unclear") {
-      if (/ESTORNO|REEMBOLSO|DEVOLUCAO/.test(text)) {
+      if (/ESTORNO|REEMBOLSO|DEVOLUCAO|CANCELAMENTO|AJUSTE/.test(text)) {
         a.reason = "Possível devolução ou estorno.";
         a.decision =
           "Identifique a despesa original antes de classificar como entrada.";
@@ -238,6 +267,15 @@ export function analyzeObservations(
           "Entrada compatível com uma regra de recebimento desta família.";
         a.decision =
           "Confira valor, data e mês de destino da regra; não duplique a receita.";
+      } else if (BigInt(r.amount_cents) > 0n && r.account_kind !== "card") {
+        // Crédito em conta não-cartão sem indício de transferência própria,
+        // fatura, investimento ou estorno (todos tratados antes): é entrada.
+        // Transferência própria já virou "transfer" no bloco pair/peers acima;
+        // estorno/devolução/cancelamento cai no primeiro ramo deste if.
+        a.group = "income";
+        a.reason = "Crédito em conta corrente sem contrapartida de transferência.";
+        a.decision =
+          "Confira a origem antes de registrar; estorno ou transferência própria não é renda.";
       } else if (BigInt(r.amount_cents) < 0n && !transfer(text)) {
         a.group = "expense";
         a.reason =

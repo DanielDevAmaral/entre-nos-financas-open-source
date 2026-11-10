@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { readInvestments } from "../src/server/future.ts";
+import type { readCardProjection } from "../src/server/cards.ts";
 import type { MonthlyItem } from "../src/server/routine.ts";
 import { formatted, brDate } from "../src/domain/format.ts";
 import type { Currency } from "../src/domain/finance.ts";
@@ -91,6 +92,7 @@ async function read<T>(url: string, signal: AbortSignal): Promise<T> {
   return response.json();
 }
 type Investments = Awaited<ReturnType<typeof readInvestments>>;
+type CardProjection = Awaited<ReturnType<typeof readCardProjection>>;
 export function FuturePanel({
   month,
   currency,
@@ -113,6 +115,7 @@ export function FuturePanel({
   const [data, setData] = useState<Investments | null>(null),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
+  const [projection, setProjection] = useState<CardProjection | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     setData(null);
@@ -124,14 +127,87 @@ export function FuturePanel({
       });
     return () => controller.abort();
   }, [month, retry]);
+  useEffect(() => {
+    // Projeção de faturas é só em reais (bank_card_bills é BRL).
+    if (currency !== "BRL") {
+      setProjection(null);
+      return;
+    }
+    const controller = new AbortController();
+    setProjection(null);
+    void read<CardProjection>("cards/projection?month=" + month, controller.signal)
+      .then(setProjection)
+      .catch(() => {
+        // Projeção é complementar; silencia erro para não bloquear a aba.
+      });
+    return () => controller.abort();
+  }, [month, currency, retry]);
   const money = (n: string, c: string = currency) =>
     hidden ? "••••" : formatted(n, c as Currency);
   const goals = items.filter(
     (i) => i.purpose === "saving" && i.currency === currency,
   );
+  const monthLabel = (m: string) => {
+    const [y, mo] = m.split("-").map(Number);
+    return new Intl.DateTimeFormat("pt-BR", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(y, mo - 1, 1)));
+  };
+  const sourceLabel = (s: "bank" | "cycle" | "partial") =>
+    s === "bank"
+      ? "Informado pelo banco"
+      : s === "cycle"
+        ? "Estimado pelo ciclo"
+        : "Parcial: banco e estimativa";
+  const projectedCards =
+    projection?.cards.filter((c) => c.months.length) ?? [];
   return (
     <>
       <p className="family-intro">Pequenos passos para o que importa.</p>
+      {currency === "BRL" && projectedCards.length > 0 && (
+        <section className="family-card">
+          <div className="family-section">
+            <h2>Faturas futuras</h2>
+            <FamilyIcon name="future" />
+          </div>
+          <p className="fine">
+            Projeção das faturas de cartão por mês de vencimento, do mês atual
+            até a última fatura conhecida. Valores provisórios ficam fora dos
+            totais até você aprovar a fatura de cada mês.
+          </p>
+          {projectedCards.map((card) => (
+            <div className="family-position" key={card.account_id}>
+              <strong>
+                {card.name}
+                {card.last_four ? " · final " + card.last_four : ""}
+              </strong>
+              <ul className="credit-purchases">
+                {card.months.map((bill) => (
+                  <li key={bill.due_month}>
+                    <div>
+                      <strong>Vence em {monthLabel(bill.due_month)}</strong>
+                      <small>
+                        {sourceLabel(bill.source)}
+                        {bill.provisional ? " · provisório" : ""}
+                        {bill.purchase_count
+                          ? ` · ${bill.purchase_count} compra(s)`
+                          : ""}
+                      </small>
+                    </div>
+                    <span>{money(bill.total_cents, "BRL")}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <p className="fine">
+            Estimativas separadas da fatura oficial do banco. Parcelas futuras e
+            compras ainda não confirmadas pelo banco entram como provisórias.
+          </p>
+        </section>
+      )}
       <section className="family-card">
         <div className="family-section">
           <h2>Investimentos</h2>

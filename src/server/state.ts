@@ -8,6 +8,17 @@ import {
   type Kind,
   type Currency,
 } from "../domain/finance.ts";
+import {
+  CARD_LOOKBACK_MONTHS,
+  budgetMonthOf,
+  competenceOf,
+  loadCardCompetence,
+  readCardEvents,
+  readOtherCurrencyCardSpend,
+  type CardMeta,
+} from "./card-competence.ts";
+import { merchantKey, resolveCategory } from "./assisted.ts";
+import { AUTO_OUTFLOW_SQL } from "../domain/bank-analysis.ts";
 export type EventRow = {
   id: string;
   kind: Kind;
@@ -111,8 +122,14 @@ export async function readState(
       )
     ).rows;
     const categories = (
-      await tx.query<{ id: string; name: string; essential: boolean }>(
-        "SELECT id,name,essential FROM categories WHERE household_id=$1 ORDER BY name",
+      await tx.query<{
+        id: string;
+        name: string;
+        essential: boolean;
+        fixed: boolean;
+        color_index: number | null;
+      }>(
+        "SELECT id,name,essential,fixed,color_index FROM categories WHERE household_id=$1 ORDER BY name",
         [user.familyId],
       )
     ).rows;
@@ -161,7 +178,13 @@ export async function readState(
     let income = 0n,
       expense = 0n;
     const spending = new Map<string, bigint>();
+    // Lançamentos em conta de cartão pesam pela competência (mês de vencimento
+    // da fatura), não pela data da compra; a timeline acima não muda.
+    const cardAccounts = new Set(
+      accounts.filter((a) => a.kind === "card").map((a) => a.id),
+    );
     for (const event of events) {
+      if (cardAccounts.has(event.account_id)) continue;
       const effect = economicEffect(event.kind, BigInt(event.amount_cents));
       income += effect.income;
       expense += effect.expense;
@@ -170,6 +193,214 @@ export async function readState(
           event.category_id,
           (spending.get(event.category_id) ?? 0n) + effect.expense,
         );
+    }
+    // Despesa de cartão por COMPETÊNCIA. Compra pendente ou aprovada pesa no
+    // mês de VENCIMENTO da fatura (cardCompetence: fatura do banco, vencimento
+    // registrado, versão do ciclo vigente na compra). Sem competência
+    // determinável, a compra conta no mês da própria compra (estimado). O
+    // cartão só é sinalizado em cardBudgetUnconfigured quando NÃO tem nenhuma
+    // versão de ciclo; uma compra anterior ao início do histórico conta no mês
+    // da compra sem aviso. A janela cobre parcelas lançadas meses depois.
+    const competence = await loadCardCompetence(tx, user.familyId);
+    const cardEvents = await readCardEvents(tx, competence, {
+      familyId: user.familyId,
+      month,
+      currency,
+      accountId,
+      categoryId,
+    });
+    const cardPurchases =
+      currency === "BRL"
+        ? (
+            await tx.query<{
+              description: string;
+              amount_cents: string;
+              transaction_date: string;
+              local_account_id: string;
+              bank_account_id: string;
+              account_name: string;
+              card_meta: CardMeta | null;
+            }>(
+              `SELECT t.description,t.amount_cents::text,t.transaction_date::text,t.local_account_id,t.bank_account_id,a.name AS account_name,t.card_meta
+               FROM bank_transactions t
+               JOIN accounts a ON a.id=t.local_account_id
+               WHERE t.household_id=$1 AND a.kind='card'
+                 AND t.status='pending' AND t.event_id IS NULL
+                 AND NOT t.changed AND NOT t.missing
+                 AND t.currency='BRL' AND t.amount_cents<>0
+                 AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')
+                 AND NOT (t.operation_type ~* 'PAGAMENTO_FATURA' OR t.description ~* 'PAGAMENTO.*FATURA')
+                 AND ($4::uuid IS NULL OR t.local_account_id=$4)
+                 /* amount_cents<0 = compra; >0 = estorno que abate o gasto
+                    do mesmo mês de competência (não é pagamento de fatura,
+                    já excluído acima, nem grupo card/transfer/duplicate/history). */
+                 AND t.transaction_date>=($2::date-make_interval(months=>$3))
+                 AND t.transaction_date<($2::date+interval '1 month')`,
+              [user.familyId, month, CARD_LOOKBACK_MONTHS, accountId ?? null],
+            )
+          ).rows
+        : [];
+    const categoryIdByName = new Map(categories.map((c) => [c.name, c.id]));
+    // Regras de categoria aprendidas (merchant_rules). Carregadas uma vez e
+    // passadas a resolveCategory para a categoria derivada de cartão/PIX
+    // respeitar o que o usuário ensinou, antes de cair na regex fixa.
+    const merchantRules =
+      currency === "BRL"
+        ? (
+            await tx.query<{ match_text: string; category_name: string }>(
+              "SELECT match_text,category_name FROM merchant_rules WHERE household_id=$1",
+              [user.familyId],
+            )
+          ).rows
+        : [];
+    // Cartões SEM nenhuma versão de ciclo cadastrada: a competência nunca é
+    // derivável, então a compra conta no mês da data da compra (estimado) e a
+    // tela avisa para cadastrar o fechamento. Uma compra anterior ao início do
+    // histórico de um cartão QUE TEM ciclo também fica estimada, mas não gera
+    // aviso: o cartão já está configurado.
+    const cardBudgetUnconfigured = new Set<string>();
+    const hasCycleVersions = (accountId: string) =>
+      (competence.versions.get(accountId)?.length ?? 0) > 0;
+    // Divergência explicada (Opção Y): o quanto deste mês vem de compras de
+    // cartão que VENCEM aqui mas cuja data de compra é de outro mês (logo NÃO
+    // estão na timeline deste mês). A tela usa isto para explicar por que o
+    // total é maior que os itens visíveis.
+    // `month` aqui chega como "YYYY-MM-01" (data); o helper devolve "YYYY-MM".
+    const monthKey = month.slice(0, 7);
+    let cardDueOtherMonthCents = 0n;
+    const cardDueOtherMonthItems: {
+      description: string;
+      account_name: string;
+      transaction_date: string;
+      amount_cents: string;
+      category: string;
+    }[] = [];
+    // Conflito de competência (cardCompetence.conflict): a fatura veio
+    // identificada pelo banco ou com vencimento declarado, mas o ciclo
+    // cadastrado apontaria outro mês. Só sinaliza, nunca muda o cálculo; o
+    // mês da fatura (que entra no total) segue sendo o que o banco informou.
+    const cardCompetenceConflict = new Set<string>();
+    for (const e of cardEvents) {
+      if (e.budget.month !== monthKey) continue;
+      if (e.competence.conflict) cardCompetenceConflict.add(e.competence.month!);
+      if (e.budget.estimated && !hasCycleVersions(e.account_id))
+        cardBudgetUnconfigured.add(e.account_id);
+      const effect = economicEffect(e.kind, BigInt(e.amount_cents));
+      income += effect.income;
+      expense += effect.expense;
+      if (e.category_id)
+        spending.set(
+          e.category_id,
+          (spending.get(e.category_id) ?? 0n) + effect.expense,
+        );
+      if (effect.expense && e.transaction_date.slice(0, 7) !== monthKey) {
+        cardDueOtherMonthCents += effect.expense;
+        cardDueOtherMonthItems.push({
+          description: e.description,
+          account_name: e.account_name,
+          transaction_date: e.transaction_date,
+          amount_cents: effect.expense.toString(),
+          category:
+            categories.find((x) => x.id === e.category_id)?.name ??
+            "Sem categoria",
+        });
+      }
+    }
+    for (const p of cardPurchases) {
+      const budget = budgetMonthOf(
+        competenceOf(competence, {
+          account_id: p.local_account_id,
+          bank_account_id: p.bank_account_id,
+          transaction_date: p.transaction_date,
+          card_meta: p.card_meta,
+        }),
+        p.transaction_date,
+      );
+      if (budget.month !== monthKey) continue;
+      // Categoria pela regra aprendida ou pela descrição; sem match de categoria
+      // existente, vai para "uncategorized" para a soma fechar com o total.
+      const categoryName = resolveCategory(merchantRules, p.description).name;
+      const catId = categoryIdByName.get(categoryName) ?? "uncategorized";
+      // Filtro de categoria da tela: a compra pendente só conta quando a
+      // categoria resolvida é a filtrada (a query de banco não a conhece).
+      if (categoryId && catId !== categoryId) continue;
+      // Cartão sem nenhum ciclo: conta no mês da compra e avisa. Compra
+      // anterior ao início do histórico de um cartão com ciclo não avisa.
+      if (budget.estimated && !hasCycleVersions(p.local_account_id))
+        cardBudgetUnconfigured.add(p.local_account_id);
+      const value = -BigInt(p.amount_cents); // despesa positiva (estorno abate)
+      expense += value;
+      spending.set(catId, (spending.get(catId) ?? 0n) + value);
+      // Compra que vence neste mês mas foi feita em outro -> não está na
+      // timeline deste mês. Guarda para a explicação da divergência (Opção A
+      // com detalhe expansível).
+      if (p.transaction_date.slice(0, 7) !== monthKey) {
+        cardDueOtherMonthCents += value;
+        cardDueOtherMonthItems.push({
+          description: p.description,
+          account_name: p.account_name,
+          transaction_date: p.transaction_date,
+          amount_cents: value.toString(),
+          category: categoryName,
+        });
+      }
+    }
+    cardDueOtherMonthItems.sort((a, b) =>
+      a.transaction_date < b.transaction_date ? 1 : -1,
+    );
+    // Saída AUTOMÁTICA que conta como gasto do mês sem pedir aprovação (Forma
+    // B). Cobre PIX/TED/DOC/TRANSFER de saída E débito automático de serviço
+    // Movimentos de CONTA CORRENTE que contam nos totais SEM aprovação (o que
+    // já aconteceu entra; aprovar virou só ajuste de categoria). Conta não
+    // cartão, ainda não virado evento (event_id IS NULL evita dupla contagem),
+    // e NÃO ambíguo (NOT IN duplicate/history/card/transfer exclui repetição,
+    // pagamento de fatura e transferência própria com par detectado). Cobre:
+    //  - GASTO: débito classificado `expense`, OU saída automática
+    //    PIX/TED/DOC/débito automático de serviço (AUTO_OUTFLOW_SQL) — inclui
+    //    o PIX para terceiros (sem par -> não é transfer) e o agendado
+    //    (provider_status=PENDING), ambos gasto do mês da data de saída;
+    //  - ENTRADA: crédito classificado `income`.
+    // Transferência própria (par detectado), pagamento de fatura e duplicata
+    // ficam fora: o grupo já os marca e a UI os exibe neutros/avisados. Cartão
+    // segue pela competência (loop cardPurchases), intocado. Forma 2: derivado
+    // na soma, sem materializar evento.
+    const autoCounted =
+      currency === "BRL"
+        ? (
+            await tx.query<{
+              description: string;
+              amount_cents: string;
+              local_account_id: string;
+            }>(
+              `SELECT t.description,t.amount_cents::text,t.local_account_id
+               FROM bank_transactions t
+               JOIN accounts a ON a.id=t.local_account_id
+               WHERE t.household_id=$1 AND a.kind<>'card'
+                 AND t.status='pending' AND t.event_id IS NULL
+                 AND NOT t.missing AND NOT t.changed
+                 AND t.currency='BRL' AND t.amount_cents<>0
+                 AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')
+                 AND (
+                   (t.amount_cents<0 AND (coalesce(t.analysis->>'group','')='expense' OR ${AUTO_OUTFLOW_SQL}))
+                   OR (t.amount_cents>0 AND coalesce(t.analysis->>'group','')='income')
+                 )
+                 AND t.transaction_date>=$2::date
+                 AND t.transaction_date<($2::date+interval '1 month')`,
+              [user.familyId, month],
+            )
+          ).rows
+        : [];
+    for (const p of autoCounted) {
+      const cents = BigInt(p.amount_cents);
+      if (cents < 0n) {
+        const value = -cents; // despesa positiva
+        expense += value;
+        const categoryName = resolveCategory(merchantRules, p.description).name;
+        const catId = categoryIdByName.get(categoryName) ?? "uncategorized";
+        spending.set(catId, (spending.get(catId) ?? 0n) + value);
+      } else {
+        income += cents; // entrada
+      }
     }
     const budgets = (
       await tx.query<{
@@ -384,6 +615,36 @@ export async function readState(
           "Abra as transações da categoria e revise as prioridades do mês.",
         period: month.slice(0, 7),
       });
+    for (const cycleMonth of [...cardCompetenceConflict].sort())
+      insights.push({
+        type: "card",
+        title: "Mês da fatura do cartão em dúvida",
+        fact: `A fatura de ${cycleMonth} foi identificada pelo banco, mas o ciclo cadastrado apontaria outro mês. Confira o ciclo do cartão.`,
+        action:
+          "Abra o cartão em Perfil, Bancos e confira o fechamento e o vencimento cadastrados.",
+        period: monthKey,
+      });
+    // Gasto no cartão em moeda diferente da tela, na mesma janela que
+    // readCardEvents varre. Sem taxa de câmbio não se soma valor convertido:
+    // só avisamos que existe gasto estrangeiro fora deste total em reais.
+    const otherCurrencyCardSpend = await readOtherCurrencyCardSpend(tx, {
+      familyId: user.familyId,
+      month,
+      currency,
+      accountId,
+      categoryId,
+    });
+    if (otherCurrencyCardSpend.length)
+      insights.push({
+        type: "card",
+        title: "Gastos de cartão em outra moeda fora do total",
+        fact: `Há gastos no cartão em outra moeda (${otherCurrencyCardSpend
+          .map((s) => s.currency)
+          .join(", ")}) que não entram neste total em reais. Registre o valor equivalente para incluir.`,
+        action:
+          "Registre a conversão para reais de cada gasto estrangeiro do cartão para que ele entre no total.",
+        period: monthKey,
+      });
     const cards = events.filter((e) => e.kind === "card_payment");
     if (cards.length)
       insights.push({
@@ -406,6 +667,68 @@ export async function readState(
           "Ao importar o outro extrato, vincule a evidência ao evento existente em vez de criar outro movimento.",
         period: month.slice(0, 7),
       });
+    // Pendências vindas do banco conectado (bank_transactions), distintas das de
+    // import de arquivo (bankRows). Só as do mês/moeda da tela e ainda não
+    // registradas. `blocked` marca as que o fluxo não deixa registrar agora
+    // (provisórias no banco, alteradas ou sumidas); a aba Movimentos usa isso
+    // para esconder o botão de aprovar. Totais nunca mudam por estas linhas.
+    const bankPending = (
+      await tx.query<{
+        id: string;
+        version: number;
+        transaction_date: string;
+        description: string;
+        amount_cents: string;
+        account_name: string;
+        account_kind: string;
+        group: string | null;
+        duplicate: boolean;
+        blocked: boolean;
+        autospend: boolean;
+        scheduled: boolean;
+      }>(
+        `SELECT t.id,t.version,t.transaction_date::text,t.description,t.amount_cents::text,a.name AS account_name,a.kind AS account_kind,t.analysis->>'group' AS "group",coalesce(t.analysis->>'group','')='duplicate' AS duplicate,(t.provider_status<>'POSTED' OR t.changed OR t.missing) AS blocked,(a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')) AS autospend,(t.provider_status='PENDING' AND a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')) AS scheduled FROM bank_transactions t JOIN accounts a ON a.id=t.local_account_id WHERE t.household_id=$1 AND t.status='pending' AND t.currency=$2 AND t.transaction_date>=$3::date AND t.transaction_date<($3::date+interval '1 month') AND ($4::uuid IS NULL OR t.local_account_id=$4) ORDER BY t.transaction_date DESC,t.id`,
+        [user.familyId, currency, month, accountId ?? null],
+      )
+    ).rows.map((r) => {
+      // Sugestão de aprendizado (caminho 1): chave derivada da descrição e
+      // categoria resolvida (regra aprendida -> regex -> fallback). A UI mostra
+      // o formulário para confirmar/editar antes de gravar a merchant_rule;
+      // quando a categoria já veio de uma regra (learned), esconde o formulário.
+      const resolved = resolveCategory(merchantRules, r.description);
+      return {
+        ...r,
+        suggested_key: merchantKey(r.description),
+        suggested_category: resolved.name,
+        // strong=true => já tem categoria real (regra ou regex forte); a UI
+        // esconde os campos de categorizar. strong=false => caiu no fallback
+        // "Outras despesas", ainda sem categoria -> mostra os campos.
+        category_strong: resolved.strong,
+      };
+    });
+    // Gasto por categoria pela COMPETÊNCIA (mesma fonte do total do mês em
+    // summary.expense_cents): o Map `spending` já pesa cartão pelo vencimento
+    // da fatura. A tela de orçamento consome isto em vez de somar por data em
+    // state.events, para não divergir do total do mês. Só categorias com
+    // despesa líquida positiva, ordenadas desc; "uncategorized" vira "Sem
+    // categoria". Valores em string de centavos, como o resto do estado.
+    const competenceSpending = {
+      slices: [...spending.entries()]
+        .filter(([, cents]) => cents > 0n)
+        .sort((a, b) => (a[1] > b[1] ? -1 : a[1] < b[1] ? 1 : 0))
+        .map(([id, cents]) => ({
+          id,
+          name:
+            id === "uncategorized"
+              ? "Sem categoria"
+              : (categories.find((c) => c.id === id)?.name ?? "Sem categoria"),
+          cents: cents.toString(),
+        })),
+      total_cents: [...spending.values()]
+        .filter((cents) => cents > 0n)
+        .reduce((sum, cents) => sum + cents, 0n)
+        .toString(),
+    };
     return {
       user,
       month,
@@ -413,6 +736,7 @@ export async function readState(
       accounts,
       categories,
       events,
+      competenceSpending,
       budgets,
       batches,
       audit,
@@ -420,6 +744,13 @@ export async function readState(
       pending: pendingAnalysis,
       planning,
       bankRows,
+      bankPending,
+      cardBudgetUnconfigured: [...cardBudgetUnconfigured],
+      cardDueOtherMonth: {
+        cents: cardDueOtherMonthCents.toString(),
+        count: cardDueOtherMonthItems.length,
+        items: cardDueOtherMonthItems,
+      },
       importTotals,
       summary: {
         income_cents: income.toString(),

@@ -31,6 +31,7 @@ export function retrieveFacts(question: string, c: HelpContext) {
           ),
         })),
         confirmed_only: true,
+        card_purchases_count_in_their_invoice_month: true,
         own_transfers_fx_principal_and_invoice_payments_excluded: true,
         missing_month_is_not_zero: true,
         not_a_bank_balance: true,
@@ -153,10 +154,11 @@ export function retrieveFacts(question: string, c: HelpContext) {
   if (history || (!food && !investment && !bills))
     facts.push({
       id: "H1",
-      label: "Movimentos confirmados",
+      label: "Movimentos do mês",
       data: {
         income_cents: c.income_cents,
         consumption_cents: c.expense_cents,
+        card_purchases_count_in_their_invoice_month: true,
         own_transfers_and_fx_principal_excluded: true,
       },
     });

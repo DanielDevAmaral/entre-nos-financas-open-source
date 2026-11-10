@@ -9,6 +9,7 @@ import { dateOnly } from "../domain/finance.ts";
 import { plainMoney } from "../domain/format.ts";
 import { accountFor, UserError } from "./imports.ts";
 import { createManualEventTx } from "./manual.ts";
+import { resolveCategory } from "./assisted.ts";
 import {
   PluggyReader,
   credentialsSchema,
@@ -773,6 +774,10 @@ export async function reviewBankTransaction(
       note: z.string().trim().max(1000).default(""),
       distinct: z.boolean().default(false),
       duplicate: z.boolean().default(false),
+      // Categorizar + aprender num passo (caminho 1): nome da categoria escolhida
+      // (resolvida/criada no servidor) e, opcionalmente, a chave a aprender.
+      category_name: z.string().trim().min(1).max(120).nullable().default(null),
+      learn_match_text: z.string().trim().min(3).max(120).nullable().default(null),
     })
     .strict()
     .parse(raw);
@@ -902,6 +907,46 @@ export async function reviewBankTransaction(
           BigInt(row.amount_cents) > 0n;
         if (cardPaymentFromCard && !input.counter_account_id)
           throw new UserError("Escolha a conta que pagou a fatura.");
+        // Sugestão automática de categoria: quando o usuário aprova sem escolher
+        // categoria, deriva pela descrição com o mesmo categorizador do app
+        // (categoryFor), reusado do import. Só para despesa/entrada; cartão,
+        // transferência e pagamento de fatura seguem a regra de categoria do
+        // createManualEventTx sem sugestão. O usuário pode trocar depois.
+        let suggestedCategory = input.category_id;
+        if (
+          !suggestedCategory &&
+          (input.kind === "expense" || input.kind === "income")
+        ) {
+          // Categoria escolhida pelo usuário (category_name) tem precedência;
+          // senão deriva por regra aprendida/descrição (resolveCategory).
+          let name = input.category_name;
+          if (!name) {
+            const merchantRules = (
+              await tx.query<{ match_text: string; category_name: string }>(
+                "SELECT match_text,category_name FROM merchant_rules WHERE household_id=$1",
+                [u.familyId],
+              )
+            ).rows;
+            name = resolveCategory(merchantRules, row.description).name;
+          }
+          await tx.query(
+            "INSERT INTO categories(id,household_id,name,essential) VALUES($1,$2,$3,false) ON CONFLICT(household_id,name) DO NOTHING",
+            [randomUUID(), u.familyId, name],
+          );
+          suggestedCategory = (
+            await tx.query<{ id: string }>(
+              "SELECT id FROM categories WHERE household_id=$1 AND name=$2",
+              [u.familyId, name],
+            )
+          ).rows[0].id;
+          // Aprende a regra no mesmo passo, quando o usuário confirmou a chave.
+          // A categoria aprendida é a escolhida (category_name) ou a derivada.
+          if (input.learn_match_text)
+            await tx.query(
+              "INSERT INTO merchant_rules(id,household_id,match_text,category_name,note) VALUES($1,$2,$3,$4,'') ON CONFLICT(household_id,match_text) DO UPDATE SET category_name=excluded.category_name",
+              [randomUUID(), u.familyId, input.learn_match_text.toUpperCase(), name],
+            );
+        }
         event = await createManualEventTx(tx, u, {
           account_id: cardPaymentFromCard
             ? input.counter_account_id!
@@ -914,7 +959,7 @@ export async function reviewBankTransaction(
               : row.amount_cents,
           ),
           kind: input.kind,
-          category_id: input.category_id,
+          category_id: suggestedCategory,
           counter_account_id: cardPaymentFromCard
             ? row.local_account_id
             : input.counter_account_id,
@@ -979,6 +1024,64 @@ export async function reviewBankTransaction(
     });
     return { ok: true };
   });
+}
+// Registra em lote APENAS os movimentos sem ambiguidade de um mês: a análise já
+// os classificou como entrada ou despesa simples de conta corrente, sem
+// candidato de duplicata, confirmados pelo banco. Cartão, transferência,
+// investimento, duplicidade e "unclear" ficam de fora e seguem exigindo
+// revisão individual. Cada item passa pela MESMA reviewBankTransaction, então
+// toda a validação (duplicata, moeda, versão) continua valendo por item; um
+// item que tropeçar nela é apenas pulado, sem abortar o lote.
+export async function reviewBankBatch(db: Database, u: Identity, raw: unknown) {
+  writer(u);
+  const input = z
+    .object({
+      month: z.string().regex(/^\d{4}-\d{2}$/),
+      currency: z.enum(["BRL", "USD", "EUR"]),
+    })
+    .strict()
+    .parse(raw);
+  const pending = await asUser(db, u.userId, (tx) =>
+    tx.query<{ id: string; version: number; group: string }>(
+      `SELECT b.id,b.version,b.analysis->>'group' AS "group"
+       FROM bank_transactions b
+       JOIN accounts a ON a.id=b.local_account_id
+       WHERE b.household_id=$1 AND b.status='pending'
+         AND NOT b.changed AND NOT b.missing AND b.provider_status='POSTED'
+         AND b.currency=$2
+         AND to_char(b.transaction_date,'YYYY-MM')=$3
+         AND a.kind<>'card'
+         AND b.analysis->>'group' IN ('income','expense')
+       ORDER BY b.transaction_date,b.id`,
+      [u.familyId, input.currency, input.month],
+    ),
+  );
+  let recorded = 0;
+  let skipped = 0;
+  for (const row of pending.rows) {
+    try {
+      await reviewBankTransaction(db, u, {
+        id: row.id,
+        version: row.version,
+        decision: "record",
+        kind: row.group === "income" ? "income" : "expense",
+      });
+      recorded++;
+    } catch {
+      // Um item barrado pela validação individual (duplicata detectada entre a
+      // seleção e o registro, versão mudou, etc.) é pulado; segue para revisão manual.
+      skipped++;
+    }
+  }
+  await asUser(db, u.userId, (tx) =>
+    recordAudit(tx, u.familyId, u.userId, "bank.review_batch", randomUUID(), {
+      month: input.month,
+      currency: input.currency,
+      recorded,
+      skipped,
+    }),
+  );
+  return { recorded, skipped, eligible: pending.rows.length };
 }
 export async function syncOwnBanks(db: Database, u: Identity) {
   if (u.role === "reader" || !bankStorageReady())

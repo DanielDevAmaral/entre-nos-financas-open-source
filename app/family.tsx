@@ -473,7 +473,17 @@ export default function FamilyApp() {
       <span aria-hidden="true">⌄</span>
     </button>
   );
-  const extras = data.state.events.filter((e) => e.sources.length === 0);
+  // "Fora do plano" segue a mesma regra do total do mês: gasto de cartão pesa
+  // pela competência (mês de vencimento da fatura), não pela data da compra.
+  // Por isso excluímos eventos de conta de cartão desta soma por data — eles
+  // já estão no total do mês (summary/competenceSpending) pela competência.
+  // Contá-los aqui pela data colocaria a compra no mês errado e em duplicidade.
+  const cardAccountIds = new Set(
+    data.state.accounts.filter((a) => a.kind === "card").map((a) => a.id),
+  );
+  const extras = data.state.events.filter(
+    (e) => e.sources.length === 0 && !cardAccountIds.has(e.account_id),
+  );
   const unresolved = data.state.bankRows.filter((r) => !r.recorded).length;
   const extraExpense = extras
     .filter((e) => ["expense", "fee", "card_purchase"].includes(e.kind))
@@ -821,9 +831,18 @@ export default function FamilyApp() {
                 />
               </HomeBlock>
               {groups.map((group) => {
-                const groupItems = items.filter(
-                  (i) => planGroup(i) === group.id,
-                );
+                const groupItems = items.filter((i) => {
+                  const cat = data.state.categories.find(
+                    (c) => c.id === i.category_id,
+                  );
+                  return (
+                    planGroup({
+                      ...i,
+                      category_name: cat?.name ?? null,
+                      category_fixed: cat?.fixed ?? null,
+                    }) === group.id
+                  );
+                });
                 const shown = groupItems.filter(
                   (i) =>
                     filter === "all" ||
@@ -936,6 +955,38 @@ export default function FamilyApp() {
                             <strong className="family-amount">
                               {money(i.planned_cents, currency, hidden)}
                             </strong>
+                            {i.derived && i.category_id && !hidden && (
+                              <details className="family-item-breakdown">
+                                <summary>Ver o que está incluído</summary>
+                                <ul>
+                                  {data.state.events
+                                    .filter(
+                                      (e) =>
+                                        e.category_id === i.category_id &&
+                                        e.currency === currency &&
+                                        [
+                                          "expense",
+                                          "fee",
+                                          "card_purchase",
+                                        ].includes(e.kind),
+                                    )
+                                    .map((e) => (
+                                      <li key={e.id}>
+                                        <span>{e.description}</span>
+                                        <strong>
+                                          {money(
+                                            (
+                                              -BigInt(e.amount_cents)
+                                            ).toString(),
+                                            currency,
+                                            hidden,
+                                          )}
+                                        </strong>
+                                      </li>
+                                    ))}
+                                </ul>
+                              </details>
+                            )}
                           </article>
                         ))}
                         {!shown.length && (
@@ -981,6 +1032,9 @@ export default function FamilyApp() {
                   hidden={hidden}
                   items={items}
                   categories={data.state.categories}
+                  reader={auth.user?.role === "reader"}
+                  refresh={load}
+                  competenceSpending={data.state.competenceSpending}
                 />
               </HomeBlock>
             </HomeLayout>
@@ -1022,9 +1076,11 @@ export default function FamilyApp() {
             key={month}
             state={data.state}
             currency={currency}
+            month={month}
             hidden={hidden}
             reader={auth.user.role === "reader"}
             onRecord={() => open("movement")}
+            refresh={load}
           />
         )}
         {tab === "future" && periodReady && (

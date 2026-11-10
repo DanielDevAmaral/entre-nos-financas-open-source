@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { readCards } from "../src/server/cards.ts";
+import type { readCards, readCardProjection } from "../src/server/cards.ts";
 import { cardOverview } from "../src/domain/card-overview";
 import { formatted, brDate } from "../src/domain/format.ts";
 type Cards = Awaited<ReturnType<typeof readCards>>;
+type CardProjection = Awaited<ReturnType<typeof readCardProjection>>;
 export function CardsPanel({
   cards,
   month,
@@ -22,6 +23,25 @@ export function CardsPanel({
   const [expandedCard, setExpandedCard] = useState<string | null>(null);
   const overview = cardOverview(cards);
   const revealedHash = useRef("");
+  // Resumo da fatura que VENCE neste mês (AC3.3). Reusa a mesma projeção da aba
+  // Futuro; aqui mostramos só a fatura do mês corrente por cartão.
+  const [projection, setProjection] = useState<CardProjection | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    setProjection(null);
+    void fetch("/api/cards/projection?month=" + month, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setProjection(d as CardProjection);
+      })
+      .catch(() => {
+        // Complementar; silencia para não quebrar o painel de cartões.
+      });
+    return () => controller.abort();
+  }, [month]);
   useEffect(() => {
     let frame = 0;
     const reveal = () => {
@@ -133,6 +153,31 @@ export function CardsPanel({
             </strong>
           </summary>
           <div className="credit-bank-detail">
+            {(() => {
+              const bill = projection?.cards
+                .find((p) => p.account_id === c.local_account_id)
+                ?.months.find((m) => m.due_month === month);
+              if (!bill) return null;
+              return (
+                <div className="credit-bill">
+                  <div>
+                    <strong>Fatura que vence neste mês</strong>
+                    <small>
+                      {bill.source === "bank"
+                        ? "Informado pelo banco"
+                        : bill.source === "cycle"
+                          ? "Estimado pelo ciclo"
+                          : "Parcial: banco e estimativa"}
+                      {bill.provisional ? " · provisório" : ""}
+                      {bill.purchase_count
+                        ? ` · ${bill.purchase_count} compra(s)`
+                        : ""}
+                    </small>
+                  </div>
+                  <strong>{money(bill.total_cents)}</strong>
+                </div>
+              );
+            })()}
             {!c.connected && (
               <p className="fine">
                 Acompanhamento manual. A integração não disponibiliza este
@@ -228,6 +273,9 @@ export function CardsPanel({
               <CycleForm
                 accountId={c.local_account_id}
                 cycle={c.cycle}
+                cycleSchedule={c.cycle_schedule}
+                creditDue={c.credit_due_date}
+                creditClose={c.credit_close_date}
                 reader={reader}
                 onRefresh={onRefresh}
               />
@@ -366,23 +414,64 @@ export function CardsPanel({
   );
 }
 
+// Vencimento − N dias, em UTC puro (mesma convenção T12:00:00Z do app).
+function minusDays(isoDate: string, days: number): string {
+  const d = new Date(isoDate + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
 function CycleForm({
   accountId,
   cycle,
+  cycleSchedule,
+  creditDue,
+  creditClose,
   reader,
   onRefresh,
 }: {
   accountId: string;
   cycle: Cards[number]["cycle"];
+  cycleSchedule: Cards[number]["cycle_schedule"];
+  creditDue: string | null;
+  creditClose: string | null;
   reader: boolean;
   onRefresh: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
-  async function save(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
+  // Com ciclo salvo, o fechamento e o vencimento da fatura aberta vêm do ciclo
+  // vigente (cycle_schedule). Sem ciclo salvo, pré-preenche com o que o banco
+  // retornou: vencimento do cartão; fechamento do banco quando há, senão
+  // estima vencimento − 10 dias (a pessoa confirma; nada grava sozinho).
+  const scheduled = cycleSchedule?.scheduled ?? null;
+  const dueDefault =
+    cycleSchedule?.open_due_date ??
+    cycle?.effective_due_date ??
+    creditDue ??
+    "";
+  const closeEstimated = !cycle && !creditClose && creditDue !== null;
+  const closeDefault =
+    cycleSchedule?.open_close_date ??
+    cycle?.effective_close_date ??
+    creditClose ??
+    (creditDue ? minusDays(creditDue, 10) : "");
+  // Mensagem de sucesso conforme a ação devolvida pelo servidor.
+  function successMessage(result: {
+    action?: string;
+    valid_from?: string | null;
+    first_close_date?: string | null;
+    first_due_date?: string | null;
+  }): string {
+    if (result.action === "schedule" || result.action === "replace_future")
+      return `Mudança agendada a partir de ${brDate(result.valid_from ?? "")}. A primeira fatura no novo ciclo fecha em ${brDate(result.first_close_date ?? "")} e vence em ${brDate(result.first_due_date ?? "")}.`;
+    if (result.action === "cancel_future")
+      return "Mudança cancelada. O ciclo atual continua valendo.";
+    if (result.action === "unchanged")
+      return "Nada mudou: esse já é o ciclo do cartão.";
+    return "Ciclo salvo.";
+  }
+  async function submit(closeDate: string, dueDate: string) {
     if (busy) return;
-    const data = new FormData(e.currentTarget);
     setBusy(true);
     setMessage("");
     try {
@@ -391,15 +480,24 @@ function CycleForm({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           account_id: accountId,
-          close_date: data.get("close_date"),
-          due_date: data.get("due_date"),
+          close_date: closeDate,
+          due_date: dueDate,
         }),
       });
       const result = await r.json();
       if (!r.ok)
         throw new Error(result.error || "Não foi possível salvar o ciclo.");
-      await onRefresh();
-      setMessage("Ciclo salvo. As estimativas são separadas do histórico.");
+      // Sucesso do POST é definitivo assim que o servidor responde ok. A
+      // atualização da tela (onRefresh) é um passo separado: se falhar, o
+      // ciclo já foi salvo, só a tela não recarregou.
+      setMessage(successMessage(result));
+      try {
+        await onRefresh();
+      } catch {
+        setMessage(
+          "Salvo, mas não foi possível atualizar a tela. Recarregue a página.",
+        );
+      }
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Não foi possível salvar.",
@@ -408,37 +506,95 @@ function CycleForm({
       setBusy(false);
     }
   }
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    await submit(String(data.get("close_date")), String(data.get("due_date")));
+  }
+  // Cancelar a mudança agendada = reenviar o fechamento e o vencimento da
+  // fatura aberta do ciclo vigente; o servidor devolve cancel_future.
+  async function cancelScheduled() {
+    if (!cycleSchedule) return;
+    await submit(cycleSchedule.open_close_date, cycleSchedule.open_due_date);
+  }
+  // Leitor sem ciclo informado não tem nada a expandir: um <details> vazio
+  // confundiria. Mostra uma frase estática curta.
+  if (reader && !cycle)
+    return (
+      <p className="fine">Fechamento e vencimento ainda não informados.</p>
+    );
   return (
-    <details>
+    <details open={!cycle && creditDue !== null && !reader}>
       <summary>
         {cycle
           ? `Ciclo informado: fecha dia ${cycle.closing_day} · vence dia ${cycle.due_day}`
-          : "Informar fechamento e vencimento"}
+          : creditDue !== null
+            ? "Confirmar fechamento e vencimento sugeridos pelo banco"
+            : "Informar fechamento e vencimento"}
       </summary>
+      {scheduled && (
+        <div className="fine" role="status">
+          <p>
+            Mudança agendada: a partir de {brDate(scheduled.valid_from)} o
+            cartão passa a fechar dia {scheduled.closing_day} e vencer dia{" "}
+            {scheduled.due_day}.
+            {scheduled.first_close_date && scheduled.first_due_date
+              ? ` A primeira fatura no novo ciclo fecha em ${brDate(scheduled.first_close_date)} e vence em ${brDate(scheduled.first_due_date)}.`
+              : ""}
+          </p>
+          {!reader && (
+            <button type="button" onClick={cancelScheduled} disabled={busy}>
+              Cancelar mudança
+            </button>
+          )}
+        </div>
+      )}
       {!reader && (
-        <form onSubmit={save} className="card-cycle-form">
+        <form
+          key={`${scheduled?.valid_from ?? ""}|${closeDefault}|${dueDefault}`}
+          onSubmit={save}
+          className="card-cycle-form"
+        >
+          {!cycle && creditDue !== null && (
+            <p className="fine">
+              Preenchemos com as datas que o banco retornou nesta leitura.
+              Confira e salve para a projeção começar.
+            </p>
+          )}
           <label>
             Próximo fechamento
             <input
               type="date"
               name="close_date"
               required
-              defaultValue={cycle?.effective_close_date}
+              defaultValue={closeDefault}
             />
           </label>
+          {closeEstimated && (
+            <p className="fine">
+              O banco não informou a data de fechamento desta vez. Sugerimos 10
+              dias antes do vencimento. Ajuste se o seu cartão fechar em outro
+              dia.
+            </p>
+          )}
           <label>
             Vencimento dessa fatura
             <input
               type="date"
               name="due_date"
               required
-              defaultValue={cycle?.effective_due_date}
+              defaultValue={dueDefault}
             />
           </label>
           <p className="fine">
             Usamos esses dias para os próximos meses. Datas específicas do
             banco, quando disponíveis, continuam separadas. Não ajustamos
             feriados automaticamente.
+          </p>
+          <p className="fine">
+            Uma mudança passa a valer depois do fechamento da fatura atual.
+            Informe o fechamento e o vencimento da primeira fatura no ciclo
+            novo.
           </p>
           <button disabled={busy}>
             {busy ? "Salvando…" : "Salvar ciclo do cartão"}

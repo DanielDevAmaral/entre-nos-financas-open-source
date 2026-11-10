@@ -1,4 +1,5 @@
 export const homeCards = [
+  ["categories", "Gráfico por categoria"],
   ["summary", "Resumo do mês"],
   ["receipts", "Recebimentos para o próximo mês"],
   ["alerts", "Alarmes e vencimentos"],
@@ -7,7 +8,6 @@ export const homeCards = [
   ["fixed", "Custos fixos"],
   ["variable", "Custos variáveis"],
   ["saving", "Reservas e objetivos"],
-  ["categories", "Gráfico por categoria"],
 ] as const;
 export type HomeCardId = (typeof homeCards)[number][0];
 export type Preferences = {
@@ -20,7 +20,7 @@ export type Preferences = {
   onboarding_done: boolean;
 };
 export const defaultPreferences: Preferences = {
-  accent: "#c5ab8b",
+  accent: "#5844d8",
   theme: "system",
   card_order: homeCards.map((c) => c[0]),
   hidden_cards: [],

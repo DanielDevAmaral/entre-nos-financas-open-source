@@ -50,7 +50,7 @@ export function localHelp(question: string, context: HelpContext) {
         : "Não há meses com registros disponíveis para esse período.",
       source: `Judite · histórico da família · ${c.currency}`,
       coverage:
-        "Meses sem registros não são presumidos zerados. Transferências e pagamentos de fatura não são novos gastos; previsões não são receitas confirmadas. Histórico parcial não comprova saldo bancário.",
+        "O consumo de cada mês conta as compras do cartão pelo mês em que a fatura vence, não pela data da compra. Meses sem registros não são presumidos zerados. Transferências e pagamentos de fatura não são novos gastos; previsões não são receitas confirmadas. Histórico parcial não comprova saldo bancário.",
       mode: "local" as const,
     };
   }
@@ -106,7 +106,7 @@ export function localHelp(question: string, context: HelpContext) {
           .join("\n")
       : "Não há orçamento de alimentação nesta moeda para este mês. Vocês podem ajustar as contas no planejamento; não vou estimar um limite sem dados.";
   } else if (/gaste|gastam|consumo|gasto|entrou|receb|entrada/.test(q))
-    text = `No histórico confirmado do mês: entradas de ${m(c.income_cents)} e consumo de ${m(c.expense_cents)}. Essas cifras não são o saldo bancário nem o total marcado como pago na lista.`;
+    text = `No mês: entradas de ${m(c.income_cents)} e consumo de ${m(c.expense_cents)}. As compras do cartão contam no mês em que a fatura vence, mesmo que ainda estejam por confirmar. Essas cifras não são o saldo bancário nem o total marcado como pago na lista.`;
   else if (/sobra|sobr|guardar|cabe|disponivel|plano|planejamento/.test(q))
     text = `O plano tem ${m(income)} de entradas e ${m(planned)} de compromissos: diferença de ${m(income - planned)}. Isso é uma comparação do planejamento, antes de imprevistos, e não comprova dinheiro disponível na conta.${items.some((i) => i.planned_cents === null) ? " Existem valores a definir; o total ainda é parcial." : ""}`;
   else if (/conta|pagar|vence|venc|falta|penden/.test(q)) {

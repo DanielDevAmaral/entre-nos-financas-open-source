@@ -20,7 +20,7 @@ import {
 } from "../../../src/server/rate-limit.ts";
 import { saveManualCard } from "../../../src/server/manual-cards.ts";
 import { saveCardCycle } from "../../../src/server/card-cycle.ts";
-import { readCards } from "../../../src/server/cards.ts";
+import { readCards, readCardProjection } from "../../../src/server/cards.ts";
 import {
   analyzeBanks,
   configureIncome,
@@ -35,6 +35,7 @@ import {
   syncBank,
   syncOwnBanks,
   reviewBankTransaction,
+  reviewBankBatch,
 } from "../../../src/server/banks.ts";
 import { createManualEvent } from "../../../src/server/manual.ts";
 import { resolveAction } from "../../../src/server/chat-actions.ts";
@@ -54,6 +55,9 @@ import {
   copyMonth,
 } from "../../../src/server/routine.ts";
 import {
+  readProjectionMonth,
+} from "../../../src/server/projection.ts";
+import {
   testPush,
   pushStatus,
   subscribePush,
@@ -67,6 +71,8 @@ import {
   applyPlanning,
   prefillAndRecord,
   prepareOpenings,
+  learnMerchantRule,
+  assignEventCategory,
 } from "../../../src/server/assisted.ts";
 import { z } from "zod";
 import { getDb, asUser, recordAudit } from "../../../src/server/db.ts";
@@ -124,7 +130,12 @@ const setupSchema = authSchema.extend({
 function setSession(response: NextResponse, token: string) {
   response.cookies.set("family_session", token, {
     httpOnly: true,
-    sameSite: "strict",
+    // Produção: 'strict' (proteção CSRF máxima). Dev: 'lax', porque acessar o
+    // dev server por um host não-localhost (IP/hostname Tailscale, para testar
+    // no celular) faz o Safari tratar requests como cross-site e, com 'strict',
+    // NÃO reenvia o cookie de sessão — o login "pisca" e cai para deslogado.
+    // 'lax' ainda bloqueia POST cross-site; só afeta dev (deployment local).
+    sameSite: deployment().remote ? "strict" : "lax",
     path: "/",
     maxAge: 12 * 60 * 60,
     secure: deployment().remote,
@@ -242,6 +253,44 @@ async function handleRequest(
       });
       return response;
     }
+    // auth/dev-reset é público por natureza (reset sem login), mas só vive em
+    // dev: deixa passar a guarda de sessão aqui; o próprio handler rejeita com
+    // 404 fora de dev (DEV_ALLOWED_HOST ausente ou deployment remoto).
+    const devResetRoute = route === "auth/dev-reset" && mutating;
+    if (!user && !devResetRoute)
+      return json({ error: "Entre na sua conta para continuar." }, 401);
+    if (devResetRoute) {
+      if (deployment().remote || !process.env.DEV_ALLOWED_HOST)
+        return json({ error: "Operação não encontrada." }, 404);
+      const input = z
+        .object({
+          email: z.string().email(),
+          password: z.string().min(12).max(128),
+        })
+        .strict()
+        .parse(await bodyJson(request, 4096));
+      const hash = await hashPassword(input.password);
+      const result = await db.query(
+        "UPDATE users SET password_hash=$1 WHERE email=$2",
+        [hash, input.email.toLowerCase()],
+      );
+      if (!result.affectedRows)
+        return json({ error: "E-mail não encontrado." }, 404);
+      await db.query(
+        "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE email=$1)",
+        [input.email.toLowerCase()],
+      );
+      // Limpa o bloqueio por tentativas (auth_attempts usa o hash do e-mail,
+      // mesma chave de login()). Sem isto, resetar a senha não destrava o
+      // "Muitas tentativas. Aguarde 15 minutos" e o login continua barrado.
+      await db.query("DELETE FROM auth_attempts WHERE email_hash=$1", [
+        digest(input.email.toLowerCase()),
+      ]);
+      return json({ ok: true, reset: input.email.toLowerCase() });
+    }
+    // Após os caminhos sem sessão (dev-reset retorna acima), `user` é não-null.
+    // Este guard re-afirma isso para o TypeScript (o devResetRoute acima sempre
+    // retorna, então aqui só chega sessão válida).
     if (!user)
       return json({ error: "Entre na sua conta para continuar." }, 401);
     await limitUser(db, user, route, request.method);
@@ -362,11 +411,28 @@ async function handleRequest(
       return json(
         await reviewBankTransaction(db, user, await bodyJson(request)),
       );
+    if (route === "banks/review-batch" && request.method === "POST")
+      return json(await reviewBankBatch(db, user, await bodyJson(request)));
+    if (route === "banks/learn-category" && request.method === "POST")
+      return json(await learnMerchantRule(db, user, await bodyJson(request)));
+    if (route === "events/categorize" && request.method === "POST")
+      return json(await assignEventCategory(db, user, await bodyJson(request)));
     if (route === "help/actions" && request.method === "POST")
       return json(await resolveAction(db, user, await bodyJson(request)));
     if (route === "investments" && request.method === "GET")
       return json(
         await readInvestments(
+          db,
+          user,
+          z
+            .string()
+            .regex(/^\d{4}-\d{2}$/)
+            .parse(url.searchParams.get("month")),
+        ),
+      );
+    if (route === "cards/projection" && request.method === "GET")
+      return json(
+        await readCardProjection(
           db,
           user,
           z
@@ -388,6 +454,14 @@ async function handleRequest(
         readCards(db, user, month),
       ]);
       return json({ state, routine, cards });
+    }
+    if (route === "family/projection" && request.method === "GET") {
+      const month = z
+        .string()
+        .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+        .optional()
+        .parse(url.searchParams.get("month") ?? undefined);
+      return json(await readProjectionMonth(db, user, month));
     }
     if (route === "routine" && request.method === "GET")
       return json(
@@ -570,6 +644,26 @@ async function handleRequest(
         await recordAudit(tx, user.familyId, user.userId, "category.save", id);
       });
       return json({ id });
+    }
+    if (route === "categories/fixed" && mutating) {
+      if (!["owner", "editor"].includes(user.role))
+        throw new UserError("Seu acesso é somente para leitura.");
+      const input = z
+        .object({ id: z.uuid(), fixed: z.boolean() })
+        .strict()
+        .parse(await bodyJson(request));
+      await asUser(db, user.userId, async (tx) => {
+        const result = await tx.query(
+          "UPDATE categories SET fixed=$1 WHERE id=$2 AND household_id=$3 RETURNING id",
+          [input.fixed, input.id, user.familyId],
+        );
+        if (!result.rows.length)
+          throw new UserError("Categoria indisponível.");
+        await recordAudit(tx, user.familyId, user.userId, "category.fixed", input.id, {
+          fixed: input.fixed,
+        });
+      });
+      return json({ ok: true });
     }
     if (route === "budgets" && mutating) {
       const input = z
@@ -782,12 +876,13 @@ async function handleRequest(
         "bank_transactions",
         "bank_card_bills",
         "card_cycles",
+        "card_cycle_versions",
         "manual_card_settings",
         "manual_card_bills",
       ];
       const data = await asUser(db, user.userId, async (tx) => {
         const result: Record<string, unknown> = {
-          schema_version: 14,
+          schema_version: 15,
           household_id: user.familyId,
         };
         for (const table of tables)

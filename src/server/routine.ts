@@ -5,6 +5,11 @@ import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
 import { cents, dateOnly } from "../domain/finance.ts";
 import { UserError } from "./imports.ts";
+import {
+  loadCardCompetence,
+  readCardEvents,
+  type CardEventRow,
+} from "./card-competence.ts";
 export type MonthlyItem = {
   id: string;
   month: string;
@@ -49,9 +54,107 @@ export const itemSchema = z
     notes: z.string().max(1000).default(""),
   })
   .strict();
+/**
+ * Materializa itens de "Custos fixos" a partir dos gastos reais de categorias
+ * marcadas como fixas (categories.fixed). Roda ao abrir o mês, é idempotente e
+ * se recalcula a cada abertura:
+ * - um item agregado por categoria fixa (soma das despesas do mês em BRL);
+ * - derived=true, cost_type='fixed', category_id da categoria;
+ * - NUNCA duplica um item que o usuário planejou à mão naquela categoria
+ *   (se houver qualquer item não-derivado com aquele category_id, pula);
+ * - os derivados anteriores não editados são apagados e recriados, então o
+ *   valor acompanha os gastos. Editar um derivado tira o derived (saveItemTx),
+ *   e a partir daí ele é tratado como manual e não é mais recalculado.
+ * Só BRL, como o resto do planejamento. Receita/cartão ficam de fora.
+ */
+async function deriveFixedItems(
+  tx: Transaction,
+  user: Identity,
+  month: string,
+  cardEvents: CardEventRow[],
+) {
+  const first = month + "-01";
+  await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
+    "derive-fixed:" + user.familyId + month,
+  ]);
+  // Recalcula: remove os derivados fixos ainda não tocados deste mês.
+  await tx.query(
+    "DELETE FROM monthly_items WHERE household_id=$1 AND month=$2 AND derived=true AND cost_type='fixed' AND event_id IS NULL",
+    [user.familyId, first],
+  );
+  // Gasto do mês por categoria fixa (despesa positiva em BRL), excluindo as
+  // categorias que já têm um item planejado à mão (não-derivado). Fora do
+  // cartão pela data; no cartão pela competência (mês de vencimento da fatura).
+  const allowed = new Map(
+    (
+      await tx.query<{ id: string; name: string }>(
+        `SELECT c.id,c.name FROM categories c
+         WHERE c.household_id=$1 AND c.fixed=true
+           AND NOT EXISTS (
+             SELECT 1 FROM monthly_items m
+             WHERE m.household_id=c.household_id AND m.month=$2 AND m.category_id=c.id
+               AND NOT m.archived AND m.derived=false
+           )`,
+        [user.familyId, first],
+      )
+    ).rows.map((c) => [c.id, c.name]),
+  );
+  const sums = new Map<string, bigint>();
+  const add = (category: string | null, amount: string) => {
+    if (category && allowed.has(category))
+      sums.set(category, (sums.get(category) ?? 0n) - BigInt(amount));
+  };
+  const outsideCard = (
+    await tx.query<{ category_id: string | null; amount_cents: string }>(
+      `SELECT e.category_id,e.amount_cents::text FROM economic_events e JOIN accounts a ON a.id=e.account_id
+       WHERE e.household_id=$1 AND a.kind<>'card' AND e.currency='BRL'
+         AND e.kind IN ('expense','fee','card_purchase')
+         AND e.transaction_date>=$2::date AND e.transaction_date<($2::date+interval '1 month')`,
+      [user.familyId, first],
+    )
+  ).rows;
+  for (const e of outsideCard) add(e.category_id, e.amount_cents);
+  for (const e of cardEvents)
+    if (
+      e.budget.month === month &&
+      ["expense", "fee", "card_purchase"].includes(e.kind)
+    )
+      add(e.category_id, e.amount_cents);
+  const rows = [...sums]
+    .filter(([, cents]) => cents > 0n)
+    .map(([category_id, cents]) => ({
+      category_id,
+      name: allowed.get(category_id)!,
+      cents: cents.toString(),
+    }));
+  for (const r of rows)
+    await tx.query(
+      `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,category_id,notes,created_by,cost_type,derived)
+       VALUES($1,$2,$3,$4,'expense','BRL',$5,$6,$7,$8,'fixed',true)`,
+      [
+        randomUUID(),
+        user.familyId,
+        first,
+        r.name,
+        r.cents,
+        r.category_id,
+        "Gerado automaticamente dos gastos desta categoria fixa.",
+        user.userId,
+      ],
+    );
+}
 export async function readRoutine(db: Database, user: Identity, month: string) {
   dateOnly(month + "-01");
   return asUser(db, user.userId, async (tx) => {
+    // Competência e eventos de cartão do mês, lidos UMA vez e reutilizados em
+    // deriveFixedItems (custos fixos) e nos candidatos a baixa do plano.
+    const cardCtx = await loadCardCompetence(tx, user.familyId);
+    const cardEvents = await readCardEvents(tx, cardCtx, {
+      familyId: user.familyId,
+      month: month + "-01",
+      currency: "BRL",
+    });
+    await deriveFixedItems(tx, user, month, cardEvents);
     const items = (
       await tx.query<MonthlyItem>(
         `SELECT id,month::text,label,purpose,cost_type,currency,planned_cents::text,paid_cents::text,actual_reference_cents::text,status,due_date::text,paid_date::text,notes,source_note,source_line_id,category_id,event_id,derived,version FROM monthly_items WHERE household_id=$1 AND month=$2 AND NOT archived ORDER BY status='done',due_date NULLS LAST,label`,
@@ -81,10 +184,16 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
         kind: string;
         transaction_date: string;
       }>(
-        `SELECT id,description,amount_cents::text,currency,kind,transaction_date::text FROM economic_events WHERE household_id=$1 AND ((transaction_date>=$2::date AND transaction_date<($2::date+interval '1 month')) OR id IN (SELECT b.event_id FROM income_occurrences o JOIN bank_transactions b ON b.id=o.bank_transaction_id WHERE o.household_id=$1 AND o.budget_month=$2))`,
+        `SELECT e.id,e.description,e.amount_cents::text,e.currency,e.kind,e.transaction_date::text FROM economic_events e JOIN accounts a ON a.id=e.account_id WHERE e.household_id=$1 AND ((a.kind<>'card' AND e.transaction_date>=$2::date AND e.transaction_date<($2::date+interval '1 month')) OR e.id IN (SELECT b.event_id FROM income_occurrences o JOIN bank_transactions b ON b.id=o.bank_transaction_id WHERE o.household_id=$1 AND o.budget_month=$2))`,
         [user.familyId, month + "-01"],
       )
     ).rows;
+    // No cartão, o candidato a baixa do plano é o lançamento da competência
+    // do mês (fatura que vence nele), não o da data da compra. Reutiliza os
+    // eventos de cartão já lidos no início de readRoutine.
+    for (const e of cardEvents)
+      if (e.budget.month === month && !candidates.some((c) => c.id === e.id))
+        candidates.push(e);
     const receipts = (
       await tx.query<{
         label: string;
@@ -142,7 +251,7 @@ export async function saveItemTx(
   const id = input.id ?? randomUUID();
   if (input.id) {
     const result = await tx.query(
-      `UPDATE monthly_items SET label=$1,planned_cents=$2,due_date=$3,notes=$4,category_id=$5,cost_type=CASE WHEN $12::boolean THEN $13::text ELSE cost_type END,version=version+1,updated_at=now() WHERE id=$6 AND household_id=$7 AND version=$8 AND month=$9 AND currency=$10 AND purpose=$11 AND NOT archived RETURNING id`,
+      `UPDATE monthly_items SET label=$1,planned_cents=$2,due_date=$3,notes=$4,category_id=$5,cost_type=CASE WHEN $12::boolean THEN $13::text ELSE cost_type END,derived=false,version=version+1,updated_at=now() WHERE id=$6 AND household_id=$7 AND version=$8 AND month=$9 AND currency=$10 AND purpose=$11 AND NOT archived RETURNING id`,
       [
         input.label,
         amount,
@@ -286,7 +395,7 @@ export async function copyMonth(db: Database, user: Identity, raw: unknown) {
     if (
       (
         await tx.query(
-          `SELECT 1 FROM monthly_items m WHERE household_id=$1 AND month=$2 AND NOT archived AND NOT (purpose='income' AND status='open' AND event_id IS NULL AND EXISTS(SELECT 1 FROM income_occurrences o WHERE o.household_id=m.household_id AND o.monthly_item_id=m.id)) LIMIT 1`,
+          `SELECT 1 FROM monthly_items m WHERE household_id=$1 AND month=$2 AND NOT archived AND NOT derived AND NOT (purpose='income' AND status='open' AND event_id IS NULL AND EXISTS(SELECT 1 FROM income_occurrences o WHERE o.household_id=m.household_id AND o.monthly_item_id=m.id)) LIMIT 1`,
           [user.familyId, input.to + "-01"],
         )
       ).rows.length

@@ -25,13 +25,27 @@ export function assertJsonTree(
     }
   }
 }
+/**
+ * Host extra liberado SÓ em dev (banco local), via env DEV_ALLOWED_HOST.
+ * Serve para acessar o dev server por um host não-loopback (ex.: IP/hostname
+ * Tailscale) a partir de outro dispositivo. É opt-in: sem a env, nada muda, e
+ * em produção (deployment com origin HTTPS fixo) a var é IGNORADA — o guardrail
+ * anti-rebinding continua fechado. Formato: "host:porta" (ex.
+ * "100.126.165.4:3210" ou "macbook.tailnet.ts.net:3210").
+ */
+function devAllowedHost(): string | null {
+  const value = process.env.DEV_ALLOWED_HOST?.trim();
+  return value ? value : null;
+}
 export function assertLocal(request: Request, mutation = false): void {
   const config = deployment();
   const port = process.env.APP_PORT || "3210";
+  // A liberação de dev só vale quando NÃO há deployment remoto (banco local).
+  const devHost = config.origin ? null : devAllowedHost();
   const allowed = new Set(
     config.origin
       ? [new URL(config.origin).host]
-      : [`localhost:${port}`, `127.0.0.1:${port}`],
+      : [`localhost:${port}`, `127.0.0.1:${port}`, ...(devHost ? [devHost] : [])],
   );
   if (!allowed.has(request.headers.get("host") || ""))
     throw new UserError(
@@ -39,12 +53,21 @@ export function assertLocal(request: Request, mutation = false): void {
     );
   if (mutation) {
     const origin = request.headers.get("origin");
+    // A origin de escrita aceita http:// e https:// do host de dev liberado
+    // (a Tailscale serve por HTTPS; acesso direto por IP é HTTP).
+    const devOrigins = devHost
+      ? [`https://${devHost}`, `http://${devHost}`]
+      : [];
     if (
       !origin ||
       !(
         config.origin
           ? [config.origin]
-          : [`http://localhost:${port}`, `http://127.0.0.1:${port}`]
+          : [
+              `http://localhost:${port}`,
+              `http://127.0.0.1:${port}`,
+              ...devOrigins,
+            ]
       ).includes(origin)
     )
       throw new UserError(

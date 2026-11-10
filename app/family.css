@@ -1,45 +1,219 @@
+/* ========================================================================
+   DESIGN SYSTEM · TOKENS (fonte única de verdade). Paleta roxo+lime.
+   Os nomes --family-* legados são mantidos (produção inteira os consome) e
+   recebem os novos valores frios. As vars --family-* novas (lime, tint, herói,
+   chart, categorias, tones, raios, espaços, fontes) alimentam os primitivos do
+   DS. --family-accent é sobrescrito em runtime por pessoa (family.tsx); o roxo
+   abaixo é só o fallback do CSS — o default real vem de defaultPreferences. */
 :root {
-  --family-accent: #c5ab8b;
-  --family-on-accent: #29251f;
-  --family-bg: #f7f4ef;
-  --family-surface: #fffcf8;
-  --family-text: #29251f;
-  --family-muted: #716759;
-  --family-line: #e6dfd4;
-  --family-soft: #ede6db;
-  --family-success: #375d45;
-  --family-success-bg: #e7ede5;
-  --family-danger: #8a4934;
-  --family-danger-bg: #f6e7df;
+  /* ação / marca (accent é trocado por pessoa em runtime) */
+  --family-accent: #5844d8;
+  --family-on-accent: #ffffff;
+  /* texto sobre as cores de categoria (--family-cat-N): branco nos dois temas,
+     por isso não é redefinido nos blocos escuros */
+  --family-on-category: #ffffff;
+  --family-accent-soft: #c6bdf2;
+  --family-lime: #c7e86a;
+  --family-on-lime: #2a3310;
+  /* superfície / texto */
+  --family-bg: #f3f2f7;
+  --family-surface: #ffffff;
+  --family-surface-2: #edecf4;
+  --family-tint: #efeafb;
+  --family-text: #1c1a24;
+  --family-muted: #6d6880;
+  --family-line: #e6e3ef;
+  --family-soft: #edecf4;
+  --family-track: #e8e5f0;
+  --family-track-2: #cfc9de;
+  /* semântica */
+  --family-success: #1f8f63;
+  --family-success-bg: #e4f2eb;
+  --family-danger: #cb4c3c;
+  --family-danger-bg: #f8e9e5;
+  /* Ouro mais limpo (menos oliva) que o tom antigo — mesma luminância, cai
+     melhor ao lado do roxo. Único consumidor hoje é month-screen.tsx. */
+  --family-warn: #be6e14;
+  --family-warn-bg: #f6edd8;
+  --family-info: #2a90ac;
+  /* chart chrome */
+  --family-chart-grid: #e8e5f0;
+  --family-chart-axis: #cfc9de;
+  --family-chart-label: #6d6880;
+  /* herói: superfície tingida do accent, no mesmo tom do resto da tela (o
+     fundo quase preto destoava dos cartões claros). Os blocos escuros não
+     redefinem estes tokens: lá tint/text/muted já são as versões escuras. */
+  --family-hero-bg: var(--family-accent-soft);
+  /* Sheen do herói: a ponta escura NUNCA passa de accent-soft (o antigo fundo
+     chapado) — só a ponta clara varia, então o cartão só pode ficar mais claro
+     que antes, nunca mais escuro. Em claro, "mais claro" = rumo a --surface
+     (branco); em escuro, --surface é quase preto (pioraria), então a ponta
+     clara ali mistura com --accent (a cor viva do tema escuro). Por isso tem
+     valor próprio nos três blocos de tema, diferente do resto dos --hero-*
+     que só herdam via var(). --family-hero-bg continua sólida (cor, não
+     gradiente) porque color-mix() abaixo não aceita gradiente como entrada. */
+  --family-hero-bg-gradient: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--family-accent-soft) 60%, var(--family-surface) 40%),
+    var(--family-accent-soft)
+  );
+  --family-hero-fg: var(--family-text);
+  /* muted puro some sobre accent-soft; texto a 72% mantém a hierarquia e lê */
+  --family-hero-sub: color-mix(in srgb, var(--family-text) 72%, var(--family-hero-bg));
+  --family-hero-line: var(--family-accent);
+  /* categorias (matiz alternado) */
+  --family-cat-1: #1f9d6b;
+  --family-cat-2: #d84a86;
+  --family-cat-3: #d98a2e;
+  --family-cat-4: #2a90ac;
+  --family-cat-5: #8a7fcf;
+  --family-cat-6: #5844d8;
+  /* 7..12: segunda volta da paleta, matiz alternado entre vizinhos. A cor de
+     cada categoria é fixa (categories.color_index, migration 024). */
+  --family-cat-7: #c2523c;
+  --family-cat-8: #6f8f22;
+  --family-cat-9: #3a72c9;
+  --family-cat-10: #a3489a;
+  --family-cat-11: #a8841a;
+  --family-cat-12: #2f8a78;
+  /* fatias sem categoria do banco: fatura de cartão e "sem categoria" */
+  --family-cat-cards: #4a4560;
+  --family-cat-none: #9a96a8;
+  /* raios / espaços */
+  --family-radius-sm: 11px;
+  --family-radius-md: 14px;
+  --family-radius-lg: 18px;
+  --family-radius-xl: 20px;
+  --family-radius-pill: 999px;
+  --family-space-1: 4px;
+  --family-space-2: 8px;
+  --family-space-3: 12px;
+  --family-space-4: 14px;
+  --family-space-5: 18px;
+  --family-space-6: 22px;
+  --family-space-7: 28px;
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --family-bg: #181a18;
-  --family-surface: #222521;
-  --family-text: #f4eee5;
-  --family-muted: #b7b1a6;
-  --family-line: #363a34;
-  --family-soft: #30352e;
-  --family-success: #b5d2b8;
-  --family-success-bg: #2d3d30;
-  --family-danger: #e9ad91;
-  --family-danger-bg: #392b24;
+  --family-accent: #a988ff;
+  --family-on-accent: #17112b;
+  --family-accent-soft: #473d78;
+  --family-lime: #d6f786;
+  --family-on-lime: #20280c;
+  --family-bg: #141219;
+  --family-surface: #1d1b25;
+  --family-surface-2: #262330;
+  --family-tint: #241d3a;
+  --family-text: #f1eef7;
+  --family-muted: #a39db4;
+  --family-line: #2b2836;
+  --family-soft: #262330;
+  --family-track: #2b2836;
+  --family-track-2: #403a52;
+  --family-success: #53cd93;
+  --family-success-bg: #1c3429;
+  --family-danger: #ee8068;
+  --family-danger-bg: #331f1b;
+  --family-warn: #e0b45f;
+  --family-warn-bg: #332a16;
+  --family-info: #5fc3dc;
+  --family-chart-grid: #2b2836;
+  --family-chart-axis: #403a52;
+  --family-chart-label: #a39db4;
+  /* Ponta clara do sheen do herói, versão escura: ver comentário no :root —
+     aqui mistura com --accent (vivo no tema escuro) em vez de --surface
+     (quase preto, escureceria em vez de clarear). */
+  --family-hero-bg-gradient: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--family-accent-soft) 55%, var(--family-accent) 45%),
+    var(--family-accent-soft)
+  );
+  --family-cat-1: #4fcf97;
+  --family-cat-2: #f06ba3;
+  --family-cat-3: #f0a650;
+  --family-cat-4: #5fc3dc;
+  --family-cat-5: #b0a4d0;
+  --family-cat-6: #a988ff;
+  --family-cat-7: #ef7a63;
+  --family-cat-8: #a9c654;
+  --family-cat-9: #6aa5f0;
+  --family-cat-10: #d27ac8;
+  --family-cat-11: #e0bd4a;
+  --family-cat-12: #5fbfa9;
+  --family-cat-cards: #8c86a6;
+  --family-cat-none: #5d5970;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --family-bg: #181a18;
-    --family-surface: #222521;
-    --family-text: #f4eee5;
-    --family-muted: #b7b1a6;
-    --family-line: #363a34;
-    --family-soft: #30352e;
-    --family-success: #b5d2b8;
-    --family-success-bg: #2d3d30;
-    --family-danger: #e9ad91;
-    --family-danger-bg: #392b24;
+    --family-accent: #a988ff;
+    --family-on-accent: #17112b;
+    --family-accent-soft: #473d78;
+    --family-lime: #d6f786;
+    --family-on-lime: #20280c;
+    --family-bg: #141219;
+    --family-surface: #1d1b25;
+    --family-surface-2: #262330;
+    --family-tint: #241d3a;
+    --family-text: #f1eef7;
+    --family-muted: #a39db4;
+    --family-line: #2b2836;
+    --family-soft: #262330;
+    --family-track: #2b2836;
+    --family-track-2: #403a52;
+    --family-success: #53cd93;
+    --family-success-bg: #1c3429;
+    --family-danger: #ee8068;
+    --family-danger-bg: #331f1b;
+    --family-warn: #e0b45f;
+    --family-warn-bg: #332a16;
+    --family-info: #5fc3dc;
+    --family-chart-grid: #2b2836;
+    --family-chart-axis: #403a52;
+    --family-chart-label: #a39db4;
+    --family-hero-bg-gradient: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--family-accent-soft) 55%, var(--family-accent) 45%),
+      var(--family-accent-soft)
+    );
+    --family-cat-1: #4fcf97;
+    --family-cat-2: #f06ba3;
+    --family-cat-3: #f0a650;
+    --family-cat-4: #5fc3dc;
+    --family-cat-5: #b0a4d0;
+    --family-cat-6: #a988ff;
+    --family-cat-7: #ef7a63;
+    --family-cat-8: #a9c654;
+    --family-cat-9: #6aa5f0;
+    --family-cat-10: #d27ac8;
+    --family-cat-11: #e0bd4a;
+    --family-cat-12: #5fbfa9;
+    --family-cat-cards: #8c86a6;
+    --family-cat-none: #5d5970;
     color-scheme: dark;
   }
+}
+/* tom semântico neutro → cor, consumido por todos os primitivos (DRY).
+   data-tone="ok|warn|danger|accent|neutral" resolve --tone e --tone-bg. */
+[data-tone="ok"] {
+  --tone: var(--family-success);
+  --tone-bg: var(--family-success-bg);
+}
+[data-tone="warn"] {
+  --tone: var(--family-warn);
+  --tone-bg: var(--family-warn-bg);
+}
+[data-tone="danger"] {
+  --tone: var(--family-danger);
+  --tone-bg: var(--family-danger-bg);
+}
+[data-tone="accent"] {
+  --tone: var(--family-accent);
+  --tone-bg: var(--family-tint);
+}
+[data-tone="neutral"] {
+  --tone: var(--family-muted);
+  --tone-bg: var(--family-surface-2);
 }
 body {
   background: var(--family-bg);
@@ -51,6 +225,7 @@ body {
   background: var(--family-bg);
   min-height: 100dvh;
   font-family:
+    var(--family-font-sans),
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
@@ -278,6 +453,97 @@ body {
   background: var(--family-accent);
   color: var(--family-surface);
 }
+/* Primitivo Button (app/button.tsx): só a classe .ds-button é estilizada, para
+   NÃO vazar em botões legados sem classe. Tokens da família; mantém a cor
+   accent atual (não adota a cor do PR de origem). A variante default é o botão
+   neutro contornado; primary/quiet/text seguem a hierarquia do design system. */
+.family-app .ds-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--family-line);
+  background: var(--family-surface);
+  color: var(--family-text);
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.family-app .ds-button.primary {
+  background: var(--family-accent);
+  color: var(--family-on-accent);
+  border-color: var(--family-accent);
+  font-weight: 600;
+}
+.family-app .ds-button.quiet {
+  background: var(--family-soft);
+  color: var(--family-text);
+  border-color: transparent;
+}
+.family-app .ds-button.text-button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--family-accent);
+  padding: 0 6px;
+  font-weight: 600;
+}
+.family-app .ds-button:active {
+  transform: translateY(1px);
+}
+.family-app .ds-button:disabled {
+  cursor: default;
+}
+/* Estados: só os de success/error pintam; disabled nativo e loading mantêm a
+   cor da variante com opacidade reduzida. Tokens dedicados, zero hex cru. */
+.family-app .ds-button:disabled:not(.is-success):not(.is-error) {
+  opacity: 0.6;
+}
+.family-app .ds-button.is-success {
+  background: var(--family-success-bg);
+  color: var(--family-success);
+  border-color: var(--family-success);
+  opacity: 1;
+}
+.family-app .ds-button.is-error {
+  background: var(--family-danger-bg);
+  color: var(--family-danger);
+  border-color: var(--family-danger);
+  opacity: 1;
+}
+.ds-button-icon,
+.ds-button-glyph {
+  display: inline-flex;
+  font-size: 13px;
+  line-height: 1;
+}
+.ds-button-icon > svg {
+  width: 16px;
+  height: 16px;
+}
+/* Spinner do loading: anel que gira. Respeita redução de movimento. */
+.ds-button-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: ds-button-spin 0.6s linear infinite;
+}
+@keyframes ds-button-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-button-spinner {
+    animation: none;
+    border-top-color: currentColor;
+    opacity: 0.6;
+  }
+}
 .family-section {
   display: flex;
   align-items: center;
@@ -310,6 +576,7 @@ body {
 }
 .family-item {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 17px 13px;
   align-items: center;
@@ -319,6 +586,54 @@ body {
 }
 .family-item:last-child {
   border-bottom: 0;
+}
+.family-item-breakdown {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 11px;
+}
+.family-item-breakdown > summary {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--family-muted);
+  list-style: none;
+}
+.family-item-breakdown > summary::before {
+  content: "›";
+  display: inline-block;
+  margin-right: 6px;
+  transition: transform 0.15s ease;
+}
+.family-item-breakdown[open] > summary::before {
+  transform: rotate(90deg);
+}
+.family-item-breakdown ul {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 2px;
+  display: grid;
+  gap: 6px;
+}
+.family-item-breakdown li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--family-muted);
+}
+.family-item-breakdown li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.family-item-breakdown li > strong {
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .family-item-breakdown > summary::before {
+    transition: none;
+  }
 }
 .family-check {
   width: 46px;
@@ -2056,6 +2371,7 @@ body {
 /* Cards, categories and reminders use the same quiet surfaces in both themes. */
 .category-svg{width:24px;height:24px;flex:none}.category-picker{border:0;padding:0;margin:8px 0;min-width:0}.category-picker legend{font-weight:600;margin-bottom:10px}.category-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.category-choice{position:relative;min-width:0}.category-choice input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.category-choice>span{display:flex;min-height:82px;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:9px 5px;border:1px solid var(--family-line);border-radius:14px;font-size:11px;text-align:center;overflow-wrap:anywhere;cursor:pointer;background:var(--family-surface);transition:background .15s ease,border-color .15s ease}.category-choice input:checked+span{border-color:var(--family-accent);background:var(--family-soft)}.category-choice input:focus-visible+span{outline:2px solid var(--family-accent);outline-offset:2px}.plan-category-icon{display:inline-flex;vertical-align:middle;margin-right:7px;color:var(--family-muted)}.plan-category-icon .category-svg{width:18px;height:18px}
 .category-chart-tabs{display:flex;gap:8px;margin:16px 0}.category-chart-tabs button{flex:1;min-height:44px;border-radius:24px;font-size:13px}.category-chart-tabs button[aria-pressed=true]{background:var(--family-soft);border-color:var(--family-accent)}.family-pie{position:relative;display:grid;place-items:center}.family-pie>span{position:absolute;inset:24px;border-radius:50%;background:var(--family-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}.family-pie>span small{font-size:10px;color:var(--family-muted)}.family-pie>span strong{font-size:13px}.category-legend-button{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border:1px solid transparent;background:transparent;text-align:left;padding:6px;border-radius:12px}.category-legend-button[aria-pressed=true]{border-color:var(--family-accent);background:var(--family-soft)}.category-legend-button>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.category-symbol{display:grid;place-items:center;width:36px;height:36px;background:var(--family-soft);border-radius:12px;flex:none}.category-details ul,.credit-purchases{list-style:none;padding:0;margin:8px 0}.category-details li,.credit-purchases li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-top:1px solid var(--family-line);padding:12px 0;font-size:12px}.category-details li>span,.credit-purchases li>div{min-width:0;overflow-wrap:anywhere}.category-details strong,.credit-purchases li>span{white-space:nowrap}.credit-account{border-top:1px solid var(--family-line);padding:14px 0}.credit-account h3{font-size:15px}.credit-bill{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin:12px 0}.credit-bill small,.credit-purchases small{display:block;color:var(--family-muted);font-size:11px;line-height:1.5}.credit-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}.credit-stats>div{padding:10px;border-radius:12px;background:var(--family-soft);min-width:0}.credit-stats dt{font-size:10px;line-height:1.5;color:var(--family-muted)}.credit-stats dd{margin:6px 0 0;font-size:12px;overflow-wrap:anywhere}.credit-overview details>summary,.payment-alerts details>summary{min-height:44px;cursor:pointer;font-size:13px;padding:12px 0}.payment-alert{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;border:0;border-top:1px solid var(--family-line);border-radius:0;background:transparent;padding:14px 0;font-size:12px}.payment-alert>span:first-child{min-width:0;overflow-wrap:anywhere}.payment-alert small{display:block;color:var(--family-muted);margin-top:5px}.payment-alerts .family-section{gap:10px;flex-wrap:wrap}.payment-alerts .family-section button{font-size:12px;min-height:44px}.alert-overdue small{color:var(--family-danger,#a45141)}
+.category-fixed-config{margin-top:14px;border-top:1px solid var(--family-line);padding-top:10px}.category-fixed-config>summary{min-height:44px;cursor:pointer;font-size:13px;font-weight:600;padding:8px 0;display:flex;align-items:center}.category-fixed-list{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:2px}.category-fixed-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--family-line);font-size:12px}.category-fixed-list li>span:first-child{display:flex;align-items:center;gap:10px;min-width:0;overflow-wrap:anywhere}.category-fixed-list .category-svg{width:20px;height:20px;color:var(--family-muted);flex:none}.category-fixed-switch{display:flex;align-items:center;gap:8px;flex:none}.category-fixed-switch>span{font-size:11px;color:var(--family-muted);min-width:52px;text-align:right}.category-fixed-switch input{width:20px;height:20px;accent-color:var(--family-accent)}
 @media(prefers-reduced-motion:reduce){.category-choice>span{transition:none}}
 
 .card-cycle-form{display:grid;gap:12px;padding:12px 0}.card-cycle-form label{display:grid;gap:6px}.card-cycle-form input{min-width:0;max-width:100%}
@@ -2149,6 +2465,696 @@ dialog.guided-tour{position:fixed;inset:0;margin:0;padding:0;border:0;width:100v
 /* Unified month controls, aligned with the home cards. */
 .month-controls{display:grid;gap:10px;margin:4px 0 20px;padding:10px;border:1px solid var(--family-line);border-radius:22px;background:var(--family-surface)}.month-control-bar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px}.family-app .month-control-bar>button{min-height:44px;border:0;background:transparent;color:var(--family-text);padding:8px;font-size:26px;border-radius:14px}.family-app .month-control-bar>.month-control-title{font-size:15px;font-weight:650;display:flex;justify-content:center;align-items:center;gap:8px;text-transform:capitalize}.month-control-title span:first-child{overflow-wrap:anywhere}.month-control-title span:last-child{font-size:16px;color:var(--family-muted)}.month-plan-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--family-soft);padding:4px;border-radius:14px}.family-app .month-plan-tabs>button{min-height:40px;border:0;background:transparent;font-size:12px;padding:8px 4px;border-radius:11px;color:var(--family-muted)}.family-app .month-plan-tabs>button[aria-pressed=true]{background:var(--family-surface);color:var(--family-text);box-shadow:0 1px 5px #0000000d;font-weight:650}.family-logo img{display:block;border-radius:24%;object-fit:cover}.family-header .family-logo{display:grid;place-items:center}
 /* Movements: confirmed totals, compact filters and one timeline. */
-.movements-panel{display:grid;gap:16px;min-width:0}.movement-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.movement-overview>div{display:grid;gap:9px;padding:18px 14px;border:1px solid var(--family-line);border-radius:22px;background:var(--family-surface);min-width:0}.movement-overview small{font-size:12px;color:var(--family-muted)}.movement-overview strong{font-size:clamp(16px,5vw,23px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.movement-overview>p{grid-column:1/-1;color:var(--family-muted);font-size:11px;line-height:1.6;margin:0}.movement-symbol{width:36px;height:36px;display:grid;place-items:center;border-radius:12px;background:var(--family-soft);color:var(--family-text);font-size:22px;flex:none}.movement-symbol svg{width:20px;height:20px}.movement-symbol[data-tone=income]{background:color-mix(in srgb,#608d76 16%,var(--family-surface));color:var(--family-text)}.movement-symbol[data-tone=expense]{background:color-mix(in srgb,#be8b78 16%,var(--family-surface))}.movement-symbol[data-tone=review]{background:color-mix(in srgb,#bd9b5b 19%,var(--family-surface));font-size:17px;font-weight:650}.movement-review{display:flex;gap:12px;justify-content:space-between;align-items:center;padding:14px 16px;background:var(--family-soft);border-radius:18px}.movement-review>span{min-width:0}.movement-review strong{font-size:13px}.movement-review small{display:block;color:var(--family-muted);font-size:11px;line-height:1.6;margin-top:4px}.family-app .movement-review button{min-width:44px;min-height:44px;border-color:var(--family-line);background:var(--family-surface)}.movement-tools{display:grid;gap:12px;min-width:0}.movement-search-row{display:flex;gap:10px;align-items:center}.movement-search-row label{flex:1;min-width:0;margin:0}.movement-search-row input{width:100%;min-width:0;border-radius:16px;font-size:16px;min-height:48px}.family-app .movement-add{width:48px;height:48px;min-width:48px;padding:0;border-radius:16px;font-size:25px}.movement-chips{display:flex;gap:7px;flex-wrap:wrap}.family-app .movement-chips button{border:1px solid var(--family-line);background:var(--family-surface);color:var(--family-muted);font-size:12px;min-height:40px;padding:8px 13px;border-radius:99px}.family-app .movement-chips button[aria-pressed=true]{background:var(--family-accent);color:var(--family-on-accent);border-color:var(--family-accent)}.movement-account-filter{font-size:12px;min-width:0}.movement-account-filter>summary{color:var(--family-muted);padding:8px 0;cursor:pointer;overflow-wrap:anywhere;min-height:40px}.movement-account-filter label{margin:8px 0}.movement-account-filter select{max-width:100%}.movement-history-heading{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.movement-history-heading h2{font-size:16px;margin:0}.movement-history-heading>span{font-size:11px;color:var(--family-muted)}.movement-day>h3{font-size:12px;font-weight:500;color:var(--family-muted);margin:4px 4px 10px;text-transform:capitalize}.movement-day-list{border:1px solid var(--family-line);border-radius:20px;background:var(--family-surface);overflow:hidden}.movement-entry+ .movement-entry{border-top:1px solid var(--family-line)}.movement-entry summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;padding:15px 12px;min-height:80px}.movement-entry summary::-webkit-details-marker{display:none}.movement-entry-name{flex:1;min-width:0}.movement-entry-name>strong{font-size:12px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.movement-entry-name>small{display:block;font-size:10px;color:var(--family-muted);margin-top:4px;overflow-wrap:anywhere}.movement-entry-name>em{display:block;font-size:10px;font-style:normal;color:var(--family-muted);margin-top:4px}.movement-amount{font-size:12px;max-width:38%;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.movement-amount[data-tone=income]{color:var(--family-text)}.movement-amount[data-tone=income]:before{content:'+'}.movement-entry-detail{margin:0;padding:0 16px 16px 58px;display:grid;gap:10px;font-size:11px}.movement-entry-detail>div{display:grid;gap:3px}.movement-entry-detail dt{color:var(--family-muted)}.movement-entry-detail dd{margin:0;overflow-wrap:anywhere}.movement-empty{text-align:center;color:var(--family-muted)}.movement-empty>svg{width:32px;height:32px}.movement-more{justify-self:center;min-height:44px}.movements-panel .family-footnote{margin:0}
+.movements-panel{display:grid;gap:16px;min-width:0}.movement-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.movement-overview>div{display:grid;gap:9px;padding:18px 14px;border:1px solid var(--family-line);border-radius:22px;background:var(--family-surface);min-width:0}.movement-overview small{font-size:12px;color:var(--family-muted)}.movement-overview strong{font-size:clamp(16px,5vw,23px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.movement-overview>p{grid-column:1/-1;color:var(--family-muted);font-size:11px;line-height:1.6;margin:0}.movement-symbol{width:36px;height:36px;display:grid;place-items:center;border-radius:12px;background:var(--family-soft);color:var(--family-text);font-size:22px;flex:none}.movement-symbol svg{width:20px;height:20px}.movement-symbol[data-tone=income]{background:color-mix(in srgb,#608d76 16%,var(--family-surface));color:var(--family-text)}.movement-symbol[data-tone=expense]{background:color-mix(in srgb,#be8b78 16%,var(--family-surface))}.movement-symbol[data-tone=review]{background:color-mix(in srgb,#bd9b5b 19%,var(--family-surface));font-size:17px;font-weight:650}.movement-review{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;padding:14px 16px;background:var(--family-soft);border-radius:18px}.movement-review>span{min-width:0;flex:1 1 60%}.movement-review-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.movement-card-due{width:100%;background:transparent;border:0;padding:0;margin:0}
+.movement-card-due>summary{cursor:pointer;font-size:12px;color:var(--family-muted);line-height:1.5;list-style:none}
+.movement-card-due>summary::-webkit-details-marker{display:none}
+.movement-card-due>summary strong{font-size:12px;font-weight:650;color:var(--family-text)}
+.movement-card-due ul{width:100%;list-style:none;margin:10px 0 0;padding:0;display:grid;gap:10px}
+.movement-card-due li{width:100%;display:flex;justify-content:space-between;align-items:baseline;gap:10px;min-width:0}
+.movement-card-due-info{min-width:0;flex:1 1 auto}
+.movement-card-due-desc{display:block;font-size:13px;font-weight:500;color:var(--family-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.movement-card-due li small{display:block;color:var(--family-muted);font-size:11px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.movement-card-due-value{flex:0 0 auto;font-size:13px;font-weight:600;color:var(--family-text);white-space:nowrap;font-variant-numeric:tabular-nums}
+.movement-card-unconfigured{background:var(--family-danger-bg);border:1px solid var(--family-danger);border-radius:18px;padding:14px 16px;display:grid;gap:4px}
+.movement-card-unconfigured strong{color:var(--family-danger);font-size:13px}
+.movement-card-unconfigured small{color:var(--family-danger);font-size:12px;line-height:1.5}
+.movement-card-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:500;letter-spacing:.02em;color:var(--family-muted);background:var(--family-soft);border-radius:6px;padding:1px 6px}
+.movement-card-badge::before{content:"💳";font-size:9px}
+.movement-scheduled-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:500;letter-spacing:.02em;color:var(--family-accent);background:var(--family-soft);border-radius:6px;padding:1px 6px}
+.movement-scheduled-badge::before{content:"⏳";font-size:9px}
+/* Ações do movimento: botões de altura normal, hierarquia por cor/peso.
+   Confirmar cheio (accent); Rejeitar discreto inline; sem caixões. Só tokens. */
+.movement-bank-actions{display:grid;gap:10px;margin-top:2px}
+.family-app .movement-bank-actions button{height:44px;min-height:44px;border-radius:12px;font-size:14px;font-weight:600;padding:0 16px;border:1px solid transparent;cursor:pointer;line-height:1}
+.family-app .movement-bank-actions .primary{background:var(--family-accent);color:var(--family-on-accent);border-color:var(--family-accent);width:100%}
+.family-app .movement-bank-actions .ghost{background:var(--family-surface);color:var(--family-text);border-color:var(--family-line);width:100%}
+.family-app .movement-bank-actions .primary:active,.family-app .movement-bank-actions .ghost:active{transform:translateY(1px)}
+/* Formulário de categorização dentro do modal (family-dialog). */
+.movement-category-form{display:grid;gap:14px}
+.movement-category-form .movement-category-desc{margin:0;font-size:14px;font-weight:600;color:var(--family-text);overflow-wrap:anywhere}
+.movement-category-form label{display:grid;gap:5px;font-size:12px;color:var(--family-muted);margin:0}
+.movement-category-form input,.movement-category-form select{width:100%;min-width:0;font-size:16px;height:48px;min-height:48px;border:1px solid var(--family-line);border-radius:12px;background:var(--family-surface);color:var(--family-text);padding:0 12px}
+.movement-category-form .movement-category-hint{font-size:11px;color:var(--family-muted);line-height:1.5}
+/* Rejeitar: botão secundário contornado de altura normal, tom discreto. */
+.movement-reject{margin:0}
+.movement-reject>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;height:44px;font-size:14px;font-weight:500;color:var(--family-muted);border:1px solid var(--family-line);border-radius:12px;background:var(--family-surface)}
+.movement-reject>summary::-webkit-details-marker{display:none}
+.movement-reject>summary::before{content:"✕";font-size:11px}
+.movement-reject>summary:hover{color:var(--family-text);border-color:var(--family-muted)}
+.movement-reject[open]>summary{color:var(--family-text)}
+.movement-reject form{display:grid;gap:10px;margin-top:8px}
+.family-app .movement-reject form button{height:44px;min-height:44px;border-radius:12px;background:var(--family-accent);color:var(--family-on-accent);border:none;font-weight:600}
+.movement-review strong{font-size:13px}.movement-review small{display:block;color:var(--family-muted);font-size:11px;line-height:1.6;margin-top:4px}.family-app .movement-review button{min-width:44px;min-height:44px;border-color:var(--family-line);background:var(--family-surface)}.movement-tools{display:grid;gap:12px;min-width:0}.movement-search-row{display:flex;gap:10px;align-items:center}.movement-search-row label{flex:1;min-width:0;margin:0}.movement-search-row input{width:100%;min-width:0;border-radius:16px;font-size:16px;min-height:48px}.family-app .movement-add{width:48px;height:48px;min-width:48px;padding:0;border-radius:16px;font-size:25px}.movement-chips{display:flex;gap:7px;flex-wrap:wrap}.family-app .movement-chips button{border:1px solid var(--family-line);background:var(--family-surface);color:var(--family-muted);font-size:12px;min-height:40px;padding:8px 13px;border-radius:99px}.family-app .movement-chips button[aria-pressed=true]{background:var(--family-accent);color:var(--family-on-accent);border-color:var(--family-accent)}.movement-account-filter{font-size:12px;min-width:0}.movement-account-filter>summary{color:var(--family-muted);padding:8px 0;cursor:pointer;overflow-wrap:anywhere;min-height:40px}.movement-account-filter label{margin:8px 0}.movement-account-filter select{max-width:100%}.movement-history-heading{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.movement-history-heading h2{font-size:16px;margin:0}.movement-history-heading>span{font-size:11px;color:var(--family-muted)}.movement-day>h3{font-size:12px;font-weight:500;color:var(--family-muted);margin:4px 4px 10px;text-transform:capitalize}.movement-day-list{border:1px solid var(--family-line);border-radius:20px;background:var(--family-surface);overflow:hidden}.movement-entry+ .movement-entry{border-top:1px solid var(--family-line)}.movement-entry summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;padding:15px 12px;min-height:80px}.movement-entry summary::-webkit-details-marker{display:none}
+.movement-symbol[data-tone=category]{background:var(--cat,var(--family-accent));color:#fff}
+.movement-symbol[data-editable]{cursor:pointer;position:relative}
+.movement-symbol[data-editable]::after{content:"✎";position:absolute;right:-3px;bottom:-3px;font-size:9px;background:var(--family-surface);border-radius:50%;line-height:1;padding:1px;color:var(--family-muted)}
+.movement-symbol[data-editable]:hover::after{color:var(--family-accent)}.movement-entry-name{flex:1;min-width:0}.movement-entry-name>strong{font-size:12px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.movement-entry-name>small{display:block;font-size:10px;color:var(--family-muted);margin-top:4px;overflow-wrap:anywhere}.movement-entry-name>em{display:block;font-size:10px;font-style:normal;color:var(--family-muted);margin-top:4px}.movement-amount{font-size:12px;max-width:38%;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.movement-amount[data-tone=income]{color:var(--family-text)}.movement-amount[data-tone=income]:before{content:'+'}.movement-entry-detail{margin:0;padding:0 16px 16px 58px;display:grid;gap:10px;font-size:11px}.movement-entry-detail>div{display:grid;gap:3px}.movement-entry-detail dt{color:var(--family-muted)}.movement-entry-detail dd{margin:0;overflow-wrap:anywhere}.movement-empty{text-align:center;color:var(--family-muted)}.movement-empty>svg{width:32px;height:32px}.movement-more{justify-self:center;min-height:44px}.movements-panel .family-footnote{margin:0}
 /* Navigation already identifies the current area; keep the utility header quiet. */
 .family-app .family-header,.family-app.is-chat .family-header{justify-content:flex-end;gap:6px;padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:2px}.family-header h1.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* ========================================================================
+   DESIGN SYSTEM · PRIMITIVOS (estilo). Portado do ds-kit; lê só tokens
+   --family-*. DRY: tom sempre via [data-tone]; superfícies/raios/tipografia
+   via var; zero hex cru. Classes .ds-* isolam do CSS legado .family-*.
+   ======================================================================== */
+.ds-num,
+.ds-money {
+  font-variant-numeric: tabular-nums;
+}
+.ds-gk {
+  font-family: var(--family-font-numeric);
+}
+
+/* P9 MoneyText */
+.ds-money {
+  font-family: var(--family-font-numeric);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.ds-money .ds-cur {
+  font-size: 0.55em;
+  color: var(--family-muted);
+  margin-right: 0.12em;
+  letter-spacing: 0;
+}
+.ds-money.is-neg {
+  color: var(--family-danger);
+}
+.ds-money.is-pos {
+  color: var(--family-success);
+}
+
+/* P11 IconBadge (base de vários) */
+.ds-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: var(--family-radius-sm);
+  width: 34px;
+  height: 34px;
+  font-size: 14px;
+  font-weight: 600;
+  background: var(--tone-bg);
+  color: var(--tone);
+}
+/* badge na cor da categoria (Row catColor): --tone vem inline (dado); o fundo
+   é a mesma cor rebaixada sobre a superfície, como o [data-tone] faz */
+.ds-badge[data-cat] {
+  --tone-bg: color-mix(in srgb, var(--tone) 16%, var(--family-surface));
+}
+.ds-badge.sm {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  border-radius: 9px;
+}
+.ds-badge.lg {
+  width: 40px;
+  height: 40px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+.ds-badge.solid {
+  background: var(--tone);
+  color: var(--family-on-accent);
+}
+
+/* P3 StatusChip */
+.ds-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: var(--family-radius-pill);
+  background: var(--tone-bg);
+  color: var(--tone);
+}
+.ds-chip .ds-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+.ds-chip.ghost {
+  background: transparent;
+  border: 1px solid var(--family-line);
+}
+
+/* P1 Stepper */
+.ds-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px;
+}
+.ds-stepper button {
+  border: 0;
+  background: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  font-size: 19px;
+  display: grid;
+  place-items: center;
+  color: var(--family-text);
+}
+.ds-stepper button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.ds-stepper button:not(:disabled):active {
+  background: var(--family-surface-2);
+}
+.ds-stepper .ds-stepper-label {
+  flex: 1;
+  text-align: center;
+}
+.ds-stepper .ds-stepper-label b {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.ds-stepper .ds-stepper-label small {
+  display: block;
+  font-size: 11px;
+  color: var(--family-muted);
+  margin-top: 1px;
+}
+
+/* P5 Panel */
+.ds-panel {
+  background: var(--family-surface);
+  border-radius: var(--family-radius-lg);
+  padding: var(--family-space-6);
+  margin-bottom: var(--family-space-4);
+  box-shadow: 0 4px 20px #00000006;
+}
+.ds-panel.flush {
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+.ds-panel-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--family-space-3);
+}
+.ds-panel-h h2 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+}
+.ds-panel-h .ds-panel-meta {
+  font-size: 11.5px;
+  color: var(--family-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ds-panel-h .ds-panel-meta .ds-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--family-accent);
+}
+
+/* P2 StatBanner */
+.ds-stat {
+  border-radius: var(--family-radius-xl);
+  padding: var(--family-space-6) var(--family-space-5);
+  background: var(--family-surface);
+  border: 1px solid var(--family-line);
+  box-shadow: 0 4px 20px #00000006;
+}
+.ds-stat.inverted {
+  background: var(--family-hero-bg-gradient);
+  color: var(--family-hero-fg);
+  border: 0;
+}
+/* Dentro de um Panel (ex.: "Nas contas agora" em Caminho do saldo) o StatBanner
+   é conteúdo, não outro cartão — card dentro de cartão é sempre errado. Some o
+   chrome próprio e deixa só o Panel pai como superfície. */
+.ds-panel .ds-stat:not(.inverted) {
+  padding: 0;
+  margin-bottom: var(--family-space-4);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+.ds-stat .ds-stat-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.ds-stat .ds-eyebrow {
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--family-muted);
+}
+.ds-stat.inverted .ds-eyebrow {
+  color: var(--family-hero-sub);
+}
+.ds-stat .ds-value {
+  font-family: var(--family-font-numeric);
+  font-weight: 450;
+  font-size: clamp(30px, 8vw, 38px);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  margin: 12px 0 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ds-stat .ds-value.title {
+  font-size: clamp(22px, 6vw, 27px);
+  letter-spacing: -0.03em;
+  white-space: normal;
+  line-height: 1.1;
+}
+.ds-stat .ds-value .ds-cur {
+  font-size: 0.5em;
+  color: var(--family-muted);
+  margin-right: 0.1em;
+}
+.ds-stat.inverted .ds-value .ds-cur {
+  color: var(--family-hero-sub);
+}
+.ds-stat .ds-caption {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--family-muted);
+  margin: 9px 0 0;
+  max-width: 40ch;
+  text-wrap: pretty;
+  font-weight: 300;
+}
+.ds-stat.inverted .ds-caption {
+  color: var(--family-hero-sub);
+}
+.ds-stat .ds-stat-slot {
+  margin-top: var(--family-space-4);
+}
+/* StatBanner expansível: o cartão inteiro é o gatilho. <button> em vez de
+   <details>/<summary> nativo — deixava de dar pra animar o fechar: mesmo
+   vencendo a regra UA que esconde o conteúdo fechado, o toggle do [open]
+   sozinho travava a altura renderizada no valor antigo (mecanismo interno do
+   navegador pro conteúdo de <details>, não contornável por CSS de autor).
+   Reset do <button> pra parecer o texto solto que era antes. */
+.ds-stat > button.ds-stat-summary {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ds-stat-expand-hint {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: var(--family-space-4);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--family-muted);
+}
+.ds-stat.inverted .ds-stat-expand-hint {
+  color: var(--family-hero-sub);
+}
+.ds-stat-expand-arrow {
+  display: inline-block;
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ds-stat.is-open .ds-stat-expand-arrow {
+  transform: rotate(180deg);
+}
+/* Crescimento de altura de verdade: max-height em PX, medido no JS
+   (scrollHeight) e animado via style inline — não grid-template-rows 0fr->1fr,
+   que não funciona aqui (grid intrínseco: qualquer fr>0 já resolve pro
+   tamanho máximo do conteúdo, então "transita" num pulo só em vez de crescer
+   aos poucos). overflow:hidden clipa o conteúdo enquanto max-height < altura
+   real. */
+.ds-stat-expand-wrap {
+  overflow: hidden;
+  transition: max-height 650ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ds-stat-expand-body {
+  margin-top: var(--family-space-5);
+  padding-top: var(--family-space-5);
+  border-top: 1px solid var(--family-line);
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+.ds-stat.is-open .ds-stat-expand-body {
+  opacity: 1;
+}
+.ds-stat.inverted .ds-stat-expand-body {
+  border-top-color: var(--family-hero-line);
+}
+.ds-stat-expand-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--family-space-3);
+  font-size: 14px;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-stat-expand-wrap {
+    transition: none;
+  }
+  .ds-stat-expand-body {
+    transition: none;
+  }
+}
+
+/* ProgressRail (átomo do StatBanner) */
+.ds-rail {
+  height: 5px;
+  background: var(--family-track);
+  border-radius: var(--family-radius-pill);
+  overflow: hidden;
+  margin-top: var(--family-space-5);
+}
+.ds-stat.inverted .ds-rail {
+  background: var(--family-hero-line);
+}
+.ds-rail__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--family-radius-pill);
+  background: var(--tone, var(--family-accent));
+}
+
+/* P4 Callout */
+.ds-callout {
+  display: flex;
+  gap: 12px;
+  border-radius: var(--family-radius-lg);
+  padding: 16px 18px;
+  background: var(--tone-bg);
+  margin-bottom: var(--family-space-4);
+}
+.ds-callout .ds-badge {
+  background: var(--tone);
+  color: var(--family-on-accent);
+}
+.ds-callout h3 {
+  font-size: 14.5px;
+  font-weight: 600;
+  margin: 0 0 2px;
+  line-height: 1.25;
+}
+.ds-callout .ds-callout-meta {
+  font-size: 11.5px;
+  color: var(--family-muted);
+  font-weight: 550;
+  margin: 0 0 6px;
+}
+.ds-callout p {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+/* P10 Disclosure */
+.ds-disc {
+  margin-top: var(--family-space-3);
+}
+.ds-disc > summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--family-accent);
+  padding: 6px 0;
+}
+.ds-disc > summary::-webkit-details-marker {
+  display: none;
+}
+.ds-disc > summary::after {
+  content: " ↓";
+}
+.ds-disc[open] > summary::after {
+  content: " ↑";
+}
+
+/* P7 LegendList / P8 IconRow (linha genérica compartilhada, DRY) */
+.ds-list {
+  display: grid;
+  gap: var(--family-space-2);
+}
+.ds-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 11px;
+  align-items: center;
+  font-size: 13px;
+}
+.ds-row.bordered {
+  padding: 11px 0;
+  border-top: 1px solid var(--family-line);
+}
+.ds-row.bordered:first-child {
+  border-top: 0;
+}
+.ds-row .ds-row-lead {
+  display: flex;
+  align-items: center;
+}
+.ds-row .ds-sw {
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  flex: none;
+}
+.ds-row .ds-row-main b {
+  font-weight: 400;
+  display: block;
+}
+.ds-row .ds-row-main small {
+  display: block;
+  font-size: 11px;
+  color: var(--family-muted);
+  margin-top: 1px;
+}
+.ds-row .ds-row-trail {
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.ds-row .ds-row-trail.toned {
+  color: var(--tone);
+}
+
+/* Saudação da tela Mês (greet do protótipo final): nome + avatares. */
+.ds-greet {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 0 12px;
+}
+.ds-greet-hello {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 550;
+  color: var(--family-text);
+}
+
+/* P12 AvatarCluster */
+.ds-avatars {
+  display: flex;
+}
+.ds-avatars .ds-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--family-tint);
+  color: var(--family-accent);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  margin-left: -8px;
+  border: 2px solid var(--family-bg);
+}
+/* Cor por pessoa é DADO: quando o componente seta --ds-avatar-color, o tint
+   (12% da cor) e o texto saem dela via color-mix — aceita #rgb, #rrggbb,
+   rgb(), hsl(), nome CSS, sem o JS montar hex frágil. Sem a var, cai no tema. */
+.ds-avatars .ds-avatar[style*="--ds-avatar-color"] {
+  background: color-mix(in srgb, var(--ds-avatar-color) 12%, transparent);
+  color: var(--ds-avatar-color);
+}
+.ds-avatars .ds-avatar:first-child {
+  margin-left: 0;
+}
+
+/* P6 SegmentedBar (CSS, sem lib) */
+.ds-segbar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--family-track);
+}
+.ds-segbar span {
+  min-width: 3px;
+  transform-origin: left;
+  animation: ds-bar-fill 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+/* Só existe hoje dentro do expand do StatBanner ("Seu mês") — o delay-base
+   (650ms) espera o cartão terminar de se desenrolar (.ds-stat-expand-body)
+   antes de começar a preencher, em vez de competir com ele ao mesmo tempo. */
+.ds-segbar span:nth-child(1) {
+  animation-delay: 1.2s;
+}
+.ds-segbar span:nth-child(2) {
+  animation-delay: 1s;
+}
+.ds-segbar span:nth-child(n + 3) {
+  animation-delay: 830ms;
+}
+@keyframes ds-bar-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ========================================================================
+   DESIGN SYSTEM · GRÁFICOS (chrome do ChartFrame). recharts encapsulado;
+   regras do projeto num só lugar. Tokens --family-*; zero hex cru. As cores
+   das séries vêm via props JS (tokens lidos em runtime), não por CSS.
+   ======================================================================== */
+.ds-chart {
+  position: relative;
+}
+.ds-chart .frame {
+  width: 100%;
+}
+.ds-chart .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 10.5px;
+  color: var(--family-muted);
+  margin-top: 8px;
+}
+.ds-chart .legend i {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top: 2.5px solid;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.ds-chart .legend i.dash {
+  border-top-style: dashed;
+}
+.ds-chart .legend .sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  vertical-align: 0;
+  margin-right: 5px;
+}
+.ds-chart .empty {
+  font-size: 13.5px;
+  color: var(--family-muted);
+  padding: 20px 0;
+}
+/* recharts: herda tipografia e tokens; neutraliza defaults que destoam. */
+.ds-chart .recharts-text {
+  fill: var(--family-chart-label);
+  font-family: var(--family-font-sans);
+  font-size: 10px;
+}
+/* percentual dentro das fatias do BreakdownBar: branco e legível sobre a cor
+   da categoria (a regra acima pintaria de cinza, cor de eixo). */
+.ds-chart text.ds-breakdown-pct,
+.ds-chart .ds-breakdown-pct text {
+  fill: var(--family-on-category);
+  font-size: 11px;
+  font-weight: 500;
+}
+.ds-chart .recharts-cartesian-axis-line,
+.ds-chart .recharts-cartesian-axis-tick-line {
+  stroke: var(--family-chart-axis);
+}
+.ds-chart .recharts-cartesian-grid-horizontal line,
+.ds-chart .recharts-cartesian-grid-vertical line {
+  stroke: var(--family-chart-grid);
+}
+.ds-chart .recharts-surface {
+  overflow: visible;
+}
+
+/* ========================================================================
+   ANIMAÇÕES · entrada escalonada da tela Mês. Cada seção direta de
+   .ds-stagger (herói, callouts, painéis — gráficos inclusos, por estarem
+   dentro de um painel) sobe e aparece em sequência, não tudo de uma vez.
+   Delay cresce por nth-child e satura em 360ms pra não alongar a espera.
+   Escopo isolado de .ds-stagger (não .ds-list): RowList reusa .ds-list para
+   linhas internas e não deve herdar este escalonamento. */
+@keyframes ds-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.ds-stagger > * {
+  animation: ds-rise-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.ds-stagger > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+.ds-stagger > *:nth-child(2) {
+  animation-delay: 40ms;
+}
+.ds-stagger > *:nth-child(3) {
+  animation-delay: 80ms;
+}
+.ds-stagger > *:nth-child(4) {
+  animation-delay: 120ms;
+}
+.ds-stagger > *:nth-child(5) {
+  animation-delay: 160ms;
+}
+.ds-stagger > *:nth-child(6) {
+  animation-delay: 200ms;
+}
+.ds-stagger > *:nth-child(7) {
+  animation-delay: 240ms;
+}
+.ds-stagger > *:nth-child(8) {
+  animation-delay: 300ms;
+}
+.ds-stagger > *:nth-child(n + 9) {
+  animation-delay: 360ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-stagger > *,
+  .ds-segbar span {
+    animation: none;
+  }
+}
