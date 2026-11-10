@@ -40,6 +40,7 @@ import type { ProjectionMonthWire } from "../src/server/projection.ts";
 import { buildMonthModel } from "./month/model.ts";
 import { HeroBlock } from "./month/blocks/hero-block.tsx";
 import { MonthHeader } from "./month/blocks/month-header.tsx";
+import { Greeting } from "./month/blocks/greeting.tsx";
 import { categoryIconFor } from "./month/blocks/icon.tsx";
 import { CopilotScreen } from "./copilot/copilot-screen.tsx";
 import { MONTH_BLOCKS, MONTH_BLOCK_ORDER } from "./month/blocks/registry.ts";
@@ -549,6 +550,7 @@ export default function FamilyApp() {
         Ir para o mês
       </a>
       <header className="family-header">
+        {tab === "month" && periodReady && <Greeting people={greetPeople} />}
         <h1 className="sr-only">
           {tab === "month"
             ? "Nosso mês"
@@ -582,6 +584,7 @@ export default function FamilyApp() {
             key={auth.user.email + ":" + (preferences?.revision ?? 0)}
             hasPhoto={preferences?.has_photo ?? false}
             revision={preferences?.revision ?? 0}
+            name={auth.user.name}
           />
         </button>
       </header>
@@ -609,7 +612,6 @@ export default function FamilyApp() {
               aria-label="Mês e contas do planejamento"
             >
               <MonthHeader
-                people={greetPeople}
                 label={monthTitle}
                 caption={screen.statusWord ?? monthModel.defaultStepperCaption}
                 prevLabel="Mês anterior"

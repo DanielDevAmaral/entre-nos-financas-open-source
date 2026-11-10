@@ -6,15 +6,16 @@
 import type { ReactNode } from "react";
 import { Stepper } from "../../ds/stepper.tsx";
 import { AvatarCluster } from "../../ds/avatar-cluster.tsx";
+import { Greeting } from "./greeting.tsx";
 
 export type MonthHeaderPerson = {
   name: string;
 };
 
 type MonthHeaderProps = {
-  /** Pessoas da saudação ("Oi, A e B"), na ordem em que aparecem. Pelo menos
-   *  uma — no mínimo a pessoa logada. */
-  people: MonthHeaderPerson[];
+  /** Pessoas da saudação ("Oi, A e B"), na ordem em que aparecem. Ausente:
+   *  o cabeçalho mostra só o Stepper (a saudação mora em outro lugar). */
+  people?: MonthHeaderPerson[];
   /** Texto central do Stepper (mês). */
   label: ReactNode;
   /** Legenda abaixo do mês (statusWord do servidor, ou o fallback do modelo). */
@@ -34,9 +35,8 @@ type MonthHeaderProps = {
 // a segunda pessoa (cat-6, cat-4), seguindo para as demais cores da paleta.
 const AVATAR_CATEGORY_TOKENS = [6, 4, 2, 9, 7, 10, 1, 3, 5, 8, 11, 12];
 
-function greetingFor(names: string[]): string {
-  if (names.length <= 1) return `Oi, ${names[0] ?? ""}`;
-  return `Oi, ${names.slice(0, -1).join(", ")} e ${names[names.length - 1]}`;
+export function personColor(index: number): string {
+  return `var(--family-cat-${AVATAR_CATEGORY_TOKENS[index % AVATAR_CATEGORY_TOKENS.length]})`;
 }
 
 export function MonthHeader({
@@ -50,18 +50,19 @@ export function MonthHeader({
   onNext,
   onLabelClick,
 }: MonthHeaderProps) {
-  const greeting = greetingFor(people.map((p) => p.name));
   return (
     <div data-tour="month">
-      <div className="ds-greet">
-        <p className="ds-greet-hello">{greeting} 👋</p>
-        <AvatarCluster
-          people={people.map((p, i) => ({
-            initial: p.name.charAt(0),
-            color: `var(--family-cat-${AVATAR_CATEGORY_TOKENS[i % AVATAR_CATEGORY_TOKENS.length]})`,
-          }))}
-        />
-      </div>
+      {people && (
+        <div className="ds-greet">
+          <Greeting people={people} />
+          <AvatarCluster
+            people={people.map((p, i) => ({
+              initial: p.name.charAt(0),
+              color: personColor(i),
+            }))}
+          />
+        </div>
+      )}
       <Stepper
         label={label}
         caption={caption}
