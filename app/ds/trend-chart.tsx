@@ -29,6 +29,8 @@ type TrendChartProps = {
   aria?: string;
   empty?: boolean;
   emptyText?: string;
+  /** Legenda própria (ex.: série só realizada). Ausente: realizado + projeção. */
+  legend?: LegendItem[];
 };
 
 /**
@@ -46,16 +48,17 @@ export function TrendChart({
   aria,
   empty,
   emptyText,
+  legend: custom,
 }: TrendChartProps) {
   // sólido até o split, tracejado a partir do split (sobrepõem no ponto do split
   // para a linha não quebrar). null fora da faixa → connectNulls ignora.
   const merged = splitSeriesAt(data, splitAt);
 
-  const legend: LegendItem[] = [
+  const legend: LegendItem[] = custom ?? [
     { label: "realizado", color: "var(--family-accent)" },
     { label: "projeção", color: "var(--family-accent)", dash: true },
   ];
-  if (threshold)
+  if (threshold && !custom)
     legend.push({
       label: threshold.label || "margem",
       color: "var(--family-danger)",

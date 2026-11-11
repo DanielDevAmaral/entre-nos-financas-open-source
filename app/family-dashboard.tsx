@@ -6,6 +6,7 @@ import type { Currency } from "../src/domain/finance.ts";
 import type { EventRow } from "../src/server/state.ts";
 import type { MonthlyItem } from "../src/server/routine.ts";
 import { CategoryIcon } from "./family-categories";
+import { CategoryFixedList } from "./category-fixed-list.tsx";
 const colors = [
   "#c5ab8b",
   "#7d9c91",
@@ -46,7 +47,6 @@ export function SpendingPie({
       : "planned",
   );
   const [selected, setSelected] = useState<string | null>(null);
-  const [fixedBusy, setFixedBusy] = useState<string | null>(null);
   const entries =
     mode === "registered"
       ? events
@@ -240,39 +240,7 @@ export function SpendingPie({
             Ligue uma categoria para que todo gasto dela entre em “Custos fixos”
             no mês, sem precisar marcar item por item.
           </p>
-          <ul className="category-fixed-list">
-            {categories.map((c) => (
-              <li key={c.id}>
-                <span>
-                  <CategoryIcon name={c.name} />
-                  {c.name}
-                </span>
-                <label className="category-fixed-switch">
-                  <input
-                    type="checkbox"
-                    checked={!!c.fixed}
-                    disabled={fixedBusy === c.id}
-                    onChange={async (e) => {
-                      const next = e.target.checked;
-                      setFixedBusy(c.id);
-                      try {
-                        const res = await fetch("/api/categories/fixed", {
-                          method: "POST",
-                          headers: { "content-type": "application/json" },
-                          body: JSON.stringify({ id: c.id, fixed: next }),
-                        });
-                        if (!res.ok) throw new Error();
-                        refresh?.();
-                      } finally {
-                        setFixedBusy(null);
-                      }
-                    }}
-                  />
-                  <span>{c.fixed ? "Fixa" : "Variável"}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
+          <CategoryFixedList categories={categories} onChanged={refresh} />
         </details>
       )}
     </section>

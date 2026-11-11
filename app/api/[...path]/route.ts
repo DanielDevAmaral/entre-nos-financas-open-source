@@ -9,7 +9,11 @@ import {
   readReserves,
   saveGoalLocation,
 } from "../../../src/server/reserve-goal.ts";
-import { savePlan, saveEverydayWeekly } from "../../../src/server/reserves.ts";
+import {
+  savePlan,
+  saveEverydayWeekly,
+  saveCopilotMargin,
+} from "../../../src/server/reserves.ts";
 import {
   addMovement,
   voidMovement,
@@ -35,6 +39,11 @@ import {
   analyzeBanks,
   configureIncome,
 } from "../../../src/server/bank-analysis.ts";
+import {
+  compareRemoteTransactions,
+  listBankTransactions,
+  type BankTransactionsFilters,
+} from "../../../src/server/bank-transactions.ts";
 import {
   renewBank,
   readBanks,
@@ -66,7 +75,13 @@ import {
 } from "../../../src/server/routine.ts";
 import {
   readProjectionMonth,
+  readUsualAudit,
 } from "../../../src/server/projection.ts";
+import {
+  readRecurringAccounts,
+  saveRecurrenceDecision,
+} from "../../../src/server/recurrences.ts";
+import { readInsights } from "../../../src/server/insights.ts";
 import {
   testPush,
   pushStatus,
@@ -395,6 +410,23 @@ async function handleRequest(
           url.searchParams.get("account") || "",
         ),
       );
+    if (route === "banks/transactions/remote" && request.method === "GET")
+      return json(
+        await compareRemoteTransactions(db, user, {
+          account: url.searchParams.get("account") || "",
+          from: url.searchParams.get("from") || null,
+        }),
+      );
+    if (route === "banks/transactions" && request.method === "GET")
+      return json(
+        await listBankTransactions(db, user, {
+          offset: Number(url.searchParams.get("offset") || 0),
+          account: url.searchParams.get("account") || null,
+          month: url.searchParams.get("month") || null,
+          status: (url.searchParams.get("status") ||
+            null) as BankTransactionsFilters["status"],
+        }),
+      );
     if (route === "cards/manual" && request.method === "POST")
       return json(await saveManualCard(db, user, await bodyJson(request)));
     if (route === "cards/cycle" && request.method === "POST")
@@ -473,6 +505,16 @@ async function handleRequest(
         .parse(url.searchParams.get("month") ?? undefined);
       return json(await readProjectionMonth(db, user, month));
     }
+    if (route === "recurrences" && request.method === "GET")
+      return json(await readRecurringAccounts(db, user));
+    if (route === "recurrences/decision" && request.method === "POST")
+      return json(
+        await saveRecurrenceDecision(db, user, await bodyJson(request)),
+      );
+    if (route === "family/insights" && request.method === "GET")
+      return json(await readInsights(db, user));
+    if (route === "family/copilot/usual" && request.method === "GET")
+      return json(await readUsualAudit(db, user));
     if (route === "family/copilot" && request.method === "GET")
       return json(toCopilotWire(await readCopilot(db, user)));
     if (route === "reserves" && request.method === "GET")
@@ -485,6 +527,8 @@ async function handleRequest(
       return json(await voidMovement(db, user, await bodyJson(request)));
     if (route === "reserves/everyday" && request.method === "POST")
       return json(await saveEverydayWeekly(db, user, await bodyJson(request)));
+    if (route === "reserves/margin" && request.method === "POST")
+      return json(await saveCopilotMargin(db, user, await bodyJson(request)));
     if (route === "reserves/location" && request.method === "POST")
       return json(await saveGoalLocation(db, user, await bodyJson(request)));
     if (route === "routine" && request.method === "GET")
@@ -681,11 +725,17 @@ async function handleRequest(
           "UPDATE categories SET fixed=$1 WHERE id=$2 AND household_id=$3 RETURNING id",
           [input.fixed, input.id, user.familyId],
         );
-        if (!result.rows.length)
-          throw new UserError("Categoria indisponível.");
-        await recordAudit(tx, user.familyId, user.userId, "category.fixed", input.id, {
-          fixed: input.fixed,
-        });
+        if (!result.rows.length) throw new UserError("Categoria indisponível.");
+        await recordAudit(
+          tx,
+          user.familyId,
+          user.userId,
+          "category.fixed",
+          input.id,
+          {
+            fixed: input.fixed,
+          },
+        );
       });
       return json({ ok: true });
     }

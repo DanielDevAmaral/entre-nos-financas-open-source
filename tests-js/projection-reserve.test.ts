@@ -266,13 +266,13 @@ test("outro lugar com PIX agendado vinculado: o livre cai 150 uma vez só", asyn
   assert.equal(withPix, none! - 15000n);
 });
 
-test("gasto declarado sem histórico dispensa a lacuna do dia a dia", async () => {
+test("gasto declarado sem histórico vira o ritmo de referência; sem nada, o número aparece igual", async () => {
   const db = await openDatabase();
   try {
     const user = await scenario(db, "decl", { weekly: 5000n });
     const report = await readProjection(db, user, { today: TODAY, copilot: true });
-    const keys = [...report.gaps, ...report.needed].map((g) => g.key);
-    assert.ok(!keys.includes("everyday:sem-historico"));
+    assert.equal(report.copilot?.usualWeekly, 5000n);
+    assert.equal(report.copilot?.margin, 2000n);
     assert.notEqual(report.shown, null);
   } finally {
     await db.close();
@@ -281,8 +281,8 @@ test("gasto declarado sem histórico dispensa a lacuna do dia a dia", async () =
   try {
     const user = await scenario(db2, "nodecl", {});
     const report = await readProjection(db2, user, { today: TODAY, copilot: true });
-    const keys = [...report.gaps, ...report.needed].map((g) => g.key);
-    assert.ok(keys.includes("everyday:sem-historico"));
+    assert.equal(report.copilot?.usualWeekly, null);
+    assert.notEqual(report.shown, null, "sem histórico não trava mais o número");
   } finally {
     await db2.close();
   }

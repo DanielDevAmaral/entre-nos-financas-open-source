@@ -22,8 +22,8 @@ import {
   type RemoteBill,
   decimalCents,
 } from "./pluggy.ts";
-type Factory = (credentials: BankCredentials) => PluggyReader;
-const realReader: Factory = (c) => new PluggyReader(c);
+export type Factory = (credentials: BankCredentials) => PluggyReader;
+export const realReader: Factory = (c) => new PluggyReader(c);
 const binding = (u: Identity) => u.familyId + ":" + u.userId;
 function writer(u: Identity) {
   if (!["owner", "editor"].includes(u.role))
@@ -34,7 +34,7 @@ export function bankToday() {
     timeZone: "America/Sao_Paulo",
   }).format(new Date());
 }
-async function credentials(db: Database, u: Identity) {
+export async function credentials(db: Database, u: Identity) {
   return asUser(db, u.userId, async (tx) => {
     const row = (
       await tx.query<{ sealed: string }>(

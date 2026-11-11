@@ -57,3 +57,17 @@ test("movement search matches account, category and accent-insensitive words; re
     ["itau", "newer", "older"],
   );
 });
+test("filtro Fixas: movimentos de categoria fixa, de qualquer grupo", () => {
+  const rows = [
+    row("aluguel", "expense", "-290000", { category: "Moradia" }),
+    row("carro", "card_purchase", "-140000", { category: "Financiamento" }),
+    row("mercado", "expense", "-30000", { category: "Supermercado e feira" }),
+    row("sem", "expense", "-1000", { category: null }),
+  ];
+  const fixed = new Set(["Moradia", "Financiamento"]);
+  assert.deepEqual(
+    visibleMovements(rows, "", "fixed", "", fixed).map((r) => r.id).sort(),
+    ["aluguel", "carro"],
+  );
+  assert.equal(visibleMovements(rows, "", "fixed", "").length, 0);
+});

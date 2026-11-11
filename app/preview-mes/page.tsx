@@ -32,7 +32,7 @@ export default function PreviewMes() {
   const { data, projection, loading, error, reload: reloadMonth } = useMonthData(
     month,
     currency,
-    !!user,
+    user?.email ?? null,
   );
 
   // Atualiza sozinha: ao voltar para a aba e quando os bancos são relidos.

@@ -7,10 +7,12 @@ import { RowList } from "../ds/row-list.tsx";
 import type { CopilotWire } from "../../src/server/copilot.ts";
 import { ddmm } from "../month/format.ts";
 import { breakdownRows, heroView } from "./hero.ts";
+import { paceText } from "./pace.ts";
 import type { Money } from "./money.ts";
 
 export function MoneyHero({ copilot, money }: { copilot: CopilotWire; money: Money }) {
   const v = heroView(copilot, money);
+  const rhythm = paceText(copilot, money);
   return (
     <StatBanner
       inverted
@@ -37,6 +39,8 @@ export function MoneyHero({ copilot, money }: { copilot: CopilotWire; money: Mon
             }
           : undefined
       }
-    />
+    >
+      {rhythm && <p className="ds-caption">{rhythm}</p>}
+    </StatBanner>
   );
 }

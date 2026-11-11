@@ -141,9 +141,9 @@ test("wireToView: current recorta pelo horizonte e pelo mês pedido", () => {
 });
 
 test("gapHref: destino por tipo de lacuna", () => {
-  assert.equal(gapHref("stale-balance"), "/?view=us#family-banks");
-  assert.equal(gapHref("income"), "/?view=us#family-banks");
-  assert.equal(gapHref("bill"), "/?view=month");
+  assert.equal(gapHref("stale-balance"), "/espaco?painel=banks");
+  assert.equal(gapHref("income"), "/espaco?painel=banks");
+  assert.equal(gapHref("bill"), "/");
   assert.equal(gapHref("other"), undefined);
 });
 
@@ -159,6 +159,6 @@ test("gapRows: cada linha leva o href do seu tipo de lacuna", () => {
   );
   assert.deepEqual(
     rows.map((r) => r.href),
-    ["/?view=us#family-banks", "/?view=us#family-banks", "/?view=month", undefined],
+    ["/espaco?painel=banks", "/espaco?painel=banks", "/", undefined],
   );
 });

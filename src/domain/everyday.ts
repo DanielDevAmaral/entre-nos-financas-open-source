@@ -1,12 +1,12 @@
-import { billOf, type CycleVersion } from "./card-competence.ts";
-import { addDays } from "./day.ts";
-import { outFlow, type ReconciledFlow } from "./projection-reconcile-shared.ts";
+// Ritmo de sempre do dia a dia (puro). Só referência: o Copiloto não desconta
+// essa estimativa do saldo; mostra ao lado do quanto cabe por semana e usa
+// para a margem padrão e para a sugestão de reserva.
 
 export type Rate = { nom: bigint; cons: bigint };
-export type EverydayCard = { rate: Rate; versions: readonly CycleVersion[] };
 
 const MIN_WEEKS = 4;
 export const WEEKS_WINDOW = 8;
+const STEP = 1000n;
 
 function dayDiff(from: string, to: string): number {
   const ms = Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z");
@@ -45,84 +45,9 @@ export function weeklyRate(weeks: readonly bigint[]): Rate | null {
   return { nom, cons: nom > mean ? nom : mean };
 }
 
-function versionAt(
-  versions: readonly CycleVersion[],
-  day: string,
-): CycleVersion | null {
-  return (
-    versions.find(
-      (v) =>
-        v.valid_from <= day && (v.valid_until === null || day <= v.valid_until),
-    ) ?? null
-  );
-}
-
-const EXPLAIN = "Gasto do dia a dia estimado pelas últimas semanas.";
-const EXPLAIN_CARD =
-  "Gasto do dia a dia no cartão estimado pelas últimas semanas.";
-
-// Gasto do dia a dia futuro: PIX/débito vira um fluxo por dia; cartão vira um
-// fluxo próprio no vencimento da fatura em que o dia cai (billOf), só se ela
-// vence no horizonte. Fica separado da fatura para ela manter a qualidade.
-export function everydayFlows(p: {
-  today: string;
-  horizonEnd: string;
-  cash: Rate | null;
-  cards: ReadonlyMap<string, EverydayCard>;
-}): ReconciledFlow[] {
-  const flows: ReconciledFlow[] = [];
-  const byBill = new Map<string, Rate & { due: string }>();
-  for (
-    let day = addDays(p.today, 1);
-    day <= p.horizonEnd;
-    day = addDays(day, 1)
-  ) {
-    let nom = (p.cash?.nom ?? 0n) / 7n;
-    let cons = (p.cash?.cons ?? 0n) / 7n;
-    for (const [card, { rate, versions }] of p.cards) {
-      const version = versionAt(versions, day);
-      const bill = version ? billOf(day, version) : null;
-      if (!bill) {
-        nom += rate.nom / 7n;
-        cons += rate.cons / 7n;
-        continue;
-      }
-      if (bill.dueDate > p.horizonEnd) continue;
-      const key = `${card}:${bill.month}`;
-      const acc = byBill.get(key) ?? { nom: 0n, cons: 0n, due: bill.dueDate };
-      byBill.set(key, {
-        nom: acc.nom + rate.nom / 7n,
-        cons: acc.cons + rate.cons / 7n,
-        due: acc.due,
-      });
-    }
-    if (nom > 0n || cons > 0n)
-      flows.push(
-        outFlow(
-          `day:${day}`,
-          day,
-          nom,
-          day,
-          cons,
-          "estimated",
-          ["everyday"],
-          EXPLAIN,
-        ),
-      );
-  }
-  for (const [key, { nom, cons, due }] of byBill)
-    if (nom > 0n || cons > 0n)
-      flows.push(
-        outFlow(
-          `day:card:${key}`,
-          due,
-          nom,
-          due,
-          cons,
-          "estimated",
-          ["everyday"],
-          EXPLAIN_CARD,
-        ),
-      );
-  return flows;
+// Margem padrão enquanto a pessoa não escolhe: meia semana típica,
+// arredondada para baixo em R$ 10. Sem ritmo conhecido, zero.
+export function defaultMargin(usualWeekly: bigint | null): bigint {
+  if (usualWeekly === null || usualWeekly <= 0n) return 0n;
+  return (usualWeekly / 2n / STEP) * STEP;
 }

@@ -12,7 +12,7 @@ import { MonthHeader, type MonthHeaderPerson } from "./month/blocks/month-header
 import type { ProjectionMode, ProjectionView } from "./projection-view.ts";
 import { monthLabel } from "./month/format.ts";
 import { buildMonthModel, type Category } from "./month/model.ts";
-import { categoryIconFor } from "./month/blocks/icon.tsx";
+import { categoryIconFor } from "./month/blocks/category-icon-for.tsx";
 import { HeroBlock } from "./month/blocks/hero-block.tsx";
 import { MONTH_BLOCKS, MONTH_BLOCK_ORDER } from "./month/blocks/registry.ts";
 

@@ -1,15 +1,17 @@
 "use client";
 /**
  * Hook de dados do mês. Uma responsabilidade: buscar os DADOS do mês da API
- * (`family/month` e `family/projection`) para o mês/moeda atuais. Porta a parte
- * de dados do load() de family.tsx, com o mesmo race guard: um contador de
- * sequência (useRef) incrementado a cada busca; o resultado só é aplicado se a
- * sequência ainda for a atual (resposta velha não sobrescreve nova), e o cleanup
- * do efeito incrementa a sequência para cancelar uma busca em voo. Só busca
- * quando `enabled` (usuária logada). Não sabe de auth nem de preferências.
+ * (`family/month` e `family/projection`) para o mês/moeda atuais, reaproveitando
+ * o último resultado ao trocar de página (ver hooks/month-cache.ts).
+ *
+ * `owner` é o e-mail da pessoa logada (null = deslogada). Os dados só são
+ * entregues e guardados para o mesmo dono; sem dono nada é buscado nem exibido.
+ * Race guard mantido de family.tsx: um contador de sequência por instância
+ * descarta a resposta velha e o cleanup cancela a busca em voo.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.ts";
+import { createMonthCache } from "./month-cache.ts";
 import type { readState } from "../../src/server/state.ts";
 import type { readRoutine } from "../../src/server/routine.ts";
 import type { readCards } from "../../src/server/cards.ts";
@@ -22,6 +24,9 @@ export type Data = {
   routine: Awaited<ReturnType<typeof readRoutine>>;
 };
 
+/** Slot único do app. `clear()` na troca de pessoa; `markStale()` após escrita. */
+export const monthCache = createMonthCache<Data, ProjectionMonthWire>();
+
 export type UseMonthData = {
   data: Data | null;
   projection: ProjectionMonthWire | null;
@@ -30,75 +35,54 @@ export type UseMonthData = {
   reload: () => Promise<void>;
 };
 
+type Held = {
+  owner: string;
+  data: Data;
+  projection: ProjectionMonthWire | null;
+};
+
 export function useMonthData(
   month: string,
   currency: Currency,
-  enabled: boolean,
+  owner: string | null,
 ): UseMonthData {
-  const [data, setData] = useState<Data | null>(null);
-  const [projection, setProjection] = useState<ProjectionMonthWire | null>(null);
+  const [held, setHeld] = useState<Held | null>(() => {
+    const snap = owner ? monthCache.read(owner, month, currency) : null;
+    return owner && snap
+      ? { owner, data: snap.data, projection: snap.projection }
+      : null;
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const requestSequence = useRef(0);
 
   const reload = useCallback(async () => {
     const seq = ++requestSequence.current;
-    if (!enabled) {
-      // Deslogada: não há o que buscar. NÃO zeramos o `data` aqui — fazê-lo em
-      // cada tick em que `enabled` oscila (StrictMode em dev chama o efeito 2x,
-      // e `user` muda de referência a cada reload do auth) fazia a tela piscar
-      // dados reais e cair no placeholder. Mantemos o último `data`; quem
-      // consome decide o que mostrar por `!!user`. (A troca de usuária real é
-      // coberta pelo reload do auth + este guard: sem user, nada é buscado.)
-      console.log("[use-month-data] skip (disabled)", { seq, month, currency });
-      return;
-    }
-    console.log("[use-month-data] fetch start", { seq, month, currency });
+    if (!owner) return;
+    const ticket = monthCache.begin();
     setLoading(true);
     setError("");
-    let next: Data | null = null;
-    let proj: ProjectionMonthWire | null = null;
     let monthError: string | null = null;
-    
     try {
+      const query = new URLSearchParams({ month, currency });
       const [monthResult, projResult] = await Promise.allSettled([
-        api<Data>(
-          "family/month?" + new URLSearchParams({ month, currency }),
-        ),
-        api<ProjectionMonthWire>("family/projection?" + new URLSearchParams({ month, currency })),
+        api<Data>("family/month?" + query),
+        api<ProjectionMonthWire>("family/projection?" + query),
       ]);
-      
-      if (monthResult.status === "fulfilled") {
-        next = monthResult.value;
-      } else {
-        monthError = monthResult.reason instanceof Error ? monthResult.reason.message : "Falha ao carregar o mês.";
-      }
-      
-      // A projeção é opcional: falha não invalida o mês
-      if (projResult.status === "fulfilled") {
-        proj = projResult.value;
-      } else {
-        console.warn(
-          "[use-month-data] projecao falhou",
-          projResult.reason instanceof Error
-            ? projResult.reason.message
-            : String(projResult.reason),
-        );
-      }
-      
+      const next = monthResult.status === "fulfilled" ? monthResult.value : null;
+      if (monthResult.status === "rejected")
+        monthError =
+          monthResult.reason instanceof Error
+            ? monthResult.reason.message
+            : "Falha ao carregar o mês.";
+      // A projeção é opcional: falha não invalida o mês.
+      const proj = projResult.status === "fulfilled" ? projResult.value : null;
+      if (next) monthCache.commit(ticket, owner, month, currency, next, proj);
       if (seq === requestSequence.current) {
-        console.log("[use-month-data] fetch apply", {
-          seq,
-          stateMonth: next?.state.month ?? null,
-          items: next?.routine.items.length ?? 0,
-        });
-        if (next) setData(next);
-        // Sempre aplica (null se falhou): nunca mostra a projeção de outro mês.
-        setProjection(proj);
-      } else {
-        console.log("[use-month-data] fetch DISCARDED (stale)", {
-          seq,
-          current: requestSequence.current,
+        // Sempre aplica a projeção (null se falhou): nunca mostra a de outro mês.
+        setHeld((prior) => {
+          const data = next ?? (prior?.owner === owner ? prior.data : null);
+          return data ? { owner, data, projection: proj } : null;
         });
       }
     } finally {
@@ -107,14 +91,38 @@ export function useMonthData(
         setError(monthError ?? "");
       }
     }
-  }, [month, currency, enabled]);
+  }, [month, currency, owner]);
 
   useEffect(() => {
+    if (!owner) {
+      setHeld(null);
+      setLoading(false);
+      return;
+    }
+    const snap = monthCache.read(owner, month, currency);
+    if (snap) {
+      setHeld({ owner, data: snap.data, projection: snap.projection });
+      // Dados em cache e válidos: troca de página não refaz a requisição.
+      if (!snap.stale) {
+        setLoading(false);
+        return;
+      }
+    }
     void reload();
     return () => {
       requestSequence.current++;
     };
-  }, [reload]);
+  }, [reload, owner, month, currency]);
 
-  return { data, projection, loading, error, reload };
+  const mine = held && held.owner === owner ? held : null;
+  return {
+    data: mine?.data ?? null,
+    projection: mine?.projection ?? null,
+    loading,
+    error,
+    reload,
+  };
 }
+
+/** Um item do planejamento do mês (linha de `routine.items`). */
+export type MonthItem = Data["routine"]["items"][number];

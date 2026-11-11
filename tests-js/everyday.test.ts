@@ -10,8 +10,8 @@ import {
   type Identity,
 } from "../src/server/auth.ts";
 import { readProjection } from "../src/server/projection.ts";
-import { everydayFlows, weeklyRate } from "../src/domain/everyday.ts";
-import type { CycleVersion } from "../src/domain/card-competence.ts";
+import { saveCopilotMargin } from "../src/server/reserves.ts";
+import { defaultMargin, weeklyRate } from "../src/domain/everyday.ts";
 
 test("weeklyRate: menos de 4 semanas não estima", () => {
   assert.equal(weeklyRate([]), null);
@@ -40,61 +40,10 @@ test("weeklyRate: conta a partir da primeira semana com gasto", () => {
   });
 });
 
-const cycle: CycleVersion = {
-  closing_day: 21,
-  due_day: 1,
-  due_month_offset: 1,
-  valid_from: "2026-01-01",
-  valid_until: null,
-};
-
-test("everydayFlows: dia a dia em conta e na fatura certa do cartão", () => {
-  const flows = everydayFlows({
-    today: "2026-11-05",
-    horizonEnd: "2027-01-04",
-    cash: { nom: 70n, cons: 70n },
-    cards: new Map([
-      ["card", { rate: { nom: 140n, cons: 140n }, versions: [cycle] }],
-    ]),
-  });
-  assert.ok(flows.every((f) => f.key.startsWith("day:")));
-  const cash = flows.filter((f) => !f.key.startsWith("day:card:"));
-  assert.equal(cash.length, 60);
-  assert.equal(
-    cash.reduce((sum, f) => sum + f.cons.cents, 0n),
-    600n,
-  );
-  // Cartão: fluxo próprio no vencimento, separado da fatura.
-  const card = new Map(
-    flows
-      .filter((f) => f.key.startsWith("day:card:"))
-      .map((f) => [f.key, f] as const),
-  );
-  assert.equal(card.size, 2);
-  const dec = card.get("day:card:card:2026-12");
-  assert.equal(dec?.nom.cents, 320n);
-  assert.equal(dec?.nom.date, "2026-12-01");
-  assert.equal(dec?.quality, "estimated");
-  assert.equal(card.get("day:card:card:2027-01")?.nom.cents, 600n);
-});
-
-test("everydayFlows: cartão sem ciclo vigente cai no caixa do mesmo dia", () => {
-  const flows = everydayFlows({
-    today: "2026-11-05",
-    horizonEnd: "2026-11-07",
-    cash: null,
-    cards: new Map([
-      ["card", { rate: { nom: 70n, cons: 140n }, versions: [] }],
-    ]),
-  });
-  assert.ok(flows.every((f) => !f.key.startsWith("day:card:")));
-  assert.deepEqual(
-    flows.map((f) => [f.nom.cents, f.cons.cents]),
-    [
-      [10n, 20n],
-      [10n, 20n],
-    ],
-  );
+test("defaultMargin: meia semana típica, para baixo em R$ 10; sem ritmo, zero", () => {
+  assert.equal(defaultMargin(180000n), 90000n);
+  assert.equal(defaultMargin(7000n), 3000n);
+  assert.equal(defaultMargin(null), 0n);
 });
 
 const TODAY = "2026-11-09";
@@ -150,14 +99,27 @@ async function setup(db: PGlite, tag: string) {
   return { user, bank, run };
 }
 
+async function category(
+  f: { user: Identity; run: (sql: string, params?: unknown[]) => Promise<unknown> },
+  name: string,
+  fixed = false,
+): Promise<string> {
+  const id = randomUUID();
+  await f.run(
+    "INSERT INTO categories(id,household_id,name,fixed) VALUES($1,$2,$3,$4)",
+    [id, f.user.familyId, name, fixed],
+  );
+  return id;
+}
+
 async function spendWeekly(
   db: PGlite,
   f: { user: Identity; bank: string },
-  p: { cents: number; categoryId?: string },
+  p: { cents: number; categoryId?: string; tag?: string },
 ) {
   for (const [i, date] of WEEK_DAYS.entries()) {
     const eventId = randomUUID();
-    const description = `LOJA${"ABCDEFGH"[i]} SEMANAL`;
+    const description = `LOJA${"ABCDEFGH"[i]} ${p.tag ?? "SEMANAL"}`;
     await asUser(db, f.user.userId, async (tx) => {
       await tx.query(
         `INSERT INTO economic_events(id,household_id,account_id,kind,transaction_date,description,original_description,amount_cents,currency,category_id,created_by)
@@ -191,87 +153,108 @@ async function spendWeekly(
   }
 }
 
-test("coletor: o ritmo semanal desconta o dia a dia até o fim do horizonte", async () => {
+test("Copiloto: mesma base do Mês; o dia a dia não é descontado, só vira referência e margem", async () => {
   const db = await openDatabase();
   try {
-    const low = await setup(db, "baixo");
-    const high = await setup(db, "alto");
-    await spendWeekly(db, low, { cents: 7000 });
-    await spendWeekly(db, high, { cents: 14000 });
-    const a = await readProjection(db, low.user, { today: TODAY, copilot: true });
-    const b = await readProjection(db, high.user, { today: TODAY, copilot: true });
-
-    const days = a.flows.filter((f) => f.key.startsWith("day:"));
-    assert.equal(a.horizonEnd, "2026-12-10");
-    assert.equal(days.length, 31);
-    assert.equal(
-      days.reduce((sum, f) => sum + f.cons.cents, 0n),
-      31000n,
-    );
-    assert.notEqual(a.shown, null);
-    assert.notEqual(b.shown, null);
-    // O número mostrado é o ponto mais baixo (véspera do salário, 20/11):
-    // a diferença entre 2000/dia e 1000/dia vale os dias até esse ponto.
-    const daysToLow = BigInt(
-      (Date.parse(a.low.cons.day) - Date.parse(TODAY)) / 86_400_000,
-    );
-    assert.equal(a.low.cons.day, "2026-11-19");
-    assert.equal((a.shown as bigint) - (b.shown as bigint), 1000n * daysToLow);
-
-    const everydayGaps = a.gaps.filter((g) => g.key.startsWith("day:"));
-    assert.equal(everydayGaps.length, 0);
-    assert.equal(a.gaps.filter((g) => g.key === "everyday").length, 1);
-    assert.ok(a.names.labelByKey.get(days[0].key) === "Gasto do dia a dia");
+    const f = await setup(db, "base");
+    await spendWeekly(db, f, { cents: 7000 });
+    const month = await readProjection(db, f.user, { today: TODAY });
+    const copilot = await readProjection(db, f.user, { today: TODAY, copilot: true });
+    assert.equal(copilot.flows.some((x) => x.key.startsWith("day:")), false);
+    assert.equal(copilot.copilot?.usualWeekly, 7000n);
+    // Margem padrão: meia semana típica (R$ 35 -> R$ 30).
+    assert.equal(copilot.copilot?.margin, 3000n);
+    assert.equal(copilot.copilot?.marginChosen, false);
+    // Mesma base: o ponto mais baixo é o mesmo saldo nas duas telas.
+    assert.equal(copilot.low.cons.cents, month.low.cons.cents);
+    assert.equal(copilot.shown, (month.shown as bigint) - 3000n);
+    assert.equal(month.copilot, null);
   } finally {
     await db.close();
   }
 });
 
-test("coletor: categoria com item em aberto no mês não entra no ritmo", async () => {
+test("ritmo de sempre: sem categorias fixas nem com conta no mês (paga ou não)", async () => {
   const db = await openDatabase();
   try {
-    const planned = await setup(db, "plano");
-    const free = await setup(db, "livre");
-    for (const f of [planned, free]) {
-      const categoryId = randomUUID();
-      await f.run(
-        "INSERT INTO categories(id,household_id,name,essential) VALUES($1,$2,'Mercado',true)",
-        [categoryId, f.user.familyId],
-      );
-      await spendWeekly(db, f, { cents: 7000, categoryId });
-      if (f === planned)
-        await f.run(
-          `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,category_id,status,created_by)
-           VALUES($1,$2,'2026-11-01','Mercado do mês','expense','BRL',80000,$3,'open',$4)`,
-          [randomUUID(), f.user.familyId, categoryId, f.user.userId],
-        );
-    }
-    const withPlan = await readProjection(db, planned.user, { today: TODAY, copilot: true });
-    const withoutPlan = await readProjection(db, free.user, { today: TODAY, copilot: true });
-    assert.equal(
-      withPlan.flows.filter((f) => f.key.startsWith("day:")).length,
-      0,
+    const f = await setup(db, "fixas");
+    const mercado = await category(f, "Mercado");
+    const aluguel = await category(f, "Aluguel", true);
+    const escola = await category(f, "Escola");
+    await spendWeekly(db, f, { cents: 7000, categoryId: mercado, tag: "MERCADO" });
+    await spendWeekly(db, f, { cents: 50000, categoryId: aluguel, tag: "ALUGUEL" });
+    await spendWeekly(db, f, { cents: 20000, categoryId: escola, tag: "ESCOLA" });
+    // Conta da escola já paga neste mês: continua fora do ritmo.
+    await f.run(
+      `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,category_id,status,created_by)
+       VALUES($1,$2,'2026-11-01','Escola','expense','BRL',20000,$3,'done',$4)`,
+      [randomUUID(), f.user.familyId, escola, f.user.userId],
     );
-    assert.equal(withPlan.state, "INDETERMINADO");
-    assert.equal(
-      withoutPlan.flows.filter((f) => f.key.startsWith("day:")).length,
-      31,
-    );
+    const report = await readProjection(db, f.user, { today: TODAY, copilot: true });
+    assert.equal(report.copilot?.usualWeekly, 7000n);
   } finally {
     await db.close();
   }
 });
 
-test("coletor: sem histórico suficiente é lacuna sem teto e sem número", async () => {
+test("sem histórico: o número aparece, sem ritmo e sem margem padrão", async () => {
   const db = await openDatabase();
   try {
     const f = await setup(db, "vazio");
     const report = await readProjection(db, f.user, { today: TODAY, copilot: true });
-    assert.equal(report.state, "INDETERMINADO");
-    assert.equal(report.shown, null);
-    const gap = report.gaps.find((g) => g.key === "everyday:sem-historico");
-    assert.ok(gap);
-    assert.equal(gap.impact, "unbounded");
+    assert.notEqual(report.state, "INDETERMINADO");
+    assert.equal(report.copilot?.usualWeekly, null);
+    assert.equal(report.copilot?.margin, 0n);
+    assert.equal(report.shown, 500000n);
+  } finally {
+    await db.close();
+  }
+});
+
+test("margem escolhida vale no lugar do padrão; null volta ao padrão", async () => {
+  const db = await openDatabase();
+  try {
+    const f = await setup(db, "margem");
+    await spendWeekly(db, f, { cents: 7000 });
+    await saveCopilotMargin(db, f.user, { amount: "200,00" });
+    const chosen = await readProjection(db, f.user, { today: TODAY, copilot: true });
+    assert.equal(chosen.copilot?.margin, 20000n);
+    assert.equal(chosen.copilot?.marginChosen, true);
+    assert.equal(chosen.shown, 500000n - 20000n);
+    await saveCopilotMargin(db, f.user, { amount: "0,00" });
+    const none = await readProjection(db, f.user, { today: TODAY, copilot: true });
+    assert.equal(none.copilot?.margin, 0n);
+    await saveCopilotMargin(db, f.user, { amount: null });
+    const back = await readProjection(db, f.user, { today: TODAY, copilot: true });
+    assert.equal(back.copilot?.margin, 3000n);
+    assert.equal(back.copilot?.marginChosen, false);
+    // A aba Mês não muda com a margem do Copiloto.
+    const month = await readProjection(db, f.user, { today: TODAY });
+    assert.equal(month.shown, 500000n);
+  } finally {
+    await db.close();
+  }
+});
+
+test("raio-x: mostra o que entra, o que sai e simula sem o gasto sem categoria", async () => {
+  const { readUsualAudit } = await import("../src/server/projection.ts");
+  const db = await openDatabase();
+  try {
+    const f = await setup(db, "raiox");
+    const mercado = await category(f, "Mercado");
+    const aluguel = await category(f, "Aluguel", true);
+    await spendWeekly(db, f, { cents: 7000, categoryId: mercado, tag: "MERCADO" });
+    await spendWeekly(db, f, { cents: 50000, categoryId: aluguel, tag: "ALUGUEL" });
+    await spendWeekly(db, f, { cents: 30000, tag: "PIX FULANO" });
+    const audit = await readUsualAudit(db, f.user, { today: TODAY });
+    // Sem categoria entra no ritmo: 70 + 300 por semana.
+    assert.equal(audit.usual_weekly_cents, "37000");
+    assert.equal(audit.simulated.without_uncategorized_cents, "7000");
+    assert.equal(audit.simulated.without_any_exclusion_cents, "87000");
+    assert.equal(audit.excluded[0].label, "Aluguel");
+    assert.equal(audit.excluded[0].excluded, "fixed");
+    assert.equal(audit.included.find((g) => g.label === "Mercado")?.weekly_cents, "7000");
+    assert.ok(audit.included.some((g) => g.label.startsWith("Sem categoria:")));
   } finally {
     await db.close();
   }

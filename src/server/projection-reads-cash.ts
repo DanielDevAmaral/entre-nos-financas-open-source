@@ -86,7 +86,11 @@ export type FinanceSettings = {
   cushion: bigint;
   noIncomeDeclared: boolean;
   everydayWeekly: bigint | null;
+  // Margem do Copiloto escolhida pela pessoa; null = ainda não escolheu.
+  copilotMargin: bigint | null;
 };
+
+const big = (v: string | null | undefined) => (v == null ? null : BigInt(v));
 
 export async function readFinanceSettings(
   tx: Transaction,
@@ -97,18 +101,17 @@ export async function readFinanceSettings(
       cushion_cents: string;
       no_income_declared: boolean;
       everyday_weekly_cents: string | null;
+      copilot_margin_cents: string | null;
     }>(
-      "SELECT cushion_cents::text,no_income_declared,everyday_weekly_cents::text FROM household_finance_settings WHERE household_id=$1",
+      "SELECT cushion_cents::text,no_income_declared,everyday_weekly_cents::text,copilot_margin_cents::text FROM household_finance_settings WHERE household_id=$1",
       [familyId],
     )
   ).rows[0];
   return {
     cushion: row ? BigInt(row.cushion_cents) : 0n,
     noIncomeDeclared: row?.no_income_declared ?? false,
-    everydayWeekly:
-      row?.everyday_weekly_cents == null
-        ? null
-        : BigInt(row.everyday_weekly_cents),
+    everydayWeekly: big(row?.everyday_weekly_cents),
+    copilotMargin: big(row?.copilot_margin_cents),
   };
 }
 

@@ -3,6 +3,7 @@ import { economicEffect, type Kind } from "../domain/finance.ts";
 import { shiftMonth } from "../domain/card-cycle.ts";
 import {
   detectRecurrences,
+  isSimilarAmount,
   type RecurrenceProjection,
   type Spend,
 } from "../domain/projection-recurrences.ts";
@@ -20,7 +21,8 @@ type FlowLabels = {
   categoryByKey: Map<string, string>;
 };
 
-const pairKey = (scope: string, merchant: string) => `${scope}\u0000${merchant}`;
+export const pairKey = (scope: string, merchant: string) =>
+  `${scope}\u0000${merchant}`;
 
 // Decisões do usuário (confirmar/dispensar), na chave do motor scope|merchant.
 export async function readRecurrenceDecisions(
@@ -146,19 +148,13 @@ async function readPendingMerchantMonths(
   return byPair;
 }
 
-// Valor parecido: dentro de ±20% da referência (centavos, BigInt, sem float).
-function isSimilarAmount(amount: bigint, ref: bigint): boolean {
-  const diff = amount > ref ? amount - ref : ref - amount;
-  return diff * 100n <= ref * 20n;
-}
-
 function lastDayOf(month: string): number {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 }
 
 // "NETFLIX COM" -> "Netflix Com": rótulo legível do lojista normalizado.
-function readable(merchant: string): string {
+export function readable(merchant: string): string {
   return merchant
     .toLowerCase()
     .replace(/(^|\s)\S/g, (c) => c.toUpperCase());

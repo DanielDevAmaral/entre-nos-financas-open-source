@@ -92,23 +92,19 @@ function dominantDay(days: number[]): number {
   return best;
 }
 
-export function detectRecurrences(
-  history: Spend[],
-  i: RecurrenceInput,
-): RecurrenceProjection[] {
-  const window = previousMonths(i.currentMonth);
-  const windowSet = new Set(window);
+type Agg = {
+  scope: string;
+  merchant: string;
+  recurringCategory: boolean;
+  byMonth: Map<string, { total: bigint; days: number[] }>;
+  occurredMonths: Set<string>;
+};
 
-  // Agrupa por (scope, merchant), guardando por mês (da janela) o total e os
-  // dias, e à parte os meses em que o par já ocorreu (para não reprojetar o
-  // currentMonth quando o gasto já aconteceu nele).
-  type Agg = {
-    scope: string;
-    merchant: string;
-    recurringCategory: boolean;
-    byMonth: Map<string, { total: bigint; days: number[] }>;
-    occurredMonths: Set<string>;
-  };
+// Agrupa por (scope, merchant), guardando por mês (da janela) o total e os
+// dias, e à parte os meses em que o par já ocorreu (para não reprojetar o
+// currentMonth quando o gasto já aconteceu nele).
+function aggregate(history: Spend[], currentMonth: string): Agg[] {
+  const windowSet = new Set(previousMonths(currentMonth));
   const aggs = new Map<string, Agg>();
   for (const s of history) {
     const ak = `${s.scope}\u0000${s.merchant}`;
@@ -136,16 +132,63 @@ export function detectRecurrences(
       m.days.push(s.day);
     } else agg.byMonth.set(s.month, { total: s.cents, days: [s.day] });
   }
+  return [...aggs.values()];
+}
 
+// Valor parecido: dentro de ±20% da referência (centavos, BigInt, sem float).
+export function isSimilarAmount(amount: bigint, ref: bigint): boolean {
+  const diff = amount > ref ? amount - ref : ref - amount;
+  return diff * 100n <= ref * 20n;
+}
+
+export type MonthlyCandidate = {
+  scope: string;
+  merchant: string;
+  nom: bigint;
+  day: number;
+  months: number;
+  recurringCategory: boolean;
+};
+
+// Contas que se repetem pelo comportamento: um gasto por mês, em >= 2 dos 3
+// meses da janela, com valor parecido (±20% da mediana). Só sugere: quem
+// decide se é conta fixa é a pessoa (recurrence_decisions).
+export function monthlyCandidates(
+  history: Spend[],
+  currentMonth: string,
+): MonthlyCandidate[] {
+  const out: MonthlyCandidate[] = [];
+  for (const agg of aggregate(history, currentMonth)) {
+    const months = [...agg.byMonth.values()];
+    if (months.length < 2 || months.some((m) => m.days.length !== 1)) continue;
+    const { nom } = nominalAndConservative(months.map((m) => m.total));
+    if (!months.every((m) => isSimilarAmount(m.total, nom))) continue;
+    out.push({
+      scope: agg.scope,
+      merchant: agg.merchant,
+      nom,
+      day: dominantDay(months.flatMap((m) => m.days)),
+      months: months.length,
+      recurringCategory: agg.recurringCategory,
+    });
+  }
+  return out.sort((a, b) => (a.nom < b.nom ? 1 : a.nom > b.nom ? -1 : 0));
+}
+
+export function detectRecurrences(
+  history: Spend[],
+  i: RecurrenceInput,
+): RecurrenceProjection[] {
   const out: RecurrenceProjection[] = [];
-  for (const agg of aggs.values()) {
-    // Candidato: presente em >= 2 dos 3 meses da janela E categoria recorrente.
+  for (const agg of aggregate(history, i.currentMonth)) {
+    // Candidato: presente em >= 2 dos 3 meses da janela.
     if (agg.byMonth.size < 2) continue;
-    if (!agg.recurringCategory) continue;
-
     const decision = i.decisions.get(decisionKey(agg.scope, agg.merchant));
-    // dismiss: nunca gera previsão.
+    // dismiss: nunca gera previsão. confirm: a pessoa marcou como conta fixa,
+    // vale mesmo sem categoria fixa/essencial. Sem decisão, só categoria
+    // recorrente vira previsão.
     if (decision === "dismiss") continue;
+    if (!agg.recurringCategory && decision !== "confirm") continue;
 
     const monthlyTotals = [...agg.byMonth.values()].map((v) => v.total);
     const { nom, cons } = nominalAndConservative(monthlyTotals);

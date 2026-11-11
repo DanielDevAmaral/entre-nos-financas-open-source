@@ -21,7 +21,7 @@ const steps = [
   {
     target: "navigation",
     title: "O resto está sempre aqui",
-    text: "Movimentos guarda o histórico. Futuro reúne investimentos e objetivos. Judite conversa com vocês sobre o histórico e os planos da família.",
+    text: "Movimentos guarda o histórico. Panorama mostra o que entra, sai e para onde vai. Copiloto ajuda a chegar até o salário e cuida das reservas. Judite conversa com vocês sobre o histórico e os planos da família.",
   },
 ];
 type Position = ReturnType<typeof tourLayout>;

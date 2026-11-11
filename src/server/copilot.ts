@@ -25,7 +25,12 @@ import {
   type CycleStatus,
 } from "../domain/reserve.ts";
 import type { ConfidenceState } from "../domain/projection-confidence.ts";
-import { breakdown, type Breakdown } from "../domain/copilot-breakdown.ts";
+import {
+  breakdown,
+  weeks,
+  type Breakdown,
+  type Week,
+} from "../domain/copilot-breakdown.ts";
 
 type Plan = {
   id: string;
@@ -33,6 +38,8 @@ type Plan = {
   separated: bigint;
   remaining: bigint;
   plan_date: string;
+  // Valor do plano que este substituiu no mês (pausa/mudança), para voltar.
+  previous: bigint | null;
 };
 type CopilotGoal = {
   id: string;
@@ -59,10 +66,16 @@ export type Copilot = {
   action: NextAction;
   overspent: Overspent[];
   overdue: OverdueItem[];
+  // Ritmo de sempre do dia a dia (só referência; null sem histórico).
+  usualWeekly: bigint | null;
+  // A margem foi escolhida pela pessoa (false = padrão de meia semana).
+  marginChosen: boolean;
+  daysLeft: number;
   breakdown: Breakdown;
+  weeks: Week[];
 };
 
-type Wire<T> = T extends bigint
+export type Wire<T> = T extends bigint
   ? string
   : T extends readonly (infer U)[]
     ? Wire<U>[]
@@ -89,9 +102,16 @@ async function readCurrentPlan(
   p: { familyId: string; goalId: string; today: string },
 ) {
   const row = (
-    await tx.query<{ id: string; planned_cents: string; plan_date: string }>(
-      `SELECT id,planned_cents::text,plan_date::text FROM reserve_plans
-       WHERE household_id=$1 AND goal_id=$2 AND month=$3 AND superseded_by IS NULL`,
+    await tx.query<{
+      id: string;
+      planned_cents: string;
+      plan_date: string;
+      previous_cents: string | null;
+    }>(
+      `SELECT c.id,c.planned_cents::text,c.plan_date::text,o.planned_cents::text AS previous_cents
+       FROM reserve_plans c
+       LEFT JOIN reserve_plans o ON o.superseded_by=c.id AND o.household_id=c.household_id
+       WHERE c.household_id=$1 AND c.goal_id=$2 AND c.month=$3 AND c.superseded_by IS NULL`,
       [p.familyId, p.goalId, p.today.slice(0, 7) + "-01"],
     )
   ).rows[0];
@@ -100,6 +120,7 @@ async function readCurrentPlan(
         id: row.id,
         planned_cents: BigInt(row.planned_cents),
         plan_date: row.plan_date,
+        previous: row.previous_cents === null ? null : BigInt(row.previous_cents),
       }
     : null;
 }
@@ -110,7 +131,13 @@ export async function readCopilot(
   opts: { today?: string } = {},
 ): Promise<Copilot> {
   const report = await readProjection(db, user, { ...opts, copilot: true });
-  const { today, cushion: margin } = report;
+  const { today, cushion } = report;
+  const { usualWeekly, margin, marginChosen, reserveOnAccount } =
+    report.copilot!;
+  // Dias até a véspera do salário, contando hoje.
+  const daysLeft = dayDiff(today, report.horizonEnd) + 1;
+  const usualSpend =
+    usualWeekly === null ? null : (usualWeekly * BigInt(daysLeft)) / 7n;
   const active = (await listGoals(db, user)).find((g) => g.status === "active");
   const scope = { familyId: user.familyId, today };
 
@@ -129,11 +156,16 @@ export async function readCopilot(
   const progress = extra.plan ? planProgress(extra.plan, movements) : null;
   const plan: Plan | null =
     extra.plan && progress
-      ? { id: extra.plan.id, ...progress, plan_date: extra.plan.plan_date }
+      ? {
+          id: extra.plan.id,
+          ...progress,
+          plan_date: extra.plan.plan_date,
+          previous: extra.plan.previous,
+        }
       : null;
   const cycle = cycleStatus({ plan: extra.plan, movements });
 
-  const livre = report.shown ?? report.low.cons.cents - margin;
+  const livre = report.shown ?? report.low.cons.cents - cushion;
   const status = moneyStatus({ livre, margin });
   const capacity = immediateCapacity({
     state: report.state,
@@ -143,8 +175,13 @@ export async function readCopilot(
   });
   const target = active
     ? BigInt(active.target_cents)
-    : firstTarget({ weeklyTypical: spend.weeklyTypical });
-  const suggestion = suggestAmount({ capacity, saved: balance.saved, target });
+    : firstTarget({ weeklyTypical: usualWeekly });
+  const suggestion = suggestAmount({
+    capacity,
+    saved: balance.saved,
+    target,
+    usualSpend,
+  });
 
   const action = nextAction({
     state: report.state,
@@ -187,12 +224,24 @@ export async function readCopilot(
     action,
     overspent: spend.overspent,
     overdue,
+    usualWeekly,
+    marginChosen,
+    daysLeft,
     breakdown: breakdown({
       today,
       sConf: report.sConf,
       flows: report.flows,
       low: report.low.cons,
       margin,
+      reserveOnAccount,
     }),
+    weeks: weeks({ today, until: report.horizonEnd, flows: report.flows }),
   };
+}
+
+function dayDiff(from: string, to: string): number {
+  return Math.round(
+    (Date.parse(to + "T12:00:00Z") - Date.parse(from + "T12:00:00Z")) /
+      86_400_000,
+  );
 }

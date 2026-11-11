@@ -1,5 +1,5 @@
 "use client";
-// Faturas futuras em formato compacto (mesmo dado da aba Futuro).
+// Faturas futuras em formato compacto (GET cards/projection).
 import { Panel } from "../ds/panel.tsx";
 import { RowList } from "../ds/row-list.tsx";
 import { monthLabel } from "../month/format.ts";

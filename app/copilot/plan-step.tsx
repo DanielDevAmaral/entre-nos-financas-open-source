@@ -10,6 +10,7 @@ import { ddmm } from "../month/format.ts";
 import { lastDeclared, type Goal } from "./model.ts";
 import { apiAmount, type Money } from "./money.ts";
 import { GoalLocation } from "./goal-location.tsx";
+import { pausedFrom } from "./pause.ts";
 
 type CopilotGoal = NonNullable<CopilotWire["goal"]>;
 
@@ -54,6 +55,35 @@ export function PlanStep({
       Mudar a decisão
     </Button>
   );
+
+  const previous = pausedFrom(plan);
+  if (previous !== null)
+    return (
+      <Callout
+        tone="neutral"
+        icon="◎"
+        title="Reserva pausada neste mês"
+        meta={`Antes: ${money(previous)} · agora: ${money(BigInt(plan.planned))}`}
+        details={
+          !reader && (
+            <div className="cop-links">
+              <Button
+                variant="text"
+                busy={busy}
+                onClick={() =>
+                  void run({ kind: "plan", goal_id: goal.id, planned: apiAmount(previous), version_of: plan.id })
+                }
+              >
+                Voltar ao plano anterior
+              </Button>
+              {errorLine}
+            </div>
+          )
+        }
+      >
+        O que faltava separar voltou a contar como livre. No próximo salário a gente combina de novo.
+      </Callout>
+    );
 
   if (goal.cycle === "skipped")
     return (

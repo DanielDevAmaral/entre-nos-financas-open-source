@@ -10,6 +10,7 @@ import {
   type Identity,
 } from "../src/server/auth.ts";
 import { readCopilot, toCopilotWire } from "../src/server/copilot.ts";
+import { readProjection } from "../src/server/projection.ts";
 import {
   ensureFirstGoal,
   listGoals,
@@ -150,25 +151,29 @@ after(async () => {
   await db?.close();
 });
 
-test("renda detectada, histórico e saldo: decide com metade da capacidade arredondada", async () => {
+test("renda detectada, histórico e saldo: decide pelo hábito (o que sobra depois do dia a dia)", async () => {
   const user = await family("decide", { incomeDetected: true });
   const c = await readCopilot(db, user, { today: TODAY });
   assert.equal(c.action.kind, "decide");
   assert.ok(c.capacity !== null && c.capacity > 0n);
-  const expected = ((c.capacity as bigint) / 2n / 1000n) * 1000n;
+  // Histórico: R$ 10 por semana.
+  assert.equal(c.usualWeekly, 1000n);
+  const usualSpend = (1000n * BigInt(c.daysLeft)) / 7n;
+  const left = (c.capacity as bigint) - usualSpend;
   const room = c.target;
-  assert.equal(
-    c.suggestion,
-    expected < room ? expected : (room / 1000n) * 1000n,
-  );
+  assert.equal(c.suggestion, ((left < room ? left : room) / 1000n) * 1000n);
   assert.equal(c.goal, null);
+
   // "Como chegamos nesse valor" fecha com o livre mostrado.
   const b = c.breakdown;
   assert.equal(b.livre, c.livre);
   assert.equal(
-    b.start + b.income - b.bills - b.everyday - b.reserve + b.adjust - b.margin,
+    b.start + b.income - b.bills - b.reserve + b.adjust - b.margin - b.reserveOnAccount,
     c.livre,
   );
+  // Semanas até o salário cobrem do hoje até a véspera.
+  assert.equal(c.weeks[0].from, TODAY);
+  assert.equal(c.weeks.at(-1)?.to, c.until);
   const wire = toCopilotWire(c);
   assert.equal(typeof wire.livre, "string");
   assert.equal(typeof wire.margin, "string");
@@ -271,4 +276,70 @@ test("saveGoalLocation: versão errada é recusada e a certa grava", async () =>
   });
   assert.equal(saved.version, goal.version + 1);
   assert.equal((await readReserves(db, user))[0].location, "elsewhere");
+});
+
+test("pausar e voltar: o plano anterior fica guardado e o livre devolve o valor", async () => {
+  const user = await family("pausa", { incomeDetected: true });
+  await asUser(db, user.userId, (tx) => ensureFirstGoal(tx, { user }));
+  const [goal] = await listGoals(db, user);
+  const month = TODAY.slice(0, 7);
+  const first = await savePlan(db, user, { goal_id: goal.id, month, planned: "100,00" });
+  const before = await readCopilot(db, user, { today: TODAY });
+  assert.equal(before.goal?.plan?.previous, null);
+
+  const paused = await savePlan(db, user, {
+    goal_id: goal.id,
+    month,
+    planned: "0,00",
+    version_of: first.id,
+  });
+  const onPause = await readCopilot(db, user, { today: TODAY });
+  assert.equal(onPause.goal?.plan?.planned, 0n);
+  assert.equal(onPause.goal?.plan?.previous, 10000n);
+  assert.equal(onPause.goal?.cycle, "skipped");
+  assert.equal(onPause.livre - before.livre, 10000n, "pausar libera o que faltava separar");
+
+  await savePlan(db, user, { goal_id: goal.id, month, planned: "100,00", version_of: paused.id });
+  const back = await readCopilot(db, user, { today: TODAY });
+  assert.equal(back.goal?.plan?.planned, 10000n);
+  assert.equal(back.goal?.plan?.previous, 0n);
+  assert.equal(back.livre, before.livre);
+});
+
+test("horizonte: Copiloto vai até a véspera do PRÓXIMO salário; Mês segue no segundo", async () => {
+  const user = await family("horizonte", { incomeDetected: true });
+  const rule = randomUUID();
+  await asUser(db, user.userId, async (tx) => {
+    const bank = (
+      await tx.query<{ id: string }>("SELECT id FROM accounts WHERE household_id=$1 LIMIT 1", [user.familyId])
+    ).rows[0].id;
+    await tx.query(
+      `INSERT INTO income_rules(id,household_id,account_id,label,match_text,day,expected_cents,effective_month,created_by)
+       VALUES($1,$2,$3,'Salário 25','SALARIO 25',25,100000,'2026-01-01',$4)`,
+      [rule, user.familyId, bank, user.userId],
+    );
+  });
+  // Próximos salários registrados: 25/11 e 25/12.
+  for (const [pay, date] of [
+    ["2026-11-01", "2026-11-25"],
+    ["2026-12-01", "2026-12-25"],
+  ])
+    await asUser(db, user.userId, async (tx) => {
+      const item = randomUUID();
+      await tx.query(
+        `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,status,created_by)
+         VALUES($1,$2,$3,'Salário extra','income','BRL',100000,'open',$4)`,
+        [item, user.familyId, pay, user.userId],
+      );
+      await tx.query(
+        `INSERT INTO income_occurrences(id,household_id,rule_id,pay_month,expected_date,budget_month,monthly_item_id,state)
+         VALUES($1,$2,$3,$4,$5,$4,$6,'planned')`,
+        [randomUUID(), user.familyId, rule, pay, date, item],
+      );
+    });
+  const c = await readCopilot(db, user, { today: TODAY });
+  assert.equal(c.until, "2026-11-24");
+  assert.ok(c.breakdown.lowDay <= "2026-11-24");
+  const month = await readProjection(db, user, { today: TODAY });
+  assert.equal(month.horizonEnd, "2026-12-24");
 });

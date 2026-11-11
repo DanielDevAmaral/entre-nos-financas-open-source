@@ -27,7 +27,7 @@ export type Movement = {
   scheduled?: boolean;
 };
 export type MovementFilter =
-  "all" | "income" | "expense" | "transfer" | "card" | "review";
+  "all" | "income" | "expense" | "transfer" | "card" | "review" | "fixed";
 export function movementGroup(row: Movement): MovementFilter {
   if (row.review) return "review";
   if (["income", "yield"].includes(row.kind ?? "")) return "income";
@@ -46,11 +46,24 @@ const normalized = (text: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
+// "fixed" não é um grupo: atravessa os outros (um gasto fixo também é gasto).
+// Vale o movimento cuja categoria está marcada como fixa.
+function matches(
+  row: Movement,
+  filter: MovementFilter,
+  fixedCategories: ReadonlySet<string>,
+): boolean {
+  if (filter === "all") return true;
+  if (filter === "fixed")
+    return row.category !== null && fixedCategories.has(row.category);
+  return movementGroup(row) === filter;
+}
 export function visibleMovements(
   rows: Movement[],
   query: string,
   filter: MovementFilter,
   account: string,
+  fixedCategories: ReadonlySet<string> = new Set(),
 ) {
   const terms = normalized(query).split(/\s+/).filter(Boolean);
   return rows
@@ -60,7 +73,7 @@ export function visibleMovements(
       );
       return (
         (!account || row.account === account) &&
-        (filter === "all" || movementGroup(row) === filter) &&
+        matches(row, filter, fixedCategories) &&
         terms.every((term) => text.includes(term))
       );
     })

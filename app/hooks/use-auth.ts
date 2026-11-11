@@ -44,12 +44,9 @@ export function useAuth(): UseAuth {
       // que dependem dele — o que fazia os dados do mês piscarem.
       setAuth((prev) => {
         const same = prev && JSON.stringify(prev) === JSON.stringify(next);
-        console.log("[use-auth] status", {
-          user: next.user?.email ?? null,
-          kept: !!same,
-        });
         return same ? prev : next;
       });
+      setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao verificar a sessão.");
     }

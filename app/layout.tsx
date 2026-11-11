@@ -45,8 +45,15 @@ export const viewport: Viewport = {
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${dmSans.variable} ${spaceGrotesk.variable}`}>
-      <body>{children}</body>
+    // suppressHydrationWarning: ferramentas do navegador (live view, zoom de
+    // texto, extensões) injetam atributos em <html>/<body> antes do React
+    // carregar. Só ignora atributos destas duas tags, não o conteúdo.
+    <html
+      lang="pt-BR"
+      className={`${dmSans.variable} ${spaceGrotesk.variable}`}
+      suppressHydrationWarning
+    >
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
 }

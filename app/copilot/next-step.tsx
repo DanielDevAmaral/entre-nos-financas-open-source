@@ -10,6 +10,7 @@ import type { Money } from "./money.ts";
 import { stepCopy } from "./next-step-copy.ts";
 import { DecideStep } from "./decide-step.tsx";
 import { PlanStep } from "./plan-step.tsx";
+import { PauseStep } from "./pause-step.tsx";
 
 export function NextStep({
   copilot,
@@ -44,9 +45,12 @@ export function NextStep({
         write={write}
         onDone={() => setChanging(false)}
         onCancel={changing ? () => setChanging(false) : undefined}
+        byHabit={copilot.usualWeekly !== null}
       />
     );
   }
+  if (action.kind === "short")
+    return <PauseStep copilot={copilot} money={money} reader={reader} write={write} />;
   const reserveStep =
     goal && plan && (action.kind === "separate" || (action.kind === "ok" && goal.cycle !== "not_planned"));
   if (reserveStep)

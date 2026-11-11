@@ -219,6 +219,27 @@ body {
   background: var(--family-bg);
   color: var(--family-text);
 }
+/* globals.css também pinta `body` (var(--paper), pra outras páginas fora do
+   app). Por ordem de import (app/layout.tsx: globals.css antes de family.css)
+   essa regra acima já vence em empate de especificidade — mas depender disso
+   é frágil. Esta trava, só pra área do app, garante var(--family-bg) sem
+   tocar globals.css (que outras páginas usam). */
+body:has(.family-app) {
+  background: var(--family-bg);
+}
+/* Comportamento de app no celular: a página nunca desliza para os lados.
+   `clip` (não `hidden`) não cria contêiner de rolagem, então sticky segue
+   funcionando; overscroll-x desliga o "elástico" lateral. Rolagens
+   horizontais internas (tabelas, carrosséis) continuam nos próprios blocos. */
+html:has(.family-app),
+body:has(.family-app) {
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+}
+.family-app {
+  max-width: 100%;
+  overflow-x: clip;
+}
 .family-app,
 .family-login {
   color: var(--family-text);
@@ -2644,9 +2665,9 @@ dialog.guided-tour{position:fixed;inset:0;margin:0;padding:0;border:0;width:100v
   color: var(--family-muted);
   margin-top: 1px;
 }
-/* Label clicável (onLabelClick): mesmo texto, agora um <button>. Anula o
-   reset genérico de .ds-stepper button (grid, largura e altura fixas) para
-   manter o layout do span original. */
+/* Label clicável (onLabelClick): mesmo texto, agora um <button> — anula o
+   reset genérico de .ds-stepper button (grid/largura/altura fixas) pra manter
+   o layout do span original. */
 .ds-stepper .ds-stepper-label-button {
   display: block;
   width: 100%;
@@ -3195,3 +3216,15 @@ a.ds-row:focus-visible {
 }
 .family-app .cop-amount { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; margin-top: 10px; }
 .family-app .cop-amount output { text-align: center; font-family: var(--family-font-numeric); font-size: 24px; font-weight: 600; }
+.family-app .cop-steps { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
+.family-app .cop-steps li { display: grid; grid-template-columns: 80px 1fr; gap: 8px; }
+.family-app .cop-steps li span:first-child { color: var(--family-muted); }
+.category-fixed-inline{display:grid;gap:4px;margin-top:10px;padding-top:10px;border-top:1px solid var(--family-line)}.category-fixed-inline .category-fixed-switch{justify-content:flex-start}.category-fixed-inline .category-fixed-switch>span{text-align:left;font-size:13px;color:var(--family-text)}.category-fixed-inline small{font-size:12px;color:var(--family-muted)}
+.family-app .recurring-status{display:block;margin-top:4px;font-size:12px;color:var(--family-muted)}.family-app .recurring-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.family-app .recurring-actions .ds-button{min-height:40px}
+/* Panorama (app/insights): grade dos números, barras por categoria, calendário e tabela de lugares. */
+.family-app .ins-intro{margin:-6px 0 2px}.family-app .ins-chips{margin:4px 0 10px}.family-app .ins-sub{margin:0 0 8px;font-size:12px;color:var(--family-muted)}
+.family-app .ins-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.family-app .ins-grid .ds-stat{margin:0}.family-app .ins-grid .ds-value{font-size:22px}
+.family-app .ds-heat{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:4px}.family-app .ds-heat>span{aspect-ratio:1;border-radius:6px;font-size:10px;display:grid;place-items:center}.family-app .ds-heat .h{aspect-ratio:auto;color:var(--family-muted)}.family-app .ds-heat .day{background:color-mix(in srgb,var(--family-accent) var(--ds-heat),transparent);color:var(--family-text)}.family-app .ds-heat .future{background:var(--family-track);color:var(--family-muted);opacity:.6}
+.family-app .ins-table{width:100%;border-collapse:collapse;font-size:13px}.family-app .ins-table th{text-align:right;font-weight:500;font-size:11px;color:var(--family-muted);padding:6px 0}.family-app .ins-table th:first-child,.family-app .ins-table td:first-child{text-align:left}.family-app .ins-table td{padding:10px 0;border-top:1px solid var(--family-line);text-align:right;font-family:var(--family-font-numeric)}.family-app .ins-table td:first-child{font-family:var(--family-font-sans);overflow-wrap:anywhere}.family-app .ins-table small{display:block;color:var(--family-muted);font-size:11px}
+
+.family-header-slot{display:contents}

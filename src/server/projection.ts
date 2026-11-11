@@ -8,13 +8,15 @@ import { reconcile } from "../domain/projection-reconcile.ts";
 import type { Quality, ReconciledFlow } from "../domain/projection-reconcile.ts";
 import {
   assessConfidence,
-  groupGaps,
   type ConfidenceState,
   type Gap,
   type GapFlow,
 } from "../domain/projection-confidence.ts";
-import { everydayFlows } from "../domain/everyday.ts";
-import { readEverydayRates } from "./projection-reads-everyday.ts";
+import { defaultMargin } from "../domain/everyday.ts";
+import {
+  readUsualBreakdown,
+  readUsualWeekly,
+} from "./projection-reads-everyday.ts";
 import type { DayPoint } from "../domain/projection.ts";
 import {
   STATUS_WORD,
@@ -82,6 +84,14 @@ export type ProjectionReport = {
   // Colchão efetivo que o motor descontou (margem + reserva guardada na
   // própria conta). Exposto para quem precisa da mesma margem sem recalcular.
   cushion: bigint;
+  // Só no modo Copiloto: ritmo de sempre (referência), margem escolhida ou
+  // padrão, e a reserva guardada na própria conta. null na aba Mês.
+  copilot: {
+    usualWeekly: bigint | null;
+    margin: bigint;
+    marginChosen: boolean;
+    reserveOnAccount: bigint;
+  } | null;
 };
 
 // Tipo de FIO (wire): mesmo retrato acima, mas com todo valor monetário em
@@ -210,21 +220,18 @@ export function toProjectionWire(report: ProjectionReport): ProjectionWire {
   };
 }
 
-const NO_EVERYDAY_HISTORY = {
-  key: "everyday:sem-historico",
-  reason: "Ainda não há histórico suficiente para estimar o gasto do dia a dia.",
-};
-
 const HORIZON_CAP_DAYS = 62;
 const HORIZON_FALLBACK_DAYS = 31;
 
 // horizonEnd = véspera do SEGUNDO recebimento futuro (limitado a today+62).
 // Sem um segundo recebimento futuro, today+31. Nunca antes de today.
-function horizonFrom(today: string, receiptDates: string[]): string {
+// O Copiloto pergunta "quanto está livre até o próximo salário", então usa a
+// véspera do PRIMEIRO recebimento futuro (nth = 0); a aba Mês segue no segundo.
+function horizonFrom(today: string, receiptDates: string[], nth = 1): string {
   const future = [...new Set(receiptDates.filter((d) => d > today))].sort();
   const cap = addDays(today, HORIZON_CAP_DAYS);
   let end: string;
-  if (future.length >= 2) end = addDays(future[1], -1);
+  if (future.length > nth) end = addDays(future[nth], -1);
   else end = addDays(today, HORIZON_FALLBACK_DAYS);
   if (end > cap) end = cap;
   if (end < today) end = today;
@@ -362,9 +369,6 @@ async function resolveFlowNames(
       const label = incLabel.get(id);
       if (label) labelByKey.set(key, label);
       // renda é direction 'in': category null.
-    } else if (key.startsWith("day:")) {
-      labelByKey.set(key, "Gasto do dia a dia");
-      categoryByKey.set(key, "Dia a dia");
     } else if (key.startsWith("cardplan:")) {
       labelByKey.set(key, "Compras de cartão previstas");
       // category = null.
@@ -375,7 +379,7 @@ async function resolveFlowNames(
 }
 
 // "Hoje" em America/Sao_Paulo (mesmo SQL para o motor e para o modo do mês).
-async function readToday(tx: Transaction): Promise<string> {
+export async function readToday(tx: Transaction): Promise<string> {
   return (
     await tx.query<{ today: string }>(
       "SELECT (now() AT TIME ZONE 'America/Sao_Paulo')::date::text AS today",
@@ -434,7 +438,6 @@ async function readProjectionRaw(
     const reserve = copilot
       ? await readReserve(tx, { familyId: user.familyId, months })
       : null;
-    const cushion = settings.cushion + (reserve ? reserveCushion(reserve) : 0n);
 
     const [items, bills, scheduled, receipts] = await Promise.all([
       readItems(tx, user.familyId, months),
@@ -448,6 +451,7 @@ async function readProjectionRaw(
       : horizonFrom(
           today,
           receipts.filter((r) => !r.detected).map((r) => r.expected),
+          copilot ? 0 : 1,
         );
 
     // Recorrências previstas pelo histórico (F0c): entram como fluxos extras,
@@ -460,31 +464,23 @@ async function readProjectionRaw(
       months,
     );
 
-    // Gasto do dia a dia ainda não feito (só Copiloto): PIX/débito por dia,
-    // cartão na fatura.
-    const rates = copilot
-      ? await readEverydayRates(tx, {
+    // Copiloto: a base é a mesma da aba Mês (saldo menos contas previstas). O
+    // gasto do dia a dia NÃO é descontado: o ritmo de sempre só serve de
+    // referência e para a margem padrão (meia semana típica). Colchão =
+    // margem escolhida + reserva guardada na própria conta.
+    const usualWeekly = copilot
+      ? await readUsualWeekly(tx, {
           familyId: user.familyId,
           today,
           recurrenceKeys: recurrences.flows.map((f) => f.key),
           declaredWeekly: settings.everydayWeekly,
         })
       : null;
-    const everyday: ReconciledFlow[] = rates
-      ? everydayFlows({
-          today,
-          horizonEnd,
-          cash: rates.cash,
-          cards: new Map(
-            [...rates.cards].map(([card, rate]) => [
-              card,
-              { rate, versions: competence.versions.get(card) ?? [] },
-            ]),
-          ),
-        })
-      : [];
-    const noEverydayHistory =
-      rates !== null && !rates.cash && rates.cards.size === 0;
+    const margin = copilot
+      ? (settings.copilotMargin ?? defaultMargin(usualWeekly))
+      : 0n;
+    const reserveOnAccount = reserve ? reserveCushion(reserve) : 0n;
+    const cushion = copilot ? margin + reserveOnAccount : settings.cushion;
 
     const reconciled = reconcile({
       today,
@@ -501,12 +497,7 @@ async function readProjectionRaw(
           reserve,
         )
       : [];
-    const flows = [
-      ...reconciled,
-      ...recurrences.flows,
-      ...everyday,
-      ...reserveFlows,
-    ];
+    const flows = [...reconciled, ...recurrences.flows, ...reserveFlows];
 
     // Defasagem do saldo (staleness): dias desde o snapshot e a taxa diária de
     // gasto estimada pela média recente. Sem snapshot (nenhuma conta com data
@@ -525,18 +516,11 @@ async function readProjectionRaw(
       cushion,
       sConf: snapshot.sConf,
       flows: gapFlows,
-      unbounded: noEverydayHistory
-        ? [...snapshot.unbounded, NO_EVERYDAY_HISTORY]
-        : snapshot.unbounded,
+      unbounded: snapshot.unbounded,
       hasIncomeRule,
       noIncomeDeclared,
       staleness: staleness ?? undefined,
     });
-    const everydayGroup = {
-      prefix: "day:",
-      key: "everyday",
-      reason: "Gasto do dia a dia estimado pelas últimas semanas.",
-    };
 
     // Data do próximo salário: o MENOR recebimento previsto futuro (>today)
     // ainda não detectado (ordenado asc). null quando não há nenhum — a tela
@@ -588,14 +572,22 @@ async function readProjectionRaw(
         state: assessment.state,
         shown: assessment.shown,
         nextIncomeDate,
-        gaps: groupGaps(assessment.gaps, everydayGroup),
-        needed: groupGaps(assessment.needed, everydayGroup),
+        gaps: assessment.gaps,
+        needed: assessment.needed,
         flows: byDate,
         names,
         series: compressSeries(assessment.result.series),
         low: assessment.result.low,
         deficit: assessment.result.deficit,
         cushion,
+        copilot: copilot
+          ? {
+              usualWeekly,
+              margin,
+              marginChosen: settings.copilotMargin !== null,
+              reserveOnAccount,
+            }
+          : null,
       },
       rawSeries: assessment.result.series,
       cushion,
@@ -675,4 +667,29 @@ export async function readProjectionMonth(
     ...edges,
     startCents: startCentsAt(rawSeries, bounds.start)?.toString() ?? null,
   };
+}
+
+// Raio-x do "dia a dia de sempre" do Copiloto (só leitura): mesmas exclusões
+// do readProjection({ copilot: true }), para conferir de onde vem o número.
+export async function readUsualAudit(
+  db: Database,
+  user: Identity,
+  opts: { today?: string } = {},
+) {
+  return asUser(db, user.userId, async (tx) => {
+    const today = opts.today ?? (await readToday(tx));
+    const monthKey = today.slice(0, 7);
+    const competence = await loadCardCompetence(tx, user.familyId);
+    const recurrences = await readRecurrenceFlows(tx, user.familyId, competence, today, [
+      monthKey,
+      nextMonth(monthKey),
+    ]);
+    const settings = await readFinanceSettings(tx, user.familyId);
+    return readUsualBreakdown(tx, {
+      familyId: user.familyId,
+      today,
+      recurrenceKeys: recurrences.flows.map((f) => f.key),
+      declaredWeekly: settings.everydayWeekly,
+    });
+  });
 }

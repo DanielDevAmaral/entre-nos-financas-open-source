@@ -1,6 +1,6 @@
 import type { Transaction } from "@electric-sql/pglite";
-import { addDays, mondayOf } from "../domain/day.ts";
-import { weeklyRate, weeklyTotals, WEEKS_WINDOW } from "../domain/everyday.ts";
+import { addDays } from "../domain/day.ts";
+import { WEEKS_WINDOW } from "../domain/everyday.ts";
 import type {
   Obligation,
   Overspent,
@@ -87,18 +87,14 @@ function sumByCategory(
 export async function readSpendProfile(
   tx: Transaction,
   p: Scope,
-): Promise<{ overspent: Overspent[]; weeklyTypical: bigint | null }> {
+): Promise<{ overspent: Overspent[] }> {
   const monthStart = p.today.slice(0, 7) + "-01";
   const priorStart = addDays(monthStart, -WINDOW_DAYS);
-  const weekWindow = addDays(mondayOf(p.today), -WINDOW_DAYS);
-  const from = priorStart < weekWindow ? priorStart : weekWindow;
   const rows = await readRealizedSpend(tx, {
     familyId: p.familyId,
-    from,
+    from: priorStart,
     to: addDays(p.today, 1),
   });
-  const weeklyTypical =
-    weeklyRate(weeklyTotals({ rows, windowStart: weekWindow }))?.nom ?? null;
 
   const prior = sumByCategory(
     rows.filter((r) => r.date >= priorStart && r.date < monthStart),
@@ -120,5 +116,5 @@ export async function readSpendProfile(
       overspent.push({ category, over });
   }
   overspent.sort((a, b) => (a.over < b.over ? 1 : a.over > b.over ? -1 : 0));
-  return { overspent: overspent.slice(0, 3), weeklyTypical };
+  return { overspent: overspent.slice(0, 3) };
 }

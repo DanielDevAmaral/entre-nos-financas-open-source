@@ -50,7 +50,7 @@ test("presente em só 1 dos 3 meses não gera nada", () => {
   assert.deepEqual(out, []);
 });
 
-test("categoria não recorrente nunca vira previsão", () => {
+test("categoria não recorrente sem marcação não vira previsão", () => {
   const out = detectRecurrences(
     [
       gym("2026-08", { recurringCategory: false }),
@@ -150,4 +150,56 @@ test("determinístico e ordenado por key", () => {
   const out = detectRecurrences(history, BASE);
   const keys = out.map((r) => r.key);
   assert.deepEqual([...keys].sort(), keys);
+});
+
+test("marcada como conta fixa vira previsão mesmo com categoria variável", () => {
+  const car = (month: string) =>
+    gym(month, { merchant: "FINANCIAMENTO CARRO", day: 4, cents: 140000n, recurringCategory: false });
+  const history = [car("2026-08"), car("2026-09"), car("2026-10")];
+  assert.deepEqual(detectRecurrences(history, BASE), []);
+  const out = detectRecurrences(history, {
+    ...BASE,
+    decisions: new Map([["cash\u0000FINANCIAMENTO CARRO", "confirm"]]),
+  });
+  assert.deepEqual(
+    out.map((r) => [r.month, r.day, r.nom, r.quality]),
+    [
+      ["2026-11", 4, 140000n, "structural"],
+      ["2026-12", 4, 140000n, "structural"],
+    ],
+  );
+});
+
+test("contas que se repetem: uma por mês e valor parecido; mercado e valor solto não entram", async () => {
+  const { monthlyCandidates } = await import("../src/domain/projection-recurrences.ts");
+  const car = (month: string, cents = 140000n) =>
+    gym(month, { merchant: "CARRO", day: 4, cents, recurringCategory: false });
+  const market = (month: string, day: number) =>
+    gym(month, { merchant: "MERCADO", day, cents: 30000n, recurringCategory: false });
+  const out = monthlyCandidates(
+    [
+      car("2026-08"),
+      car("2026-09", 141000n),
+      car("2026-10"),
+      // Kiro só em 2 dos 3 meses, no cartão: entra.
+      gym("2026-09", { scope: "card-1", merchant: "KIRO", day: 12, cents: 100000n, recurringCategory: false }),
+      gym("2026-10", { scope: "card-1", merchant: "KIRO", day: 12, cents: 100000n, recurringCategory: false }),
+      // Várias compras por mês: não é conta.
+      market("2026-08", 3),
+      market("2026-08", 20),
+      market("2026-09", 5),
+      market("2026-09", 25),
+      // Valor muito diferente entre meses: não é conta.
+      gym("2026-09", { merchant: "LOJA", cents: 10000n, recurringCategory: false }),
+      gym("2026-10", { merchant: "LOJA", cents: 90000n, recurringCategory: false }),
+    ],
+    "2026-11",
+  );
+  assert.deepEqual(
+    out.map((c) => [c.scope, c.merchant, c.nom, c.day, c.months]),
+    [
+      ["cash", "CARRO", 140000n, 4, 3],
+      ["card-1", "KIRO", 100000n, 12, 2],
+    ],
+  );
 });

@@ -1,7 +1,7 @@
 "use client";
 // Dados da tela Copiloto: o retrato do mês (GET family/copilot: dinheiro
 // livre, próximo passo, plano), os objetivos (GET reserves) e, como
-// complemento, investimentos e faturas futuras que a aba Futuro já usa. Toda
+// complemento, investimentos e faturas futuras. Toda
 // escrita recarrega o retrato e os objetivos juntos.
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api.ts";
@@ -27,7 +27,8 @@ export type CopilotWrite =
       location: "same_account" | "elsewhere";
       version: number;
     }
-  | { kind: "plan"; goal_id: string; planned: string; version_of?: string };
+  | { kind: "plan"; goal_id: string; planned: string; version_of?: string }
+  | { kind: "margin"; amount: string | null };
 
 export function useCopilot(today: string) {
   const month = today.slice(0, 7);
@@ -74,6 +75,8 @@ export function useCopilot(today: string) {
           location: w.location,
           version: w.version,
         });
+      else if (w.kind === "margin")
+        await api("reserves/margin", { amount: w.amount });
       else if (w.kind === "plan")
         await api("reserves/plan", {
           goal_id: w.goal_id,

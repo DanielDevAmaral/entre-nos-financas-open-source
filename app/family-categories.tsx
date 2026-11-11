@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { CategoryFixedToggle } from "./category-fixed-toggle.tsx";
 // Desenho do ícone por categoria. A ordem importa: a primeira regex que casa
 // vence, então as categorias mais específicas vêm antes das mais amplas. Cobre
 // as categorias-semente (auth.ts) e as criadas pelo categorizador (assisted.ts);
@@ -69,17 +70,32 @@ export function CategoryPicker({
   categories,
   value,
   required = false,
+  canMarkFixed = false,
+  onFixedChanged,
 }: {
-  categories: { id: string; name: string }[];
+  categories: { id: string; name: string; fixed?: boolean }[];
   value?: string | null;
   required?: boolean;
+  /** Mostra "É fixa" para a categoria escolhida (quem pode editar). */
+  canMarkFixed?: boolean;
+  /** Chamado depois de salvar o "É fixa", para a tela recarregar. */
+  onFixedChanged?: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [chosen, setChosen] = useState<string>(value ?? "");
   const shown = expanded
     ? categories
     : categories.filter((c, i) => i < 8 || c.id === value);
+  const current = categories.find((c) => c.id === chosen) ?? null;
   return (
-    <fieldset className="category-picker">
+    <fieldset
+      className="category-picker"
+      onChange={(e) => {
+        const target = e.target;
+        if (target instanceof HTMLInputElement && target.name === "category_id")
+          setChosen(target.value);
+      }}
+    >
       <legend>Categoria{required ? "" : " (opcional)"}</legend>
       <div className="category-grid">
         {!required && (
@@ -116,6 +132,13 @@ export function CategoryPicker({
         <button type="button" onClick={() => setExpanded(true)}>
           Ver todas as categorias
         </button>
+      )}
+      {canMarkFixed && current && (
+        <CategoryFixedToggle
+          key={current.id}
+          category={current}
+          onChanged={onFixedChanged}
+        />
       )}
     </fieldset>
   );

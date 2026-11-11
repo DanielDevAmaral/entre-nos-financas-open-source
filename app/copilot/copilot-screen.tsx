@@ -9,6 +9,8 @@ import { moneyOf } from "./money.ts";
 import { TotalPanel } from "./total-panel.tsx";
 import { MoneyHero } from "./money-hero.tsx";
 import { NextStep } from "./next-step.tsx";
+import { WeeksPanel } from "./weeks-panel.tsx";
+import { MarginPanel } from "./margin-panel.tsx";
 import { GoalCard } from "./goal-card.tsx";
 import { InvestmentsPanel } from "./investments-panel.tsx";
 import { BillsPanel } from "./bills-panel.tsx";
@@ -53,6 +55,7 @@ export function CopilotScreen({
             reader={reader}
             write={write}
           />
+          <WeeksPanel copilot={copilot} money={money} />
         </>
       )}
       {goals && (
@@ -69,6 +72,9 @@ export function CopilotScreen({
             />
           ))}
         </>
+      )}
+      {copilot && copilot.state !== "INDETERMINADO" && (
+        <MarginPanel copilot={copilot} money={money} reader={reader} write={write} />
       )}
       <InvestmentsPanel data={investments} money={money} />
       <BillsPanel data={bills} money={money} />

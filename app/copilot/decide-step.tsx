@@ -21,6 +21,7 @@ export function DecideStep({
   write,
   onDone,
   onCancel,
+  byHabit,
 }: {
   goalId: string;
   goalName: string;
@@ -33,6 +34,8 @@ export function DecideStep({
   onDone: () => void;
   /** Presente quando a pessoa está mudando uma decisão já tomada. */
   onCancel?: () => void;
+  /** A sugestão veio do ritmo de sempre (true) ou da metade do livre. */
+  byHabit: boolean;
 }) {
   const max = floorStep(livre) > STEP ? floorStep(livre) : STEP;
   const [amount, setAmount] = useState(suggestion > 0n ? suggestion : STEP);
@@ -103,7 +106,11 @@ export function DecideStep({
         </>
       }
     >
-      {isSuggestion ? "É metade do que está livre, para sobrar espaço para imprevistos. " : ""}
+      {isSuggestion
+        ? byHabit
+          ? "É o que sobra depois do dia a dia de sempre até o salário. "
+          : "É metade do que está livre, porque ainda não há histórico do dia a dia. "
+        : ""}
       Combinar não move dinheiro: o valor só deixa de contar como livre. Fica livre: <b>{money(livre - amount)}</b>.
     </Callout>
   );

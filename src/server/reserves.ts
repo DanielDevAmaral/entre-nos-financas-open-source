@@ -17,6 +17,10 @@ const planSchema = z
   })
   .strict();
 const weeklySchema = z.object({ amount: z.string().max(30) }).strict();
+// amount null = voltar ao padrão (meia semana típica).
+const marginSchema = z
+  .object({ amount: z.string().max(30).nullable() })
+  .strict();
 
 type Row = {
   kind: "deposit" | "withdrawal";
@@ -225,5 +229,33 @@ export async function saveEverydayWeekly(
       { cents: amount.toString() },
     );
     return { cents: amount.toString() };
+  });
+}
+
+// Margem de segurança do Copiloto: o saldo mínimo que fica na conta até o
+// próximo salário. Zero vale (sem margem); null volta ao padrão.
+export async function saveCopilotMargin(
+  db: Database,
+  user: Identity,
+  raw: unknown,
+) {
+  canWrite(user);
+  const input = marginSchema.parse(raw);
+  const amount = input.amount === null ? null : money(input.amount, true);
+  return asUser(db, user.userId, async (tx) => {
+    await tx.query(
+      `INSERT INTO household_finance_settings(household_id,copilot_margin_cents,updated_by) VALUES($1,$2,$3)
+       ON CONFLICT(household_id) DO UPDATE SET copilot_margin_cents=excluded.copilot_margin_cents,updated_by=excluded.updated_by,updated_at=now()`,
+      [user.familyId, amount, user.userId],
+    );
+    await recordAudit(
+      tx,
+      user.familyId,
+      user.userId,
+      "reserve.copilot_margin",
+      user.familyId,
+      { cents: amount === null ? null : amount.toString() },
+    );
+    return { cents: amount === null ? null : amount.toString() };
   });
 }

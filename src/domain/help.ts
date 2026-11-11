@@ -92,7 +92,7 @@ export function localHelp(question: string, context: HelpContext) {
             )
             .join("\n")
         : "Não há aportes, resgates ou rendimentos confirmados neste mês e moeda.") +
-      "\nEm Futuro, vocês encontram as posições conhecidas. As moedas são separadas. Esses movimentos não comprovam saldo atual ou rentabilidade da carteira; rendimentos podem incluir contas correntes.";
+      "\nNo Copiloto, vocês encontram as posições conhecidas. As moedas são separadas. Esses movimentos não comprovam saldo atual ou rentabilidade da carteira; rendimentos podem incluir contas correntes.";
   } else if (/aliment|mercado|categoria/.test(q)) {
     const wanted = c.budgets.filter((b) =>
       /alimenta|supermerc|feira/.test(normalize(b.category_name)),

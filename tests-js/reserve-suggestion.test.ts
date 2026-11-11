@@ -41,9 +41,28 @@ test("suggestAmount", () => {
     { name: "arredonda para baixo", capacity: 2500n, saved: 0n, target: 45000n, want: 1000n },
     { name: "resto menor que R$ 10", capacity: 34000n, saved: 44500n, target: 45000n, want: 0n },
   ];
+  // Sem histórico do dia a dia (usualSpend null): metade do livre.
   for (const c of cases) {
-    assert.equal(suggestAmount({ capacity: c.capacity, saved: c.saved, target: c.target }), c.want, c.name);
+    assert.equal(
+      suggestAmount({ capacity: c.capacity, saved: c.saved, target: c.target, usualSpend: null }),
+      c.want,
+      c.name,
+    );
   }
+});
+
+test("suggestAmount pelo hábito: o que sobra depois do dia a dia de sempre", () => {
+  const base = { saved: 0n, target: 1_000_000n };
+  // 4.886 livres, dia a dia de sempre 3.600 até o salário: sobra 1.286 -> 1.280.
+  assert.equal(suggestAmount({ ...base, capacity: 488658n, usualSpend: 360000n }), 128000n);
+  // Limitado ao que falta para a meta.
+  assert.equal(
+    suggestAmount({ capacity: 488658n, usualSpend: 360000n, saved: 0n, target: 50000n }),
+    50000n,
+  );
+  // O hábito come tudo: não sugere guardar.
+  assert.equal(suggestAmount({ ...base, capacity: 300000n, usualSpend: 360000n }), 0n);
+  assert.equal(suggestAmount({ ...base, capacity: 360500n, usualSpend: 360000n }), 0n);
 });
 
 test("firstTarget", () => {

@@ -14,6 +14,7 @@ import { categoryColor } from "../src/domain/category-color.ts";
 import { CategoryIcon } from "./family-categories";
 import { FamilyIcon } from "./family-extras";
 import { Button } from "./button";
+import { CategoryFixedToggle } from "./category-fixed-toggle.tsx";
 
 const filters: [MovementFilter, string][] = [
   ["all", "Todos"],
@@ -21,6 +22,7 @@ const filters: [MovementFilter, string][] = [
   ["expense", "Gastos"],
   ["transfer", "Entre contas"],
   ["card", "Cartão"],
+  ["fixed", "Fixas"],
   ["review", "A conferir"],
 ];
 const labels: Record<string, string> = {
@@ -279,9 +281,13 @@ export function MovementsPanel({
     [state.events, state.bankRows, state.bankPending],
   );
   const totals = useMemo(() => movementTotals(rows), [rows]);
+  const fixedCategories = useMemo(
+    () => new Set(state.categories.filter((c) => c.fixed).map((c) => c.name)),
+    [state.categories],
+  );
   const filtered = useMemo(
-    () => visibleMovements(rows, query, filter, account),
-    [rows, query, filter, account],
+    () => visibleMovements(rows, query, filter, account, fixedCategories),
+    [rows, query, filter, account, fixedCategories],
   );
   const accounts = useMemo(
     () => [...new Set(rows.map((r) => r.account))].sort(),
@@ -491,9 +497,11 @@ export function MovementsPanel({
           <FamilyIcon name="movements" />
           <h3>Nenhum movimento por aqui</h3>
           <p>
-            {rows.length
-              ? "Tente outra busca ou retire os filtros."
-              : "Os registros deste mês vão aparecer aqui."}
+            {filter === "fixed" && fixedCategories.size === 0
+              ? "Nenhuma categoria está marcada como fixa. Ao escolher a categoria de um movimento, ligue “É fixa”."
+              : rows.length
+                ? "Tente outra busca ou retire os filtros."
+                : "Os registros deste mês vão aparecer aqui."}
           </p>
           {rows.length > 0 && (
             <button
@@ -690,7 +698,9 @@ export function MovementsPanel({
                       <dd>
                         {row.scheduled
                           ? "Agendado · já conta como gasto do mês"
-                          : row.blocked
+                          : row.cardLabel
+                            ? "Compra no cartão · já entra na fatura"
+                            : row.blocked
                             ? "Ainda vai acontecer · aguardando o banco confirmar"
                             : row.review
                               ? "Em revisão · fora dos totais"
@@ -865,6 +875,18 @@ export function MovementsPanel({
                   ))}
                 </select>
               </label>
+              {(() => {
+                const chosen = state.categories.find(
+                  (c) => c.name === categorizing.category,
+                );
+                return chosen ? (
+                  <CategoryFixedToggle
+                    key={chosen.id}
+                    category={chosen}
+                    onChanged={() => void refresh()}
+                  />
+                ) : null;
+              })()}
               <label>
                 {categorizing.eventId
                   ? "Lembrar deste texto nessa categoria (opcional)"

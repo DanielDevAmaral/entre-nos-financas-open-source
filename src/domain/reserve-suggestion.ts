@@ -24,15 +24,22 @@ export function immediateCapacity(input: {
   return input.shown;
 }
 
+// Sugestão pelo hábito: o que sobra do livre depois do dia a dia de sempre
+// até o salário (usualSpend), sem passar do que falta para a meta. Sem
+// histórico de dia a dia, metade do livre.
 export function suggestAmount(input: {
   capacity: bigint | null;
   saved: bigint;
   target: bigint;
+  usualSpend: bigint | null;
 }): bigint {
   if (input.capacity === null || input.capacity < MIN_CAPACITY) return 0n;
-  const half = input.capacity / 2n;
+  const left =
+    input.usualSpend === null
+      ? input.capacity / 2n
+      : input.capacity - input.usualSpend;
   const room = input.target - input.saved;
-  const raw = half < room ? half : room;
+  const raw = left < room ? left : room;
   if (raw <= 0n) return 0n;
   const rounded = (raw / ROUND_STEP) * ROUND_STEP;
   return rounded < ROUND_STEP ? 0n : rounded;

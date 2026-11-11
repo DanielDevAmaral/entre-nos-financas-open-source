@@ -1,5 +1,5 @@
 "use client";
-// Investimentos em formato compacto (mesmo dado da aba Futuro).
+// Investimentos em formato compacto (GET investments).
 import { Panel } from "../ds/panel.tsx";
 import { RowList } from "../ds/row-list.tsx";
 import { brDate } from "../../src/domain/format.ts";

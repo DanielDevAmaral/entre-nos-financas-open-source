@@ -16,6 +16,8 @@ import type { AuthUser } from "./use-auth.ts";
 export type UsePreferences = {
   /** Preferências efetivas: defaultPreferences enquanto não há logada/dado. */
   preferences: Preferences;
+  /** false até as preferências DESTA pessoa chegarem (evita abrir o tour cedo). */
+  loaded: boolean;
   /** Atualiza só o estado local (gancho para persistir depois). */
   updatePreferences: (p: Preferences) => void;
   /** Rebusca as preferências da pessoa logada. */
@@ -54,10 +56,9 @@ export function usePreferences(user: AuthUser | null): UsePreferences {
     [user],
   );
 
+  const loaded = !!user && personal?.email === user.email;
   const preferences =
-    user && personal?.email === user.email
-      ? personal.preferences
-      : defaultPreferences;
+    loaded && personal ? personal.preferences : defaultPreferences;
 
-  return { preferences, updatePreferences, reload };
+  return { preferences, loaded, updatePreferences, reload };
 }

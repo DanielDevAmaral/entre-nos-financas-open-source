@@ -56,9 +56,9 @@ export function gapHref(kind: GapKind): string | undefined {
   switch (kind) {
     case "stale-balance":
     case "income":
-      return "/?view=us#family-banks";
+      return "/espaco?painel=banks";
     case "bill":
-      return "/?view=month";
+      return "/";
     case "other":
       return undefined;
   }

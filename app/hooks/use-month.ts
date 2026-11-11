@@ -6,6 +6,7 @@
  * argumento. Porta a parte de navegação de mês de family.tsx.
  */
 import { useCallback, useState } from "react";
+import { currentMonth, moveMonth as shiftMonth } from "../lib/dates.ts";
 
 export type MonthFilter = "all" | "open" | "done";
 
@@ -19,24 +20,12 @@ export type UseMonth = {
   setFilter: (f: MonthFilter) => void;
 };
 
-/** Mês atual 'YYYY-MM' no fuso de São Paulo (igual today() de family.tsx). */
-function currentMonth(): string {
-  return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "America/Sao_Paulo",
-  })
-    .format(new Date())
-    .slice(0, 7);
-}
-
 export function useMonth(): UseMonth {
   const [month, setMonth] = useState(currentMonth);
   const [filter, setFilter] = useState<MonthFilter>("all");
 
   const moveMonth = useCallback((n: number) => {
-    setMonth((prev) => {
-      const [y, m] = prev.split("-").map(Number);
-      return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
-    });
+    setMonth((prev) => shiftMonth(prev, n));
   }, []);
 
   return { month, filter, setMonth, moveMonth, setFilter };
