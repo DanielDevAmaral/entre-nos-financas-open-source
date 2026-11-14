@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "node scripts/serve.mjs dev",
     "dev:tailscale": "APP_HOST=100.126.165.4 node scripts/serve.mjs dev",
+    "dev:mock": "FINANCE_MOCK_FACTOR=0.43 node scripts/serve.mjs dev",
     "start": "node scripts/serve.mjs start",
     "build": "node scripts/build.mjs",
     "test": "node --disable-warning=ExperimentalWarning --test --test-concurrency=2 --experimental-strip-types tests-js/*.test.ts",

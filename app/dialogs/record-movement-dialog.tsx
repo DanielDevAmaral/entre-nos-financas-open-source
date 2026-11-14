@@ -33,7 +33,7 @@ export function RecordMovementDialog({
 }) {
   const session = useSession();
   // Contas e categorias vêm do cache do mês (sem pedido novo quando já carregado).
-  const { data, reload } = useMonthData(
+  const { data } = useMonthData(
     month,
     "BRL",
     open ? session.user.email : null,
@@ -65,11 +65,6 @@ export function RecordMovementDialog({
           categories={data.state.categories}
           currency="BRL"
           busy={action.busy}
-          canMarkFixed={!session.reader}
-          onFixedChanged={() => {
-            monthCache.markStale();
-            void reload();
-          }}
           submit={async (body) => {
             await action.work(async () => {
               await api("events", { ...body, request_id: operationId.current });

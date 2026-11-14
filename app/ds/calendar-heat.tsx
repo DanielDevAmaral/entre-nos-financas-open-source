@@ -38,7 +38,8 @@ export function CalendarHeat({ month, days, fmt, aria = "Calendário do mês" }:
               {i + 1}
             </span>
           );
-        const style = { "--ds-heat": `${Math.round(12 + (v / max) * 88)}%` } as CSSProperties;
+        // Intensidade nunca negativa: dia líquido negativo fica no mínimo (o valor com sinal segue no title).
+        const style = { "--ds-heat": `${Math.round(12 + (Math.max(0, v) / max) * 88)}%` } as CSSProperties;
         return (
           <span key={i} className="day" style={style} title={fmt ? `${i + 1}: ${fmt(v)}` : undefined}>
             {i + 1}

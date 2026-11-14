@@ -138,32 +138,58 @@ export async function readCopilot(
   const daysLeft = dayDiff(today, report.horizonEnd) + 1;
   const usualSpend =
     usualWeekly === null ? null : (usualWeekly * BigInt(daysLeft)) / 7n;
-  const active = (await listGoals(db, user)).find((g) => g.status === "active");
+  const activeGoals = (await listGoals(db, user)).filter(
+    (g) => g.status === "active",
+  );
   const scope = { familyId: user.familyId, today };
 
-  const extra = await asUser(db, user.userId, async (tx) => ({
-    income: await readIncomeFlags(tx, scope),
-    overdue: await readOverdue(tx, scope),
-    spend: await readSpendProfile(tx, scope),
-    movements: active ? await loadMovements(tx, user.familyId, active.id) : [],
-    plan: active
-      ? await readCurrentPlan(tx, { ...scope, goalId: active.id })
-      : null,
-  }));
-  const { income, overdue, spend, movements } = extra;
+  const extra = await asUser(db, user.userId, async (tx) => {
+    // Um objetivo por vez, na ordem de prioridade (listGoals já ordena): o
+    // ciclo deste mês de cada um, pra achar o primeiro que ainda precisa de
+    // uma decisão (not_planned) ou de separar o que já foi combinado
+    // (planned/partial). Sequencial (não Promise.all) — mesma transação.
+    const cycles: {
+      goal: (typeof activeGoals)[number];
+      movements: Awaited<ReturnType<typeof loadMovements>>;
+      plan: Plan | null;
+      cycle: CycleStatus;
+    }[] = [];
+    for (const g of activeGoals) {
+      const movements = await loadMovements(tx, user.familyId, g.id);
+      const current = await readCurrentPlan(tx, { ...scope, goalId: g.id });
+      const plan: Plan | null = current
+        ? {
+            id: current.id,
+            ...planProgress(current, movements),
+            plan_date: current.plan_date,
+            previous: current.previous,
+          }
+        : null;
+      cycles.push({
+        goal: g,
+        movements,
+        plan,
+        cycle: cycleStatus({ plan: current, movements }),
+      });
+    }
+    const spotlight =
+      cycles.find((c) => c.cycle !== "skipped" && c.cycle !== "done") ??
+      cycles[0] ??
+      null;
+    return {
+      income: await readIncomeFlags(tx, scope),
+      overdue: await readOverdue(tx, scope),
+      spend: await readSpendProfile(tx, scope),
+      spotlight,
+    };
+  });
+  const { income, overdue, spend, spotlight } = extra;
+  const active = spotlight?.goal ?? null;
+  const movements = spotlight?.movements ?? [];
+  const plan = spotlight?.plan ?? null;
+  const cycle: CycleStatus = spotlight?.cycle ?? "not_planned";
 
   const balance = goalBalance(movements);
-  const progress = extra.plan ? planProgress(extra.plan, movements) : null;
-  const plan: Plan | null =
-    extra.plan && progress
-      ? {
-          id: extra.plan.id,
-          ...progress,
-          plan_date: extra.plan.plan_date,
-          previous: extra.plan.previous,
-        }
-      : null;
-  const cycle = cycleStatus({ plan: extra.plan, movements });
 
   const livre = report.shown ?? report.low.cons.cents - cushion;
   const status = moneyStatus({ livre, margin });

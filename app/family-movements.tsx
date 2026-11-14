@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import type { readState } from "../src/server/state.ts";
 import { formatted, brDate } from "../src/domain/format.ts";
 import type { Currency } from "../src/domain/finance.ts";
@@ -14,7 +20,7 @@ import { categoryColor } from "../src/domain/category-color.ts";
 import { CategoryIcon } from "./family-categories";
 import { FamilyIcon } from "./family-extras";
 import { Button } from "./button";
-import { CategoryFixedToggle } from "./category-fixed-toggle.tsx";
+import { MovementRowActions } from "./movements/row-actions";
 
 const filters: [MovementFilter, string][] = [
   ["all", "Todos"],
@@ -48,7 +54,9 @@ async function postApiJson<T>(path: string, body: unknown): Promise<T> {
   });
   const data = await response.json();
   if (!response.ok)
-    throw new Error(data.error || "Não foi possível concluir. Tente novamente.");
+    throw new Error(
+      data.error || "Não foi possível concluir. Tente novamente.",
+    );
   return data as T;
 }
 async function postApi(path: string, body: unknown): Promise<void> {
@@ -150,8 +158,7 @@ export function MovementsPanel({
     setBusy(true);
     setActionError("");
     setActionNotice("");
-    if (actionKey)
-      setActionState((s) => ({ ...s, [actionKey]: "loading" }));
+    if (actionKey) setActionState((s) => ({ ...s, [actionKey]: "loading" }));
     try {
       await action();
       // Feedback local antes do refresh (que pode remontar/recolher o card).
@@ -161,8 +168,7 @@ export function MovementsPanel({
         // Segura o success por um tempo mínimo e então volta ao idle: as ações
         // locais respondem num piscar; sem o hold o ✓ sumiria antes de ser visto.
         setTimeout(
-          () =>
-            setActionState((s) => ({ ...s, [actionKey]: "idle" })),
+          () => setActionState((s) => ({ ...s, [actionKey]: "idle" })),
           FEEDBACK_HOLD_MS,
         );
       }
@@ -174,8 +180,7 @@ export function MovementsPanel({
       if (actionKey) {
         setActionState((s) => ({ ...s, [actionKey]: "error" }));
         setTimeout(
-          () =>
-            setActionState((s) => ({ ...s, [actionKey]: "idle" })),
+          () => setActionState((s) => ({ ...s, [actionKey]: "idle" })),
           FEEDBACK_HOLD_MS,
         );
       }
@@ -195,6 +200,7 @@ export function MovementsPanel({
         kind: e.kind,
         review: false,
         duplicate: false,
+        fixed: e.fixed,
       })),
       ...state.bankRows
         .filter((r) => !r.recorded)
@@ -281,13 +287,9 @@ export function MovementsPanel({
     [state.events, state.bankRows, state.bankPending],
   );
   const totals = useMemo(() => movementTotals(rows), [rows]);
-  const fixedCategories = useMemo(
-    () => new Set(state.categories.filter((c) => c.fixed).map((c) => c.name)),
-    [state.categories],
-  );
   const filtered = useMemo(
-    () => visibleMovements(rows, query, filter, account, fixedCategories),
-    [rows, query, filter, account, fixedCategories],
+    () => visibleMovements(rows, query, filter, account),
+    [rows, query, filter, account],
   );
   const accounts = useMemo(
     () => [...new Set(rows.map((r) => r.account))].sort(),
@@ -323,22 +325,22 @@ export function MovementsPanel({
           >
             ↗
           </span>
-          <small>Gastos</small>
-          <strong>{money(totals.expense)}</strong>
+          <small>Já gastou</small>
+          <strong>{money(state.summary.expense_cents)}</strong>
         </div>
         <p>
-          Totais confirmados do mês. Transferências e pagamentos de fatura não
-          são novos gastos; movimentos a conferir ficam fora dos totais.
+          Já gastou é o mesmo número da tela Mês: o cartão conta no mês em que
+          a fatura vence. Transferências e pagamentos de fatura não são novos
+          gastos; movimentos a conferir ficam fora dos totais.
         </p>
       </section>
       {state.cardDueOtherMonth.count > 0 && (
         <details className="movement-card-due">
           <summary>
-            Aqui os valores seguem a data da compra. O orçamento do mês usa o
-            mês de vencimento da fatura do cartão, e por isso considera{" "}
+            Já gastou inclui{" "}
             <strong>{money(state.cardDueOtherMonth.cents)}</strong> de{" "}
-            {state.cardDueOtherMonth.count} compra(s) feita(s) antes que vencem
-            este mês.
+            {state.cardDueOtherMonth.count} compra(s) no cartão feita(s) antes
+            que vencem este mês. A lista abaixo segue a data da compra.
           </summary>
           <ul>
             {state.cardDueOtherMonth.items.map((c, i) => (
@@ -401,7 +403,7 @@ export function MovementsPanel({
                 className="primary"
                 disabled={busy}
                 onClick={() =>
-                    void runAction(async () => {
+                  void runAction(async () => {
                     const r = await postApiJson<{
                       recorded: number;
                       skipped: number;
@@ -497,8 +499,8 @@ export function MovementsPanel({
           <FamilyIcon name="movements" />
           <h3>Nenhum movimento por aqui</h3>
           <p>
-            {filter === "fixed" && fixedCategories.size === 0
-              ? "Nenhuma categoria está marcada como fixa. Ao escolher a categoria de um movimento, ligue “É fixa”."
+            {filter === "fixed" && rows.length > 0
+              ? "Nenhum movimento de conta fixa por aqui. Gastos ligados a uma conta fixa aparecem neste filtro."
               : rows.length
                 ? "Tente outra busca ou retire os filtros."
                 : "Os registros deste mês vão aparecer aqui."}
@@ -574,216 +576,187 @@ export function MovementsPanel({
                     eventId: row.id.slice("event:".length),
                   });
               };
+              const bankMeta =
+                row.source === "bank" && !row.blocked
+                  ? pendingMeta.get(row.id)
+                  : undefined;
               return (
-                <details className="movement-entry" key={row.id}>
-                  <summary>
-                    <span
-                      className="movement-symbol"
-                      data-tone={
-                        type !== "transfer" && !row.review && row.category
-                          ? "category"
-                          : row.review
-                            ? "review"
-                            : neutral
-                              ? "neutral"
-                              : amount > 0n
-                                ? "income"
-                                : "expense"
-                      }
-                      style={
-                        type !== "transfer" && !row.review && row.category
-                          ? ({
-                              "--cat": categoryColor(row.category),
-                            } as CSSProperties)
-                          : undefined
-                      }
-                      role={canReopenCategory ? "button" : undefined}
-                      tabIndex={canReopenCategory ? 0 : undefined}
-                      title={
-                        canReopenCategory ? "Corrigir categoria" : undefined
-                      }
-                      data-editable={canReopenCategory || undefined}
-                      onClick={
-                        canReopenCategory
-                          ? (e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              openCategorize();
-                            }
-                          : undefined
-                      }
-                      onKeyDown={
-                        canReopenCategory
-                          ? (e) => {
-                              if (e.key !== "Enter" && e.key !== " ") return;
-                              e.preventDefault();
-                              openCategorize();
-                            }
-                          : undefined
-                      }
-                    >
-                      {type === "transfer" ? (
-                        <FamilyIcon name="movements" />
-                      ) : row.review ? (
-                        <span aria-hidden="true">?</span>
-                      ) : row.category ? (
-                        <CategoryIcon name={row.category} />
-                      ) : (
-                        <span aria-hidden="true">
-                          {neutral ? "↔" : amount > 0n ? "↙" : "↗"}
-                        </span>
-                      )}
-                    </span>
-                    <span className="movement-entry-name">
-                      <strong>{row.description}</strong>
-                      <small>
-                        {row.scheduled ? (
-                          <span className="movement-scheduled-badge">
-                            Agendado · ainda não debitado
-                          </span>
-                        ) : row.cardLabel ? (
-                          <span className="movement-card-badge">
-                            {row.cardLabel}
-                          </span>
-                        ) : (
-                          row.account
-                        )}
-                      </small>
-                      {row.review && (
-                        <em>
-                          {row.cardLabel
-                            ? "No cartão · entra na fatura"
-                            : row.blocked
-                              ? "Ainda não saiu da conta · aguardando o banco"
-                              : row.duplicate
-                                ? "Possível repetição · a conferir"
-                                : row.source === "bank"
-                                  ? "Do banco · a conferir"
-                                  : "A conferir"}
-                        </em>
-                      )}
-                    </span>
-                    <strong
-                      className="movement-amount"
-                      data-tone={
-                        row.review || neutral
-                          ? "neutral"
-                          : amount > 0n
-                            ? "income"
-                            : "expense"
-                      }
-                    >
-                      {money(row.amount)}
-                    </strong>
-                  </summary>
-                  <dl className="movement-entry-detail">
-                    <div>
-                      <dt>Tipo</dt>
-                      <dd>
-                        {row.review
-                          ? "Finalidade a confirmar"
-                          : (labels[row.kind ?? ""] ?? "Movimento")}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Categoria</dt>
-                      <dd>{row.category ?? "Sem categoria"}</dd>
-                    </div>
-                    <div>
-                      <dt>Data</dt>
-                      <dd>{brDate(row.date)}</dd>
-                    </div>
-                    <div>
-                      <dt>Situação</dt>
-                      <dd>
-                        {row.scheduled
-                          ? "Agendado · já conta como gasto do mês"
-                          : row.cardLabel
-                            ? "Compra no cartão · já entra na fatura"
-                            : row.blocked
-                            ? "Ainda vai acontecer · aguardando o banco confirmar"
+                <div className="movement-row" key={row.id}>
+                  <details className="movement-entry">
+                    <summary>
+                      <span
+                        className="movement-symbol"
+                        data-tone={
+                          type !== "transfer" && !row.review && row.category
+                            ? "category"
                             : row.review
-                              ? "Em revisão · fora dos totais"
-                              : "Confirmado"}
-                      </dd>
-                    </div>
-                  </dl>
-                  {!reader &&
-                    row.source === "bank" &&
-                    !row.blocked &&
-                    (() => {
-                      const meta = pendingMeta.get(row.id);
-                      if (!meta) return null;
-                      const bankId = row.id.slice("bankpending:".length);
-                      const isEntrada = meta.group === "income";
-                      return (
-                        <div className="movement-bank-actions">
-                          {row.scheduled ? (
-                            <p className="fine">
-                              Saída agendada no banco; já entra nos gastos deste
-                              mês. Toque no ícone para mudar a categoria, ou use
-                              Rejeitar se cancelou o agendamento.
-                            </p>
-                          ) : !row.review ? (
-                            <p className="fine">
-                              {isEntrada
-                                ? "Entrada já incluída nos totais deste mês. Toque no ícone para mudar a categoria, ou use Rejeitar se não for uma entrada da família."
-                                : "Gasto já incluído nos totais deste mês. Toque no ícone para mudar a categoria, ou use Rejeitar se não for um gasto."}
-                            </p>
-                          ) : (
-                            <p className="fine">
-                              Este movimento precisa de mais informação
-                              (contrapartida, categoria ou vínculo). Conclua em
-                              Perfil → Bancos → Movimentos para conferir.
-                            </p>
-                          )}
-                          <details className="movement-reject">
-                            <summary>Rejeitar</summary>
-                            <form
-                              onSubmit={(e) => {
+                              ? "review"
+                              : neutral
+                                ? "neutral"
+                                : amount > 0n
+                                  ? "income"
+                                  : "expense"
+                        }
+                        style={
+                          type !== "transfer" && !row.review && row.category
+                            ? ({
+                                "--cat": categoryColor(row.category),
+                              } as CSSProperties)
+                            : undefined
+                        }
+                        role={canReopenCategory ? "button" : undefined}
+                        tabIndex={canReopenCategory ? 0 : undefined}
+                        title={
+                          canReopenCategory ? "Corrigir categoria" : undefined
+                        }
+                        data-editable={canReopenCategory || undefined}
+                        onClick={
+                          canReopenCategory
+                            ? (e) => {
                                 e.preventDefault();
-                                const note = String(
-                                  new FormData(e.currentTarget).get("note") ??
-                                    "",
-                                );
-                                void runAction(
-                                  () =>
-                                    postApi("banks/review", {
-                                      id: bankId,
-                                      version: meta.version,
-                                      decision: "ignore",
-                                      note,
-                                    }),
-                                  "Movimento deixado fora dos totais.",
-                                  undefined,
-                                  "reject:" + row.id,
-                                );
-                              }}
-                            >
-                              <label>
-                                Por que deixar fora dos totais?
-                                <input
-                                  name="note"
-                                  required
-                                  minLength={8}
-                                  maxLength={1000}
-                                  placeholder="Ex.: não é um gasto da família"
-                                />
-                              </label>
-                              <Button
-                                type="submit"
-                                variant="primary"
-                                state={actionState["reject:" + row.id]}
-                                busyLabel="Rejeitando…"
-                              >
-                                Confirmar rejeição
-                              </Button>
-                            </form>
-                          </details>
-                        </div>
-                      );
-                    })()}
-                </details>
+                                e.stopPropagation();
+                                openCategorize();
+                              }
+                            : undefined
+                        }
+                        onKeyDown={
+                          canReopenCategory
+                            ? (e) => {
+                                if (e.key !== "Enter" && e.key !== " ") return;
+                                e.preventDefault();
+                                openCategorize();
+                              }
+                            : undefined
+                        }
+                      >
+                        {type === "transfer" ? (
+                          <FamilyIcon name="movements" />
+                        ) : row.review ? (
+                          <span aria-hidden="true">?</span>
+                        ) : row.category ? (
+                          <CategoryIcon name={row.category} />
+                        ) : (
+                          <span aria-hidden="true">
+                            {neutral ? "↔" : amount > 0n ? "↙" : "↗"}
+                          </span>
+                        )}
+                      </span>
+                      <span className="movement-entry-name">
+                        <strong>{row.description}</strong>
+                        <small>
+                          {row.scheduled ? (
+                            <span className="movement-scheduled-badge">
+                              Agendado · ainda não debitado
+                            </span>
+                          ) : row.cardLabel ? (
+                            <span className="movement-card-badge">
+                              {row.cardLabel}
+                            </span>
+                          ) : (
+                            row.account
+                          )}
+                        </small>
+                        {row.review && (
+                          <em>
+                            {row.cardLabel
+                              ? "No cartão · entra na fatura"
+                              : row.blocked
+                                ? "Ainda não saiu da conta · aguardando o banco"
+                                : row.duplicate
+                                  ? "Possível repetição · a conferir"
+                                  : row.source === "bank"
+                                    ? "Do banco · a conferir"
+                                    : "A conferir"}
+                          </em>
+                        )}
+                      </span>
+                      <strong
+                        className="movement-amount"
+                        data-tone={
+                          row.review || neutral
+                            ? "neutral"
+                            : amount > 0n
+                              ? "income"
+                              : "expense"
+                        }
+                      >
+                        {money(row.amount)}
+                      </strong>
+                    </summary>
+                    <dl className="movement-entry-detail">
+                      <div>
+                        <dt>Tipo</dt>
+                        <dd>
+                          {row.review
+                            ? "Finalidade a confirmar"
+                            : (labels[row.kind ?? ""] ?? "Movimento")}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Categoria</dt>
+                        <dd>{row.category ?? "Sem categoria"}</dd>
+                      </div>
+                      <div>
+                        <dt>Data</dt>
+                        <dd>{brDate(row.date)}</dd>
+                      </div>
+                      <div>
+                        <dt>Situação</dt>
+                        <dd>
+                          {row.scheduled
+                            ? "Agendado · já conta como gasto do mês"
+                            : row.cardLabel
+                              ? "Compra no cartão · já entra na fatura"
+                              : row.blocked
+                                ? "Ainda vai acontecer · aguardando o banco confirmar"
+                                : row.review
+                                  ? "Em revisão · fora dos totais"
+                                  : "Confirmado"}
+                        </dd>
+                      </div>
+                    </dl>
+                    {!reader && bankMeta && (
+                      <p className="fine movement-entry-hint">
+                        {row.scheduled
+                          ? "Saída agendada no banco; já entra nos gastos deste mês. Toque no ícone para mudar a categoria. Se cancelou o agendamento, use Rejeitar no menu ⋯."
+                          : !row.review
+                            ? bankMeta.group === "income"
+                              ? "Entrada já incluída nos totais deste mês. Toque no ícone para mudar a categoria. Se não for uma entrada da família, use Rejeitar no menu ⋯."
+                              : "Gasto já incluído nos totais deste mês. Toque no ícone para mudar a categoria. Se não for um gasto, use Rejeitar no menu ⋯."
+                            : "Este movimento precisa de mais informação (contrapartida, categoria ou vínculo). Conclua em Perfil → Bancos → Movimentos para conferir."}
+                      </p>
+                    )}
+                  </details>
+                  <MovementRowActions
+                    row={row}
+                    categories={state.categories}
+                    reader={reader}
+                    canReject={!!bankMeta}
+                    busy={busy}
+                    error={actionError}
+                    rejectState={actionState["reject:" + row.id]}
+                    onReject={(note, close) =>
+                      bankMeta &&
+                      void runAction(
+                        () =>
+                          postApi("banks/review", {
+                            id: row.id.slice("bankpending:".length),
+                            version: bankMeta.version,
+                            decision: "ignore",
+                            note,
+                          }),
+                        "Movimento deixado fora dos totais.",
+                        close,
+                        "reject:" + row.id,
+                      )
+                    }
+                    onGoToReview={() => {
+                      setFilter("review");
+                      setLimit(40);
+                    }}
+                    refresh={refresh}
+                  />
+                </div>
               );
             })}
           </div>
@@ -852,7 +825,9 @@ export function MovementsPanel({
                 );
               }}
             >
-              <p className="movement-category-desc">{categorizing.description}</p>
+              <p className="movement-category-desc">
+                {categorizing.description}
+              </p>
               <label>
                 Categoria
                 <select
@@ -875,18 +850,6 @@ export function MovementsPanel({
                   ))}
                 </select>
               </label>
-              {(() => {
-                const chosen = state.categories.find(
-                  (c) => c.name === categorizing.category,
-                );
-                return chosen ? (
-                  <CategoryFixedToggle
-                    key={chosen.id}
-                    category={chosen}
-                    onChanged={() => void refresh()}
-                  />
-                ) : null;
-              })()}
               <label>
                 {categorizing.eventId
                   ? "Lembrar deste texto nessa categoria (opcional)"
@@ -897,7 +860,9 @@ export function MovementsPanel({
                   maxLength={120}
                   required={!categorizing.eventId}
                   placeholder={
-                    categorizing.eventId ? "Deixe em branco para só este" : undefined
+                    categorizing.eventId
+                      ? "Deixe em branco para só este"
+                      : undefined
                   }
                   onChange={(e) =>
                     setCategorizing((c) =>

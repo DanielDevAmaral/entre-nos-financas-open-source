@@ -17,11 +17,18 @@ import { daysReading, inOutReading, placesReading, sortPlaces } from "../app/ins
 import { moneyOf } from "../app/copilot/money.ts";
 
 const TODAY = "2026-11-11";
-const s = (date: string, reais: number, merchant: string, categoryName: string | null = null): Spend => ({
+const s = (
+  date: string,
+  reais: number,
+  merchant: string,
+  categoryName: string | null = null,
+  eventId: string | null = null,
+): Spend => ({
   date,
   cents: BigInt(reais * 100),
   merchant,
   categoryName,
+  eventId,
 });
 
 test("monthSummary: médias só dos meses fechados, sobra e melhor mês", () => {
@@ -56,16 +63,18 @@ test("categoryPeriods: este mês contra os mesmos dias do mês passado", () => {
   );
 });
 
-test("fixedSplit, dailySpend e places", () => {
+test("4a: fixedSplit conta como fixo só o evento de conta fixa, nunca a categoria; dailySpend e places", () => {
   const spend = [
-    s("2026-11-05", 2900, "ALUGUEL", "Moradia"),
+    s("2026-11-05", 2900, "ALUGUEL", "Moradia", "ev-aluguel"),
     s("2026-11-05", 40, "IFOOD", "Alimentação fora"),
     s("2026-11-07", 60, "IFOOD", "Alimentação fora"),
+    // Mesma categoria do aluguel, mas sem série: é dia a dia.
+    s("2026-11-08", 100, "REFORMA", "Moradia", "ev-reforma"),
     s("2026-09-07", 30, "IFOOD", null),
   ];
-  assert.deepEqual(fixedSplit(spend, { month: "2026-11", fixed: new Set(["Moradia"]) }), {
+  assert.deepEqual(fixedSplit(spend, { month: "2026-11", fixedEvents: new Set(["ev-aluguel"]) }), {
     fixed: 290000n,
-    everyday: 10000n,
+    everyday: 20000n,
   });
   const days = dailySpend(spend, TODAY);
   assert.equal(days.length, 30);

@@ -25,7 +25,8 @@ export type RecurringAccount = {
   day: number;
   months: number;
   category: string | null;
-  by_category: boolean;
+  category_id: string | null;
+  account_id: string | null;
   decision: "confirm" | "dismiss" | null;
 };
 
@@ -57,7 +58,8 @@ export async function readRecurringAccounts(
         day: c.day,
         months: c.months,
         category: categoryId ? (nameOf.get(categoryId) ?? null) : null,
-        by_category: c.recurringCategory,
+        category_id: categoryId ?? null,
+        account_id: c.scope === "cash" ? null : c.scope,
         decision: decisions.get(pairKey(c.scope, c.merchant)) ?? null,
       };
     });

@@ -47,6 +47,8 @@ export function CompareBarChart({
 }: CompareBarChartProps) {
   const withPrev = items.some((it) => it.prev != null);
   const top = max ?? Math.max(1, ...items.map((it) => Math.max(it.value, it.prev ?? 0)));
+  // Valor líquido negativo (estorno maior que o gasto) precisa de espaço à esquerda do zero.
+  const low = Math.min(0, ...items.map((it) => Math.min(it.value, it.prev ?? 0)));
   return (
     <ChartFrame
       height={height ?? items.length * 42 + 10}
@@ -63,7 +65,7 @@ export function CompareBarChart({
           // Sobrepõe a barra do valor à barra de `prev` (mesma altura, gap negativo).
           barGap={withPrev ? -BAR : 4}
         >
-          <XAxis type="number" hide domain={[0, top]} />
+          <XAxis type="number" hide domain={[low, top]} />
           <YAxis
             type="category"
             dataKey="label"

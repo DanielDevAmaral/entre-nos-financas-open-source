@@ -96,6 +96,7 @@ test("existing spreadsheet becomes a checklist; paid and partial notes survive w
       "020_category_fixed",
       "021_monthly_items_delete",
       "022_card_cycle_versions",
+      "028_recurrences",
     ])
       await db.exec(
         await readFile("db/migrations/" + migration + ".sql", "utf8"),

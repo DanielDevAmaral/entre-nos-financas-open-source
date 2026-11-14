@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { buildMonthModel } from "./model.ts";
 import { HeroBlock } from "./blocks/hero-block.tsx";
+import { OutflowBlock } from "../budgets/outflow-block";
 import { MonthHeader } from "./blocks/month-header.tsx";
 import { Greeting } from "./blocks/greeting.tsx";
 import { categoryIconFor } from "./blocks/category-icon-for.tsx";
@@ -13,6 +14,8 @@ import { PaymentAlerts } from "./payment-alerts";
 import { PlanGroup } from "./plan-group";
 import { PLAN_GROUPS } from "./plan-model.ts";
 import { ItemDialog } from "./item-dialog";
+import { FixedItemActions } from "../fixed/fixed-item-actions";
+import { isSeriesBill } from "../fixed/fixed-status.ts";
 import { CheckDialog } from "./check-dialog";
 import { EntryDialog } from "./entry-dialog";
 import { PeriodDialog } from "../dialogs/period-dialog";
@@ -35,7 +38,7 @@ import { paymentReminders } from "../../src/domain/reminders.ts";
 import { brDate } from "../../src/domain/format.ts";
 import type { HomeCardId } from "../../src/domain/preferences";
 
-type Modal = "item" | "movement" | "check" | "entry" | "period" | null;
+type Modal = "item" | "fixed" | "movement" | "check" | "entry" | "period" | null;
 
 /**
  * Página / (Mês): planejamento do mês, alertas, cartões e blocos
@@ -79,6 +82,8 @@ export function MonthPage() {
     action.setError("");
   }
   const close = () => setModal(null);
+  const openItem = (item: MonthItem) =>
+    open(isSeriesBill(item) ? "fixed" : "item", item);
   const goSpace = (extra: Record<string, string>) => {
     router.push(withMonth("/espaco", month, extra), { scroll: false });
     window.scrollTo({ top: 0 });
@@ -173,7 +178,7 @@ export function MonthPage() {
             onReviewCard={(account) =>
               goSpace({ painel: "banks", conta: account })
             }
-            onOpenItem={(item) => open("item", item)}
+            onOpenItem={openItem}
           />
         </HomeBlock>
         <HomeBlock cardId="cards">
@@ -199,7 +204,7 @@ export function MonthPage() {
               busy={action.busy}
               reader={reader}
               onCheck={(item) => open("check", item)}
-              onOpenItem={(item) => open("item", item)}
+              onOpenItem={openItem}
               onAdd={() => {
                 open(
                   "item",
@@ -219,7 +224,20 @@ export function MonthPage() {
             />
           </HomeBlock>
         ))}
-        {MONTH_BLOCK_ORDER.map((id) => {
+        {/* "composition" virou "Saídas por categoria" (composição + tetos),
+            que precisa dos dados do mês e do reload; os outros blocos do
+            registry só leem o model. */}
+        <HomeBlock cardId="composition" collapsible={false}>
+          <OutflowBlock
+            data={data}
+            month={month}
+            currency={currency}
+            hidden={hidden}
+            reader={reader}
+            reload={period.reload}
+          />
+        </HomeBlock>
+        {MONTH_BLOCK_ORDER.filter((id) => id !== "composition").map((id) => {
           const { Component } = MONTH_BLOCKS[id];
           return (
             <HomeBlock cardId={id} collapsible={false} key={id}>
@@ -297,14 +315,24 @@ export function MonthPage() {
         month={month}
         currency={currency}
         categories={data.state.categories}
-        canMarkFixed={!reader}
         reader={reader}
         hidden={hidden}
         action={action}
         onClose={close}
         onSaved={period.reload}
-        onFixedChanged={() => void period.reload()}
       />
+      {modal === "fixed" && selected && isSeriesBill(selected) && (
+        <FixedItemActions
+          key={selected.id}
+          item={selected}
+          month={month}
+          categories={data.state.categories}
+          hidden={hidden}
+          reader={reader}
+          onClose={close}
+          reload={period.reload}
+        />
+      )}
       <CheckDialog
         open={modal === "check"}
         selected={selected}

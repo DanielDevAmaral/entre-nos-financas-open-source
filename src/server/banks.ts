@@ -1,4 +1,5 @@
-import { analyzeBanksTx, readIncomeRules } from "./bank-analysis.ts";
+import { analyzeBanksTx } from "./bank-analysis.ts";
+import { readIncomeRules } from "./income-rules.ts";
 import { reviewGroups, type Analysis } from "../domain/bank-analysis.ts";
 import { randomUUID, createHash } from "node:crypto";
 import { z } from "zod";

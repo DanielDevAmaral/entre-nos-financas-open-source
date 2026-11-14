@@ -1,4 +1,4 @@
-import type { Data, MonthItem } from "../hooks/use-month-data.ts";
+import type { MonthItem } from "../hooks/use-month-data.ts";
 import { planGroup } from "../../src/domain/dashboard.ts";
 import { brDate } from "../../src/domain/format.ts";
 
@@ -33,18 +33,10 @@ export type PlanGroupId = (typeof PLAN_GROUPS)[number]["id"];
 
 export function itemsInGroup(
   items: MonthItem[],
-  categories: Data["state"]["categories"],
   groupId: PlanGroupId,
 ): MonthItem[] {
   return items.filter((i) => {
-    const cat = categories.find((c) => c.id === i.category_id);
-    return (
-      planGroup({
-        ...i,
-        category_name: cat?.name ?? null,
-        category_fixed: cat?.fixed ?? null,
-      }) === groupId
-    );
+    return planGroup(i) === groupId;
   });
 }
 
@@ -80,4 +72,19 @@ export function itemStatusText(item: MonthItem, today: string): string {
             brDate(item.due_date)
           : "Sem data definida";
   return status + (item.purpose === "benefit" ? " · Benefício" : "");
+}
+
+/**
+ * Valor marcado como pago sem lançamento associado (despesa ou benefício, parcial
+ * ou concluído, sem `event_id`). Só informa: não entra no consumo nem no
+ * comprometimento. Quando a linha do banco chega, o gasto passa a contar por ela.
+ */
+export function paidWithoutEntryCents(item: MonthItem): bigint {
+  if (item.purpose !== "expense" && item.purpose !== "benefit") return 0n;
+  if (item.derived || item.event_id !== null) return 0n;
+  if (item.status !== "partial" && item.status !== "done") return 0n;
+  const paid = BigInt(
+    item.paid_cents ?? (item.status === "done" ? (item.planned_cents ?? "0") : "0"),
+  );
+  return paid > 0n ? paid : 0n;
 }

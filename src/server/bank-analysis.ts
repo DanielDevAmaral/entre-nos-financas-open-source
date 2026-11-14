@@ -1,10 +1,7 @@
-import { randomUUID } from "node:crypto";
 import type { Transaction } from "@electric-sql/pglite";
 import { z } from "zod";
 import {
   analyzeObservations,
-  incomeDate,
-  fifthBusinessDay,
   followingMonth,
   type Observation,
   type Evidence,
@@ -14,6 +11,8 @@ import { normalize } from "../domain/finance.ts";
 import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
 import { UserError } from "./imports.ts";
+import { saveIncomeRuleTx } from "./income-rules.ts";
+import { detectIncomeMatches, syncIncomeSeries } from "./income-sync.ts";
 export async function analyzeBanksTx(tx: Transaction, u: Identity) {
   await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
     "bank-analysis:" + u.familyId,
@@ -43,7 +42,7 @@ export async function analyzeBanksTx(tx: Transaction, u: Identity) {
       label: string;
       budget_offset: number;
     }>(
-      "SELECT account_id,match_text,label,budget_offset FROM income_rules WHERE household_id=$1 AND enabled",
+      "SELECT DISTINCT account_id,match_text,label,planning_offset::int AS budget_offset FROM recurrences WHERE household_id=$1 AND purpose='income' AND NOT paused AND account_id IS NOT NULL AND match_text IS NOT NULL",
       [u.familyId],
     )
   ).rows;
@@ -113,7 +112,8 @@ export async function analyzeBanksTx(tx: Transaction, u: Identity) {
       u.familyId,
     ],
   );
-  await refreshIncomeTx(tx, u, bank);
+  await syncIncomeSeries(tx, u.userId, u.familyId);
+  await detectIncomeMatches(tx, u.familyId, bank);
   const counts: Record<string, number> = {};
   for (const r of bank.filter((b) => b.status === "pending")) {
     const group = analysis.get(r.id)!.group;
@@ -141,18 +141,6 @@ export async function analyzeBanks(db: Database, u: Identity) {
     return result;
   });
 }
-type Rule = {
-  id: string;
-  account_id: string;
-  label: string;
-  match_text: string;
-  day: number;
-  expected_cents: string;
-  effective_month: string;
-  enabled: boolean;
-  receipt_mode: "fixed" | "business_window";
-  budget_offset: number;
-};
 export async function configureIncome(db: Database, u: Identity, raw: unknown) {
   if (!["owner", "editor"].includes(u.role))
     throw new UserError("Seu acesso é somente para leitura.");
@@ -175,47 +163,7 @@ export async function configureIncome(db: Database, u: Identity, raw: unknown) {
     await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
       "bank-analysis:" + u.familyId,
     ]);
-    const account = (
-      await tx.query(
-        `SELECT id FROM accounts WHERE household_id=$1 AND id=$2 AND kind='checking' AND currency='BRL'`,
-        [u.familyId, v.account_id],
-      )
-    ).rows[0];
-    if (!account)
-      throw new UserError("Escolha uma conta corrente em reais da família.");
-    const previous = (
-      await tx.query<Rule>(
-        `SELECT *,effective_month::text FROM income_rules WHERE household_id=$1 AND account_id=$2 AND match_text=$3`,
-        [u.familyId, v.account_id, normalize(v.match_text)],
-      )
-    ).rows[0];
-    if (
-      previous &&
-      (previous.label !== v.label ||
-        previous.budget_offset !== v.budget_offset ||
-        previous.receipt_mode !== v.receipt_mode ||
-        previous.effective_month !== v.effective_month + "-01")
-    )
-      throw new UserError(
-        "A regra já tem uma destinação de orçamento. Preserve-a e revise o planejamento antes de alterar essa destinação.",
-      );
-    await tx.query(
-      `INSERT INTO income_rules(id,household_id,account_id,label,match_text,day,expected_cents,effective_month,enabled,created_by,receipt_mode,budget_offset) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(household_id,account_id,match_text) DO UPDATE SET label=excluded.label,day=excluded.day,expected_cents=excluded.expected_cents,effective_month=excluded.effective_month,enabled=excluded.enabled,receipt_mode=excluded.receipt_mode,budget_offset=excluded.budget_offset`,
-      [
-        randomUUID(),
-        u.familyId,
-        v.account_id,
-        v.label,
-        normalize(v.match_text),
-        v.day,
-        v.expected_cents,
-        v.effective_month + "-01",
-        v.enabled,
-        u.userId,
-        v.receipt_mode,
-        v.budget_offset,
-      ],
-    );
+    await saveIncomeRuleTx(tx, u, v);
     const result = await analyzeBanksTx(tx, u);
     await recordAudit(tx, u.familyId, u.userId, "income.rule", u.familyId, {
       day: v.day,
@@ -225,121 +173,4 @@ export async function configureIncome(db: Database, u: Identity, raw: unknown) {
     });
     return result;
   });
-}
-async function refreshIncomeTx(
-  tx: Transaction,
-  u: Identity,
-  bank: Observation[],
-) {
-  const rules = (
-    await tx.query<Rule>(
-      `SELECT *,expected_cents::text,effective_month::text FROM income_rules WHERE household_id=$1 AND enabled ORDER BY id FOR UPDATE`,
-      [u.familyId],
-    )
-  ).rows;
-  for (const rule of rules) {
-    // Forecast upcoming receipt months, never backdate or invent a bank event.
-    const today = new Intl.DateTimeFormat("sv-SE", {
-      timeZone: "America/Sao_Paulo",
-    }).format(new Date());
-    let month = rule.effective_month.slice(0, 7);
-    const end = followingMonth(followingMonth(today.slice(0, 7)));
-    for (
-      let n = 0;
-      n < 120 && month <= end;
-      n++, month = followingMonth(month)
-    ) {
-      const budget = rule.budget_offset === 1 ? followingMonth(month) : month,
-        expected =
-          rule.receipt_mode === "business_window"
-            ? fifthBusinessDay(month)
-            : incomeDate(month, rule.day);
-      const plans = (
-        await tx.query<{ id: string }>(
-          `SELECT id FROM monthly_items WHERE household_id=$1 AND month=$2 AND purpose='income' AND NOT archived AND upper(label)=upper($3) ORDER BY id FOR UPDATE`,
-          [u.familyId, budget + "-01", rule.label],
-        )
-      ).rows;
-      // Ambiguous planning rows are left untouched; do not create another one.
-      if (plans.length > 1) continue;
-      let itemId = plans[0]?.id;
-      if (!itemId) {
-        itemId = randomUUID();
-        await tx.query(
-          `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,notes,source_note,created_by) VALUES($1,$2,$3,$4,'income','BRL',$5,$6,$7,$8)`,
-          [
-            itemId,
-            u.familyId,
-            budget + "-01",
-            rule.label,
-            rule.expected_cents,
-            rule.budget_offset === 1
-              ? "Previsão: recebimento no mês anterior. Não representa receita confirmada."
-              : "Previsão variável no mesmo mês. Não representa receita confirmada.",
-            rule.receipt_mode === "business_window"
-              ? "Janela esperada: cinco primeiros dias úteis, sem data ou valor garantidos; feriados podem alterar a estimativa. Financia o mesmo mês."
-              : "Regra familiar: dia " +
-                rule.day +
-                ", antecipado para sexta no fim de semana; financia o mês seguinte.",
-            u.userId,
-          ],
-        );
-      }
-      const found = bank.filter(
-        (b) =>
-          b.local_account_id === rule.account_id &&
-          b.transaction_date.startsWith(month) &&
-          BigInt(b.amount_cents) > 0n &&
-          (normalize(b.description).includes(normalize(rule.match_text)) ||
-            (rule.receipt_mode === "business_window" &&
-              /WISE|WIZE/.test(normalize(b.description)))),
-      );
-      const one = found.length === 1 ? found[0] : undefined;
-      const valid =
-        one &&
-        one.provider_status === "POSTED" &&
-        !one.changed &&
-        !one.missing &&
-        rule.receipt_mode === "fixed" &&
-        one.transaction_date === expected &&
-        one.amount_cents === rule.expected_cents;
-      const state =
-        found.length === 0 ? "planned" : valid ? "detected" : "review";
-      const note =
-        found.length > 1
-          ? "Mais de um crédito compatível: escolha o recebimento correto."
-          : one && !valid
-            ? rule.receipt_mode === "business_window"
-              ? "Crédito via Wise candidato ao salário. Confira a origem do trabalho e o valor convertido; nem todo Pix Wise é salário."
-              : "Data, valor ou situação divergem da regra: confira no banco."
-            : valid
-              ? "Crédito identificado no banco; aguarda sua revisão. Nenhum lançamento confirmado."
-              : rule.receipt_mode === "business_window"
-                ? "Janela aproximada de cinco dias de semana; feriados podem alterar a estimativa. Data e valor precisam de revisão."
-                : "Previsão de recebimento; ainda não identificado no banco.";
-      await tx.query(
-        `INSERT INTO income_occurrences(id,household_id,rule_id,pay_month,expected_date,budget_month,monthly_item_id,bank_transaction_id,state,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(rule_id,pay_month) DO UPDATE SET expected_date=excluded.expected_date,bank_transaction_id=excluded.bank_transaction_id,state=excluded.state,note=excluded.note`,
-        [
-          randomUUID(),
-          u.familyId,
-          rule.id,
-          month + "-01",
-          expected,
-          budget + "-01",
-          itemId,
-          one?.id || null,
-          state,
-          note,
-        ],
-      );
-    }
-  }
-}
-export async function readIncomeRules(tx: Transaction, family: string) {
-  return (
-    await tx.query<Rule & { account_name: string }>(
-      `SELECT r.id,r.account_id,r.label,r.match_text,r.day,r.expected_cents::text,r.effective_month::text,r.enabled,r.receipt_mode,r.budget_offset,a.name AS account_name FROM income_rules r JOIN accounts a ON a.id=r.account_id WHERE r.household_id=$1 ORDER BY r.label`,
-      [family],
-    )
-  ).rows;
 }

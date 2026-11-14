@@ -6,8 +6,10 @@ import {
 } from "../../../src/server/preferences.ts";
 import { readCopilot, toCopilotWire } from "../../../src/server/copilot.ts";
 import {
+  createGoal,
   readReserves,
   saveGoalLocation,
+  updateGoal,
 } from "../../../src/server/reserve-goal.ts";
 import {
   savePlan,
@@ -82,6 +84,28 @@ import {
   saveRecurrenceDecision,
 } from "../../../src/server/recurrences.ts";
 import { readInsights } from "../../../src/server/insights.ts";
+import { readBudgetReference } from "../../../src/server/budget-reference.ts";
+import { searchCandidates } from "../../../src/server/recurrence-match.ts";
+import {
+  createRecurrence,
+  previewFromDate,
+  applyFromDate,
+  endRecurrence,
+  setPaused,
+} from "../../../src/server/recurrence-series.ts";
+import { syncRecurrences } from "../../../src/server/recurrence-sync.ts";
+import { readFixedOverview } from "../../../src/server/recurrence-overview.ts";
+import { convertLegacyItem } from "../../../src/server/recurrence-convert.ts";
+import { parseMigrateIncomeInput, runIncomeMigration } from "../../../src/server/income-migration.ts";
+import {
+  AlreadyInSeriesError,
+  createFromEvent,
+} from "../../../src/server/recurrence-from-event.ts";
+import {
+  cancelOccurrence,
+  moveCompetence,
+  changeDueDate,
+} from "../../../src/server/recurrence-occurrence.ts";
 import {
   testPush,
   pushStatus,
@@ -139,6 +163,15 @@ export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 type Context = { params: Promise<{ path: string[] }> };
+// `today` existe nos serviços de recorrência só para testes; o cliente não define "hoje".
+async function bodyWithoutToday(request: Request): Promise<unknown> {
+  const body = await bodyJson(request);
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return body;
+  const rest: Record<string, unknown> = { ...body };
+  delete rest.today;
+  return rest;
+}
 const text = z.string().trim().min(1).max(120);
 const currency = z.enum(["BRL", "USD", "EUR"]);
 const authSchema = z
@@ -513,6 +546,19 @@ async function handleRequest(
       );
     if (route === "family/insights" && request.method === "GET")
       return json(await readInsights(db, user));
+    if (route === "budgets/reference" && request.method === "GET") {
+      const input = z
+        .object({
+          category_id: z.uuid(),
+          month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+        })
+        .strict()
+        .parse({
+          category_id: url.searchParams.get("category"),
+          month: url.searchParams.get("month"),
+        });
+      return json(await readBudgetReference(db, user, input));
+    }
     if (route === "family/copilot/usual" && request.method === "GET")
       return json(await readUsualAudit(db, user));
     if (route === "family/copilot" && request.method === "GET")
@@ -531,6 +577,10 @@ async function handleRequest(
       return json(await saveCopilotMargin(db, user, await bodyJson(request)));
     if (route === "reserves/location" && request.method === "POST")
       return json(await saveGoalLocation(db, user, await bodyJson(request)));
+    if (route === "reserves/create" && request.method === "POST")
+      return json(await createGoal(db, user, await bodyJson(request)));
+    if (route === "reserves/update" && request.method === "POST")
+      return json(await updateGoal(db, user, await bodyJson(request)));
     if (route === "routine" && request.method === "GET")
       return json(
         await readRoutine(
@@ -548,6 +598,47 @@ async function handleRequest(
       return json(await checkItem(db, user, await bodyJson(request)));
     if (route === "routine/copy" && request.method === "POST")
       return json(await copyMonth(db, user, await bodyJson(request)));
+    if (route === "routine/candidates" && request.method === "GET")
+      return json(
+        await searchCandidates(db, user, {
+          item_id: url.searchParams.get("item"),
+          q: url.searchParams.get("q") || undefined,
+          from: url.searchParams.get("from") || undefined,
+          to: url.searchParams.get("to") || undefined,
+        }),
+      );
+    if (route === "recurrences/create" && request.method === "POST")
+      return json(await createRecurrence(db, user, await bodyWithoutToday(request)));
+    if (route === "recurrences/from-event" && request.method === "POST")
+      return json(await createFromEvent(db, user, await bodyWithoutToday(request)));
+    if (route === "recurrences/sync" && request.method === "POST")
+      return json(await syncRecurrences(db, user, await bodyJson(request)));
+    if (route === "recurrences/preview" && request.method === "POST")
+      return json(await previewFromDate(db, user, await bodyJson(request)));
+    if (route === "recurrences/apply" && request.method === "POST")
+      return json(await applyFromDate(db, user, await bodyWithoutToday(request)));
+    if (route === "recurrences/end" && request.method === "POST")
+      return json(await endRecurrence(db, user, await bodyJson(request)));
+    if (route === "recurrences/pause" && request.method === "POST")
+      return json(await setPaused(db, user, await bodyJson(request)));
+    if (route === "recurrences/cancel" && request.method === "POST")
+      return json(await cancelOccurrence(db, user, await bodyJson(request)));
+    if (route === "recurrences/move" && request.method === "POST")
+      return json(await moveCompetence(db, user, await bodyJson(request)));
+    if (route === "recurrences/due" && request.method === "POST")
+      return json(await changeDueDate(db, user, await bodyJson(request)));
+    if (route === "recurrences/overview" && request.method === "GET")
+      return json(
+        await readFixedOverview(db, user, {
+          month: url.searchParams.get("month") ?? undefined,
+        }),
+      );
+    if (route === "recurrences/migrate-income" && request.method === "POST")
+      return json(
+        await runIncomeMigration(db, user, parseMigrateIncomeInput(await bodyJson(request))),
+      );
+    if (route === "recurrences/convert" && request.method === "POST")
+      return json(await convertLegacyItem(db, user, await bodyWithoutToday(request)));
     if (route === "notifications" && request.method === "GET")
       return json(await pushStatus(db, user));
     if (route === "notifications/subscribe" && request.method === "POST")
@@ -745,12 +836,14 @@ async function handleRequest(
           category_id: z.uuid(),
           month: z.string().regex(/^\d{4}-\d{2}$/),
           currency,
-          planned: z.string(),
+          planned: z.string().nullable(),
         })
         .strict()
         .parse(await bodyJson(request));
-      const amount = cents(input.planned);
-      if (amount < 0n) throw new UserError("Orçamento não pode ser negativo.");
+      // planned null = "sem teto a partir deste mês".
+      const amount = input.planned === null ? null : cents(input.planned);
+      if (amount !== null && amount < 0n)
+        throw new UserError("Orçamento não pode ser negativo.");
       await asUser(db, user.userId, async (tx) => {
         await tx.query(
           "INSERT INTO budgets(household_id,category_id,month,currency,planned_cents) VALUES($1,$2,$3,$4,$5) ON CONFLICT(household_id,category_id,month,currency) DO UPDATE SET planned_cents=EXCLUDED.planned_cents",
@@ -759,7 +852,7 @@ async function handleRequest(
             input.category_id,
             dateOnly(input.month + "-01"),
             input.currency,
-            amount.toString(),
+            amount === null ? null : amount.toString(),
           ],
         );
         await recordAudit(
@@ -768,7 +861,7 @@ async function handleRequest(
           user.userId,
           "budget.save",
           input.category_id,
-          { month: input.month },
+          { month: input.month, open: amount === null },
         );
       });
       return json({ ok: true });
@@ -987,6 +1080,13 @@ async function handleRequest(
     if (error instanceof HttpError) {
       logSecurity("input_rejected", requestId, error.status);
       return json({ error: error.message }, error.status);
+    }
+    if (error instanceof AlreadyInSeriesError) {
+      logSecurity("input_rejected", requestId, 400);
+      return json(
+        { error: error.message, recurrence_id: error.recurrenceId },
+        400,
+      );
     }
     if (error instanceof UserError) {
       logSecurity("input_rejected", requestId, 400);

@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { FamilyDialog } from "../dialogs/family-dialog";
 import { CategoryPicker } from "../family-categories";
+import { LegacyFixedLink } from "../fixed/legacy-fixed-link";
+import { isLegacyFixed } from "../fixed/fixed-status.ts";
 import { api } from "../lib/api.ts";
 import { formValues } from "../lib/form.ts";
 import { moveMonth } from "../lib/dates.ts";
@@ -25,13 +27,11 @@ type ItemFormProps = {
   month: string;
   currency: string;
   categories: Data["state"]["categories"];
-  canMarkFixed: boolean;
   reader: boolean;
   hidden: boolean;
   action: Action;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
-  onFixedChanged: () => void;
 };
 
 /** "Planejar um compromisso" / "Ajustar nosso plano" do Mês. */
@@ -59,13 +59,11 @@ function ItemForm({
   month,
   currency,
   categories,
-  canMarkFixed,
   reader,
   hidden,
   action,
   onClose,
   onSaved,
-  onFixedChanged,
 }: ItemFormProps) {
   const [itemPurpose, setItemPurpose] = useState(
     selected?.purpose ?? initialPurpose,
@@ -169,10 +167,9 @@ function ItemForm({
         <CategoryPicker
           categories={categories}
           value={selected?.category_id}
-          canMarkFixed={canMarkFixed}
-          onFixedChanged={onFixedChanged}
         />
       )}
+      {selected && isLegacyFixed(selected) && <LegacyFixedLink />}
       <label>
         Observações
         <textarea

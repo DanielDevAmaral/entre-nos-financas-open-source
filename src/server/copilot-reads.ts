@@ -21,17 +21,19 @@ export async function readIncomeFlags(
 ): Promise<{ incomeDetected: boolean; receiptLate: ReceiptRef | null }> {
   const monthStart = p.today.slice(0, 7) + "-01";
   const detected = await tx.query(
-    `SELECT 1 FROM income_occurrences
-     WHERE household_id=$1 AND state='detected'
-       AND expected_date>=$2::date AND expected_date<($2::date+interval '1 month')
+    `SELECT 1 FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
+       JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id
+     WHERE o.household_id=$1 AND r.purpose='income' AND o.match_state='detected' AND NOT i.archived
+       AND o.expected_date>=$2::date AND o.expected_date<($2::date+interval '1 month')
      LIMIT 1`,
     [p.familyId, monthStart],
   );
   const late = (
     await tx.query<{ id: string; expected_date: string }>(
       `SELECT o.id,o.expected_date::text
-       FROM income_occurrences o JOIN income_rules r ON r.id=o.rule_id
-       WHERE o.household_id=$1 AND r.enabled AND o.state<>'detected'
+       FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
+       JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id
+       WHERE o.household_id=$1 AND r.purpose='income' AND NOT r.paused AND NOT i.archived AND o.match_state<>'detected'
          AND o.expected_date<=$2::date
        ORDER BY o.expected_date,o.id LIMIT 1`,
       [p.familyId, p.today],
@@ -109,8 +111,10 @@ export async function readSpendProfile(
   );
   const overspent: Overspent[] = [];
   for (const [category, spent] of current) {
+    // Base de "normal" é magnitude habitual: histórico líquido negativo vale zero.
+    const baseline = prior.get(category) ?? 0n;
     const normal =
-      ((prior.get(category) ?? 0n) * elapsed) / BigInt(WINDOW_DAYS);
+      ((baseline > 0n ? baseline : 0n) * elapsed) / BigInt(WINDOW_DAYS);
     const over = spent - normal;
     if (over >= MIN_EXCESS && spent * 10n > normal * 11n)
       overspent.push({ category, over });

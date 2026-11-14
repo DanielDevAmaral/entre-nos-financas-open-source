@@ -1,14 +1,8 @@
 "use client";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
 import type { ReactNode, Toned } from "./shared";
 import { cx, toneAttr } from "./shared";
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
+import { useExpandHeight } from "./use-expand-height.ts";
 
 type ProgressRailProps = Toned & {
   /** Percentual 0..100. É DADO -> a largura vai inline via style (a cor vem do
@@ -37,8 +31,9 @@ function ProgressRail({ pct, tone }: ProgressRailProps) {
 }
 
 type StatBannerProps = {
-  /** Rótulo pequeno em caixa alta acima do valor. */
-  eyebrow?: string;
+  /** Rótulo pequeno em caixa alta acima do valor. ReactNode para caber um
+   *  IconBadge junto do texto (ex.: GoalCard). */
+  eyebrow?: ReactNode;
   /** Valor em destaque. ReactNode porque o chamador pode já formatar (MoneyText). */
   value: ReactNode;
   /** Usa a variante "title" (valor menor, multilinha). */
@@ -92,41 +87,10 @@ export function StatBanner({
   // conteúdo revelado — remonta só ELE (não o wrap que anima a altura),
   // reiniciando as animações de entrada de dentro a cada vez que abre.
   const [openCount, setOpenCount] = useState(0);
-  // Altura do wrap em px, sempre numérica (nunca "none"/auto): abrir e
-  // fechar viram o mesmo movimento espelhado, 0<->scrollHeight. "none" nunca
-  // entra aqui — "none -> 0" não interpola (não é um comprimento), só pula.
-  // "grid-template-rows: 0fr -> 1fr" também não serve: um grid intrínseco
-  // (sem altura definida do pai) resolve QUALQUER fr > 0 pro tamanho máximo
-  // do conteúdo — 0.001fr já vale 100%, "transita" num pulo só (confirmado
-  // medindo getBoundingClientRect().height quadro a quadro). E <details>
-  // nativo também foi descartado: mesmo com display:block forçado no filho
-  // (vencendo a regra UA de esconder conteúdo fechado), o toggle do [open]
-  // sozinho — sem eu mexer em mais nada — já travava a altura renderizada no
-  // valor antigo pro lado de fechar (confirmado isolando: a MESMA animação
-  // funciona perfeita se eu nunca toco em details.open de novo). Browsers
-  // recentes têm um mecanismo interno pro conteúdo de <details>
-  // (::details-content) que decide sozinho como fechar, por cima de
-  // qualquer CSS de autor — por isso o gatilho agora é <button> comum.
-  const [maxH, setMaxH] = useState(0);
-  const bodyRef = useRef<HTMLDivElement>(null);
+  // Altura animada: ver use-expand-height.ts (o porquê de px medido em vez
+  // de grid 0fr->1fr ou <details> nativo, que não animam o fechar aqui).
+  const height = useExpandHeight(open, openCount);
   const contentId = useId();
-
-  useLayoutEffect(() => {
-    const el = bodyRef.current;
-    if (!el) return;
-    const target = open ? el.scrollHeight : 0;
-    if (prefersReducedMotion()) {
-      setMaxH(target);
-      return;
-    }
-    // Primeiro o valor de PARTIDA (o que já tinha, só reafirmado), o alvo só
-    // no próximo quadro — dá pro navegador "notar" os dois valores em
-    // commits separados e interpolar entre eles, em vez de só aplicar o
-    // valor final direto (que não dispara transição nenhuma sozinho).
-    setMaxH(open ? 0 : el.scrollHeight);
-    const raf = requestAnimationFrame(() => setMaxH(target));
-    return () => cancelAnimationFrame(raf);
-  }, [open, openCount]);
 
   const top = (
     <>
@@ -168,8 +132,13 @@ export function StatBanner({
           </span>
         </span>
       </button>
-      <div id={contentId} className="ds-stat-expand-wrap" style={{ maxHeight: maxH }}>
-        <div className="ds-stat-expand-body" key={openCount} ref={bodyRef}>
+      <div
+        id={contentId}
+        className="ds-stat-expand-wrap"
+        style={height.style}
+        onTransitionEnd={height.onTransitionEnd}
+      >
+        <div className="ds-stat-expand-body" key={openCount} ref={height.bodyRef}>
           {expand.content}
         </div>
       </div>

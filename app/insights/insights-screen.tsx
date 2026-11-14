@@ -32,10 +32,6 @@ export function InsightsScreen({
   const colorByName = new Map(categories.map((c) => [c.name, c.colorIndex ?? null]));
   return (
     <div className="ds-list ins-screen">
-      <div className="ds-greet">
-        <p className="ds-greet-hello">Panorama</p>
-      </div>
-      <p className="ds-caption ins-intro">O que a casa ganha, guarda e gasta, e para onde vai.</p>
       <ChoiceChips label="Parte do panorama" options={TABS} value={tab} onChange={setTab} />
       {error && (
         <p role="alert" className="ds-caption">

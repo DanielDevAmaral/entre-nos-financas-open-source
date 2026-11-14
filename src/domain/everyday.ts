@@ -2,6 +2,8 @@
 // essa estimativa do saldo; mostra ao lado do quanto cabe por semana e usa
 // para a margem padrão e para a sugestão de reserva.
 
+import { median } from "./median.ts";
+
 export type Rate = { nom: bigint; cons: bigint };
 
 const MIN_WEEKS = 4;
@@ -35,12 +37,7 @@ export function weeklyRate(weeks: readonly bigint[]): Rate | null {
   if (first < 0) return null;
   const used = weeks.slice(first);
   if (used.length < MIN_WEEKS) return null;
-  const sorted = [...used].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  const mid = sorted.length >> 1;
-  const nom =
-    sorted.length % 2 === 1
-      ? sorted[mid]
-      : (sorted[mid - 1] + sorted[mid]) / 2n;
+  const nom = median(used);
   const mean = used.reduce((a, b) => a + b, 0n) / BigInt(used.length);
   return { nom, cons: nom > mean ? nom : mean };
 }

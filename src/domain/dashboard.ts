@@ -1,41 +1,22 @@
 import { economicEffect, type Kind } from "./finance.ts";
+import { isFixedBill } from "./recurrence.ts";
 
 export type PlanGroup = "income" | "fixed" | "variable" | "saving";
-// Categorias cuja despesa é, por natureza, recorrente e previsível todo mês
-// (aluguel, mensalidade, apólice, plano...). Usadas para sugerir fixo/variável
-// quando o item não foi classificado à mão. A classificação manual (cost_type)
-// sempre tem precedência; isto é só o palpite automático.
-const FIXED_CATEGORY = /^(moradia|educac|seguro|telefon|assinatura)/;
+// Conta fixa = despesa ligada a uma recorrência (isFixedBill). Categoria e
+// nome nunca classificam. cost_type só sobra como legado: um item antigo
+// marcado à mão sem série continua no grupo que a pessoa escolheu.
 export function planGroup(item: {
   purpose: string;
-  label: string;
   cost_type?: string | null;
-  category_name?: string | null;
-  category_fixed?: boolean | null;
+  recurrence?: { id: string } | null;
 }): PlanGroup {
   if (item.purpose === "income") return "income";
   if (item.purpose === "saving") return "saving";
+  if (isFixedBill({ recurrence_id: item.recurrence?.id, purpose: item.purpose }))
+    return "fixed";
   if (item.cost_type === "fixed" || item.cost_type === "variable")
     return item.cost_type;
-  if (item.purpose !== "expense") return "variable";
-  // A suggestion for the existing plan, never a change to its amounts or payment status.
-  // A categoria MARCADA como fixa pelo usuário vence tudo abaixo. Depois vem a
-  // lista de categorias fixas por natureza, e por fim o palpite por palavra.
-  if (item.category_fixed) return "fixed";
-  const category = (item.category_name ?? "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-  if (category && FIXED_CATEGORY.test(category)) return "fixed";
-  const label = item.label
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-  return /\b(aluguel|condominio|internet|energia|luz|agua|gas|telefone|celular|seguro|escola|creche|mensalidade|financiamento|prestacao|assinatura|netflix|spotify)\b/.test(
-    label,
-  )
-    ? "fixed"
-    : "variable";
+  return "variable";
 }
 
 export function categorySpending(

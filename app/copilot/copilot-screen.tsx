@@ -12,6 +12,8 @@ import { NextStep } from "./next-step.tsx";
 import { WeeksPanel } from "./weeks-panel.tsx";
 import { MarginPanel } from "./margin-panel.tsx";
 import { GoalCard } from "./goal-card.tsx";
+import { GoalFormDialog } from "./goal-form-dialog.tsx";
+import { useGoalForm } from "./use-goal-form.ts";
 import { InvestmentsPanel } from "./investments-panel.tsx";
 import { BillsPanel } from "./bills-panel.tsx";
 
@@ -29,6 +31,7 @@ export function CopilotScreen({
   const money = moneyOf(hidden);
   const listed =
     goals?.find((g) => g.id === copilot?.goal?.id) ?? null;
+  const form = useGoalForm({ money, write });
   return (
     <div className="ds-list ds-stagger cop-screen">
       <Stepper label="Copiloto" caption={`Hoje, ${ddmm(today)}`} canPrev={false} canNext={false} />
@@ -61,18 +64,40 @@ export function CopilotScreen({
       {goals && (
         <>
           <TotalPanel goals={goals} money={money} />
-          {goals.map((goal) => (
+          {!reader && (
+            <div className="cop-links">
+              <Button variant="text" onClick={form.openCreate}>
+                + Nova reserva
+              </Button>
+            </div>
+          )}
+          {goals.map((goal, index) => (
             <GoalCard
               key={goal.id}
               goal={goal}
+              index={index}
               today={today}
               money={money}
               reader={reader}
               write={write}
+              onEdit={form.openEdit}
             />
           ))}
         </>
       )}
+      <GoalFormDialog
+        open={form.editing !== null}
+        isNew={form.editing === "new"}
+        draft={form.draft}
+        showErrors={form.showErrors}
+        nameError={form.nameError}
+        amountError={form.amountError}
+        busy={form.busy}
+        error={form.error}
+        onEdit={form.edit}
+        onSave={() => void form.save()}
+        onClose={form.close}
+      />
       {copilot && copilot.state !== "INDETERMINADO" && (
         <MarginPanel copilot={copilot} money={money} reader={reader} write={write} />
       )}

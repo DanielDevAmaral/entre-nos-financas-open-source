@@ -50,7 +50,7 @@ async function family(db: PGlite, tag: string) {
 const carKey = (flows: { key: string }[], merchant: string) =>
   flows.some((f) => f.key.startsWith(`rec:cash:${merchant}:`));
 
-test("marcar conta fixa: entra na data em Mês e Copiloto e sai do dia a dia; desmarcar volta", async () => {
+test("4a: marcar 'sim' numa sugestão não prevê mais nada pelo comportamento; 'não' segue suprimindo a sugestão", async () => {
   const db = await openDatabase();
   try {
     const { user } = await family(db, "carro");
@@ -60,10 +60,8 @@ test("marcar conta fixa: entra na data em Mês e Copiloto e sai do dia a dia; de
     assert.equal(car.cents, "140000");
     assert.equal(car.day, 4);
     assert.equal(car.category, "Transporte");
-    assert.equal(car.by_category, false);
     assert.equal(car.decision, null);
 
-    // Sem marcar: Transporte é variável, o carro fica no dia a dia.
     const before = await readProjection(db, user, { today: TODAY });
     assert.equal(carKey(before.flows, car.merchant_key), false);
 
@@ -71,13 +69,15 @@ test("marcar conta fixa: entra na data em Mês e Copiloto e sai do dia a dia; de
     assert.equal((await readRecurringAccounts(db, user, { today: TODAY }))[0].decision, "confirm");
     const month = await readProjection(db, user, { today: TODAY });
     const copilot = await readProjection(db, user, { today: TODAY, copilot: true });
-    assert.equal(carKey(month.flows, car.merchant_key), true, "aba Mês prevê o carro");
-    assert.equal(carKey(copilot.flows, car.merchant_key), true, "Copiloto prevê o carro");
+    assert.equal(carKey(month.flows, car.merchant_key), false, "aba Mês não prevê pelo histórico");
+    assert.equal(carKey(copilot.flows, car.merchant_key), false, "Copiloto não prevê pelo histórico");
     const audit = await readUsualAudit(db, user, { today: TODAY });
-    assert.ok(audit.excluded.some((g) => g.label === "Transporte" && g.excluded === "recurring"));
+    assert.ok(
+      audit.included.some((g) => g.label === "Transporte"),
+      "sem série, o carro segue no ritmo do dia a dia",
+    );
 
     await saveRecurrenceDecision(db, user, { scope: "cash", merchant_key: car.merchant_key, decision: "dismiss" });
-    assert.equal(carKey((await readProjection(db, user, { today: TODAY })).flows, car.merchant_key), false);
     assert.equal((await readRecurringAccounts(db, user, { today: TODAY }))[0].decision, "dismiss");
     await assert.rejects(
       saveRecurrenceDecision(db, user, { scope: "cash", merchant_key: car.merchant_key, decision: null }),

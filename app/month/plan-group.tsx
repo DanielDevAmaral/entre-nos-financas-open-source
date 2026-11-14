@@ -5,9 +5,18 @@ import { money } from "../lib/money.ts";
 import { CategoryIcon } from "../family-categories";
 import { brDate } from "../../src/domain/format.ts";
 import type { Currency } from "../../src/domain/finance.ts";
+import { FixedItemMeta } from "../fixed/fixed-item-meta";
+import { StatusChip } from "../ds/status-chip";
+import {
+  fixedSubtitle,
+  isLegacyFixed,
+  isSeriesBill,
+  shownCents,
+} from "../fixed/fixed-status.ts";
 import {
   itemStatusText,
   itemsInGroup,
+  paidWithoutEntryCents,
   plannedTotal,
   type PLAN_GROUPS,
 } from "./plan-model.ts";
@@ -39,7 +48,7 @@ export function PlanGroup({
   onOpenItem: (item: MonthItem) => void;
   onAdd: () => void;
 }) {
-  const groupItems = itemsInGroup(items, categories, group.id);
+  const groupItems = itemsInGroup(items, group.id);
   return (
     <section
       key={group.id}
@@ -98,7 +107,9 @@ export function PlanGroup({
                 {i.label}
               </strong>
               <span>
-                {itemStatusText(i, today)}
+                {isSeriesBill(i)
+                  ? fixedSubtitle(i, today, hidden)
+                  : itemStatusText(i, today)}
                 {i.funding && (
                   <span className="income-funding">
                     {i.funding.received_date
@@ -113,8 +124,26 @@ export function PlanGroup({
               </span>
             </button>
             <strong className="family-amount">
-              {money(i.planned_cents, currency, hidden)}
+              {money(
+                isSeriesBill(i) ? shownCents(i) : i.planned_cents,
+                currency,
+                hidden,
+              )}
             </strong>
+            {isSeriesBill(i) && <FixedItemMeta item={i} hidden={hidden} />}
+            {paidWithoutEntryCents(i) > 0n && (
+              <div className="fixed-meta">
+                <StatusChip label="Pago sem lançamento associado" />
+                <span className="fixed-meta-note">
+                  {money(paidWithoutEntryCents(i).toString(), currency, hidden)}
+                </span>
+              </div>
+            )}
+            {isLegacyFixed(i) && (
+              <div className="fixed-meta">
+                <StatusChip label="Fixa antiga" />
+              </div>
+            )}
             {i.derived && i.category_id && !hidden && (
               <details className="family-item-breakdown">
                 <summary>Ver o que está incluído</summary>

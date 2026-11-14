@@ -2,8 +2,10 @@
 // recebe o que GET reserves devolve e entrega textos, tons e números prontos.
 import type { listGoals } from "../../src/server/reserves.ts";
 import type { Tone } from "../ds/shared.ts";
+import type { RowProps } from "../ds/row.tsx";
 import { cents } from "../../src/domain/finance.ts";
-import type { Money } from "./money.ts";
+import { ddmm } from "../month/format.ts";
+import { signedMoney, type Money } from "./money.ts";
 
 export type Goal = Awaited<ReturnType<typeof listGoals>>[number];
 export type Movement = Goal["movements"][number];
@@ -31,6 +33,87 @@ export function railPct(goal: Goal): number {
   if (target <= 0n) return 0;
   const pct = (saved(goal) * 100n) / target;
   return Number(pct > 100n ? 100n : pct < 0n ? 0n : pct);
+}
+export function target(goal: Goal): bigint {
+  return big(goal.target_cents);
+}
+export function remaining(goal: Goal): bigint {
+  return reached(goal) ? 0n : target(goal) - saved(goal);
+}
+export function monthlyPlanned(goal: Goal): bigint | null {
+  return goal.current_plan ? big(goal.current_plan.planned_cents) : null;
+}
+// Inicial do nome pro badge do cartão — sem mapa de ícones por objetivo.
+export function initial(goal: Goal): string {
+  return goal.name.trim().charAt(0).toUpperCase() || "•";
+}
+
+// Nome de uma reserva nova ou editada — mesmo limite da coluna no banco.
+export function validateName(name: string): string {
+  const n = name.trim();
+  if (!n) return "Dê um nome para a reserva.";
+  if (n.length > 80) return "Use um nome mais curto (até 80 letras).";
+  return "";
+}
+
+// Líquido guardado só no mês de `today` — para comparar com o combinado do
+// mês (current_plan), distinto do total guardado desde sempre.
+export function monthSaved(goal: Goal, today: string): bigint {
+  const m = monthOf(today);
+  return sum(
+    goal.movements.filter((mv) => monthOf(mv.date) === m).map(signed),
+  );
+}
+
+// "Este mês": guardado / combinado, ou só o guardado sem combinado, ou "—".
+export function monthProgressText(
+  goal: Goal,
+  today: string,
+  money: Money,
+): string {
+  const planned = monthlyPlanned(goal);
+  const done = monthSaved(goal, today);
+  if (planned !== null) return `${money(done)} de ${money(planned)}`;
+  return done > 0n ? money(done) : "—";
+}
+
+// Veredito do ritmo: dá pra chegar na meta até o prazo? Sem prazo (ou já
+// alcançado/pausado) não há o que avaliar -> null, o cartão só não mostra.
+// Prefere a média real dos últimos meses; sem histórico (< 2 meses), cai pro
+// valor combinado para este mês — é o melhor sinal de intenção disponível.
+export function pace(goal: Goal, today: string): { tone: Tone; label: string } | null {
+  if (goal.status !== "active" || !goal.deadline_month || reached(goal))
+    return null;
+  const left = remaining(goal);
+  if (left <= 0n) return null;
+  const n = BigInt(
+    Math.max(1, monthsBetween(monthOf(today), monthOf(goal.deadline_month))),
+  );
+  const neededPerMonth = (left + n - 1n) / n;
+  const months = [...new Set(goal.movements.map((m) => monthOf(m.date)))];
+  const actual =
+    months.length >= 2
+      ? sum(goal.movements.filter((m) => m.kind === "deposit").map(signed)) /
+        BigInt(months.length)
+      : monthlyPlanned(goal);
+  if (actual === null)
+    return { tone: "neutral", label: "Combine um valor por mês para ver o ritmo" };
+  return actual >= neededPerMonth
+    ? { tone: "ok", label: "No ritmo para a meta" }
+    : { tone: "warn", label: "Abaixo do ritmo" };
+}
+
+// Uma linha de movimento (ícone, título, data e valor) — usada no preview
+// recente do cartão e dentro do histórico completo (GoalHistory).
+export function movementRow(m: Movement, money: Money): RowProps {
+  const tone = m.verified ? "ok" : "accent";
+  return {
+    icon: m.kind === "deposit" ? "↑" : "↓",
+    tone,
+    title: m.kind === "deposit" ? "Guardado" : "Retirada",
+    sub: `${ddmm(m.date)} · ${m.verified ? "confirmado no extrato" : "informado por você, aguardando o extrato"}`,
+    trail: { value: signedMoney(money, signed(m)), tone },
+  };
 }
 
 export function chip(goal: Goal): { tone: Tone; label: string } {

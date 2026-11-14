@@ -6,9 +6,15 @@ import type { Identity } from "./auth.ts";
 import { cents, dateOnly } from "../domain/finance.ts";
 import { UserError } from "./imports.ts";
 import {
+  allowedEventKinds,
+  loadSeriesContexts,
+  suggestForSeriesItems,
+  type ItemRecurrence,
+  type SeriesContext,
+} from "./recurrence-match.ts";
+import {
   loadCardCompetence,
   readCardEvents,
-  type CardEventRow,
 } from "./card-competence.ts";
 export type MonthlyItem = {
   id: string;
@@ -54,107 +60,29 @@ export const itemSchema = z
     notes: z.string().max(1000).default(""),
   })
   .strict();
-/**
- * Materializa itens de "Custos fixos" a partir dos gastos reais de categorias
- * marcadas como fixas (categories.fixed). Roda ao abrir o mês, é idempotente e
- * se recalcula a cada abertura:
- * - um item agregado por categoria fixa (soma das despesas do mês em BRL);
- * - derived=true, cost_type='fixed', category_id da categoria;
- * - NUNCA duplica um item que o usuário planejou à mão naquela categoria
- *   (se houver qualquer item não-derivado com aquele category_id, pula);
- * - os derivados anteriores não editados são apagados e recriados, então o
- *   valor acompanha os gastos. Editar um derivado tira o derived (saveItemTx),
- *   e a partir daí ele é tratado como manual e não é mais recalculado.
- * Só BRL, como o resto do planejamento. Receita/cartão ficam de fora.
- */
-async function deriveFixedItems(
-  tx: Transaction,
-  user: Identity,
-  month: string,
-  cardEvents: CardEventRow[],
-) {
-  const first = month + "-01";
-  await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
-    "derive-fixed:" + user.familyId + month,
-  ]);
-  // Recalcula: remove os derivados fixos ainda não tocados deste mês.
-  await tx.query(
-    "DELETE FROM monthly_items WHERE household_id=$1 AND month=$2 AND derived=true AND cost_type='fixed' AND event_id IS NULL",
-    [user.familyId, first],
-  );
-  // Gasto do mês por categoria fixa (despesa positiva em BRL), excluindo as
-  // categorias que já têm um item planejado à mão (não-derivado). Fora do
-  // cartão pela data; no cartão pela competência (mês de vencimento da fatura).
-  const allowed = new Map(
-    (
-      await tx.query<{ id: string; name: string }>(
-        `SELECT c.id,c.name FROM categories c
-         WHERE c.household_id=$1 AND c.fixed=true
-           AND NOT EXISTS (
-             SELECT 1 FROM monthly_items m
-             WHERE m.household_id=c.household_id AND m.month=$2 AND m.category_id=c.id
-               AND NOT m.archived AND m.derived=false
-           )`,
-        [user.familyId, first],
-      )
-    ).rows.map((c) => [c.id, c.name]),
-  );
-  const sums = new Map<string, bigint>();
-  const add = (category: string | null, amount: string) => {
-    if (category && allowed.has(category))
-      sums.set(category, (sums.get(category) ?? 0n) - BigInt(amount));
-  };
-  const outsideCard = (
-    await tx.query<{ category_id: string | null; amount_cents: string }>(
-      `SELECT e.category_id,e.amount_cents::text FROM economic_events e JOIN accounts a ON a.id=e.account_id
-       WHERE e.household_id=$1 AND a.kind<>'card' AND e.currency='BRL'
-         AND e.kind IN ('expense','fee','card_purchase')
-         AND e.transaction_date>=$2::date AND e.transaction_date<($2::date+interval '1 month')`,
-      [user.familyId, first],
-    )
-  ).rows;
-  for (const e of outsideCard) add(e.category_id, e.amount_cents);
-  for (const e of cardEvents)
-    if (
-      e.budget.month === month &&
-      ["expense", "fee", "card_purchase"].includes(e.kind)
-    )
-      add(e.category_id, e.amount_cents);
-  const rows = [...sums]
-    .filter(([, cents]) => cents > 0n)
-    .map(([category_id, cents]) => ({
-      category_id,
-      name: allowed.get(category_id)!,
-      cents: cents.toString(),
-    }));
-  for (const r of rows)
-    await tx.query(
-      `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,category_id,notes,created_by,cost_type,derived)
-       VALUES($1,$2,$3,$4,'expense','BRL',$5,$6,$7,$8,'fixed',true)`,
-      [
-        randomUUID(),
-        user.familyId,
-        first,
-        r.name,
-        r.cents,
-        r.category_id,
-        "Gerado automaticamente dos gastos desta categoria fixa.",
-        user.userId,
-      ],
-    );
-}
+const itemRecurrence = (
+  c: SeriesContext | undefined,
+): ItemRecurrence | null =>
+  c
+    ? {
+        id: c.id,
+        frequency: c.frequency,
+        every: c.every,
+        start_date: c.start_date,
+        occurrence_date: c.occurrence_date,
+      }
+    : null;
 export async function readRoutine(db: Database, user: Identity, month: string) {
   dateOnly(month + "-01");
   return asUser(db, user.userId, async (tx) => {
-    // Competência e eventos de cartão do mês, lidos UMA vez e reutilizados em
-    // deriveFixedItems (custos fixos) e nos candidatos a baixa do plano.
+    // Competência e eventos de cartão do mês, lidos UMA vez e reutilizados
+    // nos candidatos a baixa do plano.
     const cardCtx = await loadCardCompetence(tx, user.familyId);
     const cardEvents = await readCardEvents(tx, cardCtx, {
       familyId: user.familyId,
       month: month + "-01",
       currency: "BRL",
     });
-    await deriveFixedItems(tx, user, month, cardEvents);
     const items = (
       await tx.query<MonthlyItem>(
         `SELECT id,month::text,label,purpose,cost_type,currency,planned_cents::text,paid_cents::text,actual_reference_cents::text,status,due_date::text,paid_date::text,notes,source_note,source_line_id,category_id,event_id,derived,version FROM monthly_items WHERE household_id=$1 AND month=$2 AND NOT archived ORDER BY status='done',due_date NULLS LAST,label`,
@@ -171,7 +99,7 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
         note: string;
         bank_transaction_id: string | null;
       }>(
-        `SELECT r.receipt_mode,o.monthly_item_id,o.expected_date::text,b.transaction_date::text AS received_date,o.state,o.note,o.bank_transaction_id FROM income_occurrences o JOIN income_rules r ON r.id=o.rule_id LEFT JOIN bank_transactions b ON b.id=o.bank_transaction_id WHERE o.household_id=$1 AND o.budget_month=$2 AND r.enabled`,
+        `SELECT CASE r.date_rule WHEN 'fifth_business_day' THEN 'business_window' ELSE 'fixed' END AS receipt_mode,o.monthly_item_id,o.expected_date::text,b.transaction_date::text AS received_date,o.match_state AS state,o.match_note AS note,o.match_bank_transaction_id AS bank_transaction_id FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id LEFT JOIN bank_transactions b ON b.id=o.match_bank_transaction_id WHERE o.household_id=$1 AND i.month=$2 AND r.purpose='income' AND NOT r.paused AND NOT i.archived`,
         [user.familyId, month + "-01"],
       )
     ).rows;
@@ -184,7 +112,7 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
         kind: string;
         transaction_date: string;
       }>(
-        `SELECT e.id,e.description,e.amount_cents::text,e.currency,e.kind,e.transaction_date::text FROM economic_events e JOIN accounts a ON a.id=e.account_id WHERE e.household_id=$1 AND ((a.kind<>'card' AND e.transaction_date>=$2::date AND e.transaction_date<($2::date+interval '1 month')) OR e.id IN (SELECT b.event_id FROM income_occurrences o JOIN bank_transactions b ON b.id=o.bank_transaction_id WHERE o.household_id=$1 AND o.budget_month=$2))`,
+        `SELECT e.id,e.description,e.amount_cents::text,e.currency,e.kind,e.transaction_date::text FROM economic_events e JOIN accounts a ON a.id=e.account_id WHERE e.household_id=$1 AND ((a.kind<>'card' AND e.transaction_date>=$2::date AND e.transaction_date<($2::date+interval '1 month')) OR e.id IN (SELECT b.event_id FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id JOIN bank_transactions b ON b.id=o.match_bank_transaction_id WHERE o.household_id=$1 AND r.purpose='income' AND i.month=$2 AND NOT i.archived))`,
         [user.familyId, month + "-01"],
       )
     ).rows;
@@ -204,16 +132,30 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
         note: string;
         amount_cents: string | null;
       }>(
-        `SELECT r.label,o.expected_date::text,b.transaction_date::text AS received_date,o.budget_month::text,o.state,o.note,b.amount_cents::text FROM income_occurrences o JOIN income_rules r ON r.id=o.rule_id LEFT JOIN bank_transactions b ON b.id=o.bank_transaction_id WHERE o.household_id=$1 AND o.pay_month=$2 AND r.enabled AND o.budget_month<>o.pay_month`,
+        `SELECT r.label,o.expected_date::text,b.transaction_date::text AS received_date,i.month::text AS budget_month,o.match_state AS state,o.match_note AS note,b.amount_cents::text FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id LEFT JOIN bank_transactions b ON b.id=o.match_bank_transaction_id WHERE o.household_id=$1 AND date_trunc('month',o.occurrence_date)=$2::date AND r.purpose='income' AND NOT r.paused AND NOT i.archived AND i.month<>date_trunc('month',o.occurrence_date)::date`,
         [user.familyId, month + "-01"],
       )
     ).rows;
+    const seriesContexts = await loadSeriesContexts(
+      tx,
+      user.familyId,
+      items.map((i) => i.id),
+    );
+    const seriesSuggestions = await suggestForSeriesItems(
+      tx,
+      user.familyId,
+      month,
+      items.filter((i) => seriesContexts.has(i.id)),
+      seriesContexts,
+    );
     return {
       receipts,
       items: items.map((item) => ({
         ...item,
+        recurrence: itemRecurrence(seriesContexts.get(item.id)),
         funding: funding.find((f) => f.monthly_item_id === item.id),
-        candidates: candidates
+        candidates: (seriesSuggestions.get(item.id) ??
+          candidates
           .filter(
             (e) =>
               e.currency === item.currency &&
@@ -227,7 +169,7 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
                 ? -BigInt(e.amount_cents)
                 : BigInt(e.amount_cents)) === BigInt(item.planned_cents),
           )
-          .slice(0, 6),
+          .slice(0, 6)),
       })),
     };
   });
@@ -309,6 +251,7 @@ export async function checkItemTx(
       amount: z.string().nullable().default(null),
       date: z.string().nullable().default(null),
       event_id: z.uuid().nullable().default(null),
+      allow_other_account: z.boolean().optional(),
     })
     .strict()
     .parse(raw);
@@ -324,27 +267,31 @@ export async function checkItemTx(
   ).rows[0];
   if (!item || item.version !== input.version)
     throw new UserError("O item mudou no outro aparelho. Atualize sua lista.");
+  let otherAccountAllowed = false;
   if (input.event_id) {
     const event = (
-      await tx.query<{ currency: string; kind: string }>(
-        "SELECT currency,kind FROM economic_events WHERE household_id=$1 AND id=$2",
+      await tx.query<{ currency: string; kind: string; account_id: string }>(
+        "SELECT currency,kind,account_id FROM economic_events WHERE household_id=$1 AND id=$2",
         [user.familyId, input.event_id],
       )
     ).rows[0];
-    const allowed =
-      item.purpose === "income"
-        ? ["income", "yield"]
-        : item.purpose === "card"
-          ? ["card_payment"]
-          : item.purpose === "saving"
-            ? ["transfer", "investment_buy"]
-            : ["expense", "fee", "card_purchase"];
+    const series =
+      (await loadSeriesContexts(tx, user.familyId, [item.id])).get(item.id) ??
+      null;
+    const allowed = allowedEventKinds(item.purpose, series);
     if (
       !event ||
       event.currency !== item.currency ||
       !allowed.includes(event.kind)
     )
       throw new UserError("Esse movimento não corresponde ao compromisso.");
+    if (series?.account_id && event.account_id !== series.account_id) {
+      if (input.allow_other_account !== true)
+        throw new UserError(
+          "Esse movimento é de outra conta, diferente da prevista nesta conta fixa. Confirme se quer conciliar mesmo assim.",
+        );
+      otherAccountAllowed = true;
+    }
     const duplicate = await tx.query(
       "SELECT id FROM monthly_items WHERE household_id=$1 AND event_id=$2 AND id<>$3 AND NOT archived",
       [user.familyId, input.event_id, item.id],
@@ -371,6 +318,7 @@ export async function checkItemTx(
   await recordAudit(tx, user.familyId, user.userId, "routine.check", item.id, {
     status: input.status,
     no_new_financial_event: true,
+    ...(otherAccountAllowed ? { allow_other_account: true } : {}),
   });
   return { ok: true };
 }
@@ -395,7 +343,7 @@ export async function copyMonth(db: Database, user: Identity, raw: unknown) {
     if (
       (
         await tx.query(
-          `SELECT 1 FROM monthly_items m WHERE household_id=$1 AND month=$2 AND NOT archived AND NOT derived AND NOT (purpose='income' AND status='open' AND event_id IS NULL AND EXISTS(SELECT 1 FROM income_occurrences o WHERE o.household_id=m.household_id AND o.monthly_item_id=m.id)) LIMIT 1`,
+          `SELECT 1 FROM monthly_items m WHERE household_id=$1 AND month=$2 AND NOT archived AND NOT derived AND NOT EXISTS(SELECT 1 FROM recurrence_occurrences r JOIN recurrences s ON s.household_id=r.household_id AND s.id=r.recurrence_id WHERE r.household_id=m.household_id AND r.monthly_item_id=m.id AND s.purpose<>'income') AND NOT (purpose='income' AND status='open' AND event_id IS NULL AND EXISTS(SELECT 1 FROM recurrence_occurrences o JOIN recurrences s ON s.household_id=o.household_id AND s.id=o.recurrence_id WHERE o.household_id=m.household_id AND o.monthly_item_id=m.id AND s.purpose='income')) LIMIT 1`,
           [user.familyId, input.to + "-01"],
         )
       ).rows.length
@@ -405,7 +353,7 @@ export async function copyMonth(db: Database, user: Identity, raw: unknown) {
       );
     const items = (
       await tx.query<MonthlyItem>(
-        "SELECT *,due_date::text,planned_cents::text FROM monthly_items WHERE household_id=$1 AND month=$2 AND NOT archived",
+        "SELECT *,due_date::text,planned_cents::text FROM monthly_items m WHERE household_id=$1 AND month=$2 AND NOT archived AND NOT EXISTS(SELECT 1 FROM recurrence_occurrences o JOIN recurrences s ON s.household_id=o.household_id AND s.id=o.recurrence_id WHERE o.household_id=m.household_id AND o.monthly_item_id=m.id AND s.purpose<>'income')",
         [user.familyId, input.from + "-01"],
       )
     ).rows;
@@ -418,7 +366,7 @@ export async function copyMonth(db: Database, user: Identity, raw: unknown) {
     for (const i of items) {
       const forecast = (
         await tx.query(
-          `SELECT 1 FROM monthly_items m JOIN income_occurrences o ON o.monthly_item_id=m.id AND o.household_id=m.household_id WHERE m.household_id=$1 AND m.month=$2 AND upper(m.label)=upper($3) AND m.purpose=$4 AND NOT m.archived`,
+          `SELECT 1 FROM monthly_items m JOIN recurrence_occurrences o ON o.monthly_item_id=m.id AND o.household_id=m.household_id JOIN recurrences s ON s.household_id=o.household_id AND s.id=o.recurrence_id AND s.purpose='income' WHERE m.household_id=$1 AND m.month=$2 AND upper(m.label)=upper($3) AND m.purpose=$4 AND NOT m.archived`,
           [user.familyId, input.to + "-01", i.label, i.purpose],
         )
       ).rows.length;

@@ -11,7 +11,12 @@ import {
   saveEverydayWeekly,
 } from "../src/server/reserves.ts";
 import { addMovement, voidMovement } from "../src/server/reserve-movements.ts";
-import { saveGoalLocation } from "../src/server/reserve-goal.ts";
+import {
+  createGoal,
+  saveGoalLocation,
+  updateGoal,
+} from "../src/server/reserve-goal.ts";
+import { UserError } from "../src/server/imports.ts";
 import {
   cycleStatus,
   goalBalance,
@@ -261,6 +266,67 @@ test("leitor e outra família não escrevem nem leem", async () => {
       ]),
     );
     assert.equal(hacked.rows.length, 0);
+  } finally {
+    await db.close();
+  }
+});
+
+test("createGoal: nasce depois das existentes na prioridade, com meta e prazo", async () => {
+  const db = await openDatabase();
+  try {
+    const u = await family(db, "cria");
+    await firstGoal(db, u);
+    const { id } = await createGoal(db, u, {
+      name: "Viagem",
+      target: "2.000,00",
+      deadline_month: "2027-07",
+    });
+    const goals = await listGoals(db, u);
+    const created = goals.find((g) => g.id === id);
+    assert.equal(created?.name, "Viagem");
+    assert.equal(created?.target_cents, "200000");
+    assert.equal(created?.deadline_month, "2027-07-01");
+    assert.equal(created?.priority, 2, "entra depois da primeira reserva (prioridade 1)");
+
+    await assert.rejects(
+      createGoal(db, { ...u, role: "reader" }, { name: "x", target: "10,00", deadline_month: null }),
+      UserError,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("updateGoal: muda nome/meta/prazo com versão certa, recusa a errada", async () => {
+  const db = await openDatabase();
+  try {
+    const u = await family(db, "edita");
+    const goal = await firstGoal(db, u);
+    const [before] = await listGoals(db, u);
+
+    await assert.rejects(
+      updateGoal(db, u, {
+        goal_id: goal,
+        name: "Nova",
+        target: "600,00",
+        deadline_month: null,
+        version: before.version + 5,
+      }),
+      UserError,
+    );
+
+    const saved = await updateGoal(db, u, {
+      goal_id: goal,
+      name: "Carro",
+      target: "900,00",
+      deadline_month: "2027-01",
+      version: before.version,
+    });
+    assert.equal(saved.version, before.version + 1);
+    const [after] = await listGoals(db, u);
+    assert.equal(after.name, "Carro");
+    assert.equal(after.target_cents, "90000");
+    assert.equal(after.deadline_month, "2027-01-01");
   } finally {
     await db.close();
   }

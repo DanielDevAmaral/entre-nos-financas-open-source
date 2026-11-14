@@ -9,15 +9,12 @@ import {
   identity,
   type Identity,
 } from "../src/server/auth.ts";
-import {
-  readProjection,
-  toProjectionWire,
-  type ProjectionReport,
-} from "../src/server/projection.ts";
+import { readProjection, type ProjectionReport } from "../src/server/projection.ts";
+import { createRecurrence } from "../src/server/recurrence-series.ts";
 
-// F0c ligada ao coletor: recorrências detectadas no histórico viram fluxos
-// rec: em readProjection. Banco PGlite em memória; "hoje" fixo em 2026-11-09.
-// Janela de detecção: ago, set e out de 2026. Horizonte: 2026-11 e 2026-12.
+// 4a: a projeção NÃO prevê mais gasto pelo histórico (detectRecurrences saiu).
+// As contas fixas entram só como itens planejados das séries. Banco PGlite em
+// memória; "hoje" fixo em 2026-11-09; histórico em ago, set e out de 2026.
 const TODAY = "2026-11-09";
 
 let db: PGlite;
@@ -26,6 +23,7 @@ let bank: string;
 let card: string;
 const cat: Record<string, string> = {};
 let report: ProjectionReport;
+let seriesItem: string;
 
 async function run(sql: string, params: unknown[] = []) {
   return asUser(db, u.userId, (tx) => tx.query(sql, params));
@@ -133,80 +131,36 @@ before(async () => {
   await category("Assinaturas", true);
   await category("Moradia fixa", false, true);
   await category("Saude", true);
-  await category("Lazer", false);
 
-  // (i) 2 de 3 meses, essencial.
-  await monthly(bank, "expense", "AGUA SABESP", "12", 8000, "Moradia fixa", [
-    "2026-09",
-    "2026-10",
-  ]);
-  // (ii) categoria não recorrente nunca vira.
-  await monthly(bank, "expense", "RESTAURANTE XYZ", "15", 9000, "Lazer");
-  // (iii) dismiss e confirm.
-  await monthly(bank, "expense", "SPOTIFY", "10", 2000, "Assinaturas");
+  // Antes da 4a, estes históricos virariam fluxos rec: (categoria essencial/fixa
+  // ou "sim" na sugestão). Agora nenhum deles prevê nada sozinho.
+  await monthly(bank, "expense", "AGUA SABESP", "12", 8000, "Moradia fixa", ["2026-09", "2026-10"]);
   await monthly(bank, "expense", "HBO MAX", "11", 3000, "Assinaturas");
-  for (const [m, d] of [
-    ["SPOTIFY", "dismiss"],
-    ["HBO MAX", "confirm"],
-  ])
-    await run(
-      "INSERT INTO recurrence_decisions(household_id,scope,merchant_key,decision,decided_by) VALUES($1,'cash',$2,$3,$4)",
-      [u.familyId, m, d, u.userId],
-    );
-  // (iv) item do plano na mesma categoria suprime só o mês do item.
-  await monthly(bank, "expense", "ACADEMIA SMART", "20", 15000, "Saude");
   await run(
-    `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,category_id,status,created_by)
-     VALUES($1,$2,'2026-11-01','Plano de saúde','expense','BRL',50000,$3,'open',$4)`,
-    [randomUUID(), u.familyId, cat["Saude"], u.userId],
-  );
-  // (v) cartão: compra dia 10 cai no vencimento da fatura (05 do mês seguinte).
-  await monthly(card, "card_purchase", "SEGURO CELULAR", "10", 4000, "Assinaturas");
-  // (vi) já ocorrido no mês atual não reprojeta nov; dez continua.
-  await monthly(bank, "expense", "GAS ENCANADO", "05", 6000, "Moradia fixa", [
-    "2026-08",
-    "2026-09",
-    "2026-10",
-    "2026-11",
-  ]);
-
-  // (vii) saída pendente do banco no mesmo lojista+mês: só suprime se o valor
-  // for parecido (±20%) com a previsão.
-  const connection = randomUUID();
-  const bankAccount = randomUUID();
-  await run(
-    "INSERT INTO bank_credentials(household_id,user_id,sealed) VALUES($1,$2,'synthetic')",
+    "INSERT INTO recurrence_decisions(household_id,scope,merchant_key,decision,decided_by) VALUES($1,'cash','HBO MAX','confirm',$2)",
     [u.familyId, u.userId],
   );
-  await run(
-    `INSERT INTO bank_connections(id,household_id,user_id,item_id,label,owner_label,start_date) VALUES($1,$2,$3,$4,'Teste','Teste','2026-01-01')`,
-    [connection, u.familyId, u.userId, randomUUID()],
-  );
-  await run(
-    `INSERT INTO bank_accounts(id,household_id,connection_id,remote_id,label,currency,account_type,local_account_id) VALUES($1,$2,$3,$4,'Conta','BRL','BANK',$5)`,
-    [bankAccount, u.familyId, connection, randomUUID(), bank],
-  );
-  for (const [merchant, pendingCents] of [
-    ["PILATES IGUAL", 9900],
-    ["PILATES PROXIMO", 10500],
-    ["PILATES DIFERENTE", 3000],
-  ] as const) {
-    // Assinaturas: sem item de plano em nov, para isolar a regra do pendente.
-    await monthly(bank, "expense", merchant, "18", 9900, "Assinaturas");
+  await monthly(card, "card_purchase", "SEGURO CELULAR", "10", 4000, "Assinaturas");
+
+  // Conta fixa de verdade: série de despesa, com o histórico do mesmo lojista.
+  await monthly(bank, "expense", "ACADEMIA SMART", "20", 15000, "Saude");
+  await createRecurrence(db, u, {
+    purpose: "expense",
+    label: "Academia",
+    category_id: cat["Saude"],
+    expected_cents: 15000,
+    frequency: "month",
+    start_date: "2026-11-20",
+    match_text: "ACADEMIA SMART",
+    today: TODAY,
+  });
+  const item = (
     await run(
-      `INSERT INTO bank_transactions(id,household_id,bank_account_id,local_account_id,remote_id,transaction_date,description,amount_cents,currency,provider_status,payload_hash,last_seen_run) VALUES($1,$2,$3,$4,$5,'2026-11-18',$6,$7,'BRL','PENDING','synthetic',$8)`,
-      [
-        randomUUID(),
-        u.familyId,
-        bankAccount,
-        bank,
-        randomUUID(),
-        merchant,
-        -pendingCents,
-        randomUUID(),
-      ],
-    );
-  }
+      "SELECT id FROM monthly_items WHERE household_id=$1 AND label='Academia' AND month='2026-11-01'",
+      [u.familyId],
+    )
+  ).rows[0] as { id: string };
+  seriesItem = item.id;
 
   report = await readProjection(db, u, { today: TODAY });
 });
@@ -215,75 +169,28 @@ after(async () => {
   await db?.close();
 });
 
-test("gasto em 2 de 3 meses de categoria essencial/fixa vira fluxo rec: no mês seguinte", () => {
-  const f = flow("rec:cash:AGUA SABESP:2026-11");
-  assert.ok(f, "fluxo de novembro");
-  assert.equal(f.direction, "out");
-  assert.equal(f.quality, "estimated");
-  assert.equal(f.nom.cents, 8000n);
-  assert.equal(f.nom.date, "2026-11-12");
-  assert.ok(flow("rec:cash:AGUA SABESP:2026-12"), "fluxo de dezembro");
-  const wire = toProjectionWire(report).flows.find(
-    (x) => x.key === "rec:cash:AGUA SABESP:2026-11",
-  );
-  assert.equal(wire?.label, "Agua Sabesp");
-  assert.equal(wire?.category, "Moradia fixa");
-});
-
-test("categoria não recorrente não vira fluxo", () => {
+test("4a: histórico de categoria essencial/fixa ou 'sim' na sugestão não gera previsão nenhuma", () => {
   assert.equal(
-    report.flows.some((f) => f.key.includes("RESTAURANTE")),
+    report.flows.some((f) => f.key.startsWith("rec:")),
+    false,
+  );
+  assert.equal(flow("rec:cash:AGUA SABESP:2026-11"), undefined);
+  assert.equal(flow("rec:cash:HBO MAX:2026-11"), undefined);
+  assert.equal(flow(`rec:${card}:SEGURO CELULAR:2026-11`), undefined);
+  assert.equal(
+    report.gaps.some((g) => g.key.startsWith("rec:")),
     false,
   );
 });
 
-test("dismiss remove e confirm vira structural, sem lacuna", () => {
+test("4a: a ocorrência da série entra como saída uma única vez, mesmo com o histórico do lojista", () => {
+  const matches = report.flows.filter((f) => f.key === `item:${seriesItem}`);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].nom.cents, 15000n);
+  assert.equal(matches[0].nom.date, "2026-11-20");
   assert.equal(
-    report.flows.some((f) => f.key.includes("SPOTIFY")),
+    report.flows.some((f) => f.key.includes("ACADEMIA SMART")),
     false,
+    "nenhuma previsão paralela pelo texto do extrato",
   );
-  const confirmed = flow("rec:cash:HBO MAX:2026-11");
-  assert.equal(confirmed?.quality, "structural");
-  assert.equal(
-    report.gaps.some((g) => g.key === "rec:cash:HBO MAX:2026-11"),
-    false,
-  );
-  const estimated = report.gaps.some((g) =>
-    g.key.startsWith("rec:cash:AGUA SABESP"),
-  );
-  assert.ok(estimated, "recorrência estimada vira lacuna");
-});
-
-test("item do plano na mesma categoria suprime a recorrência naquele mês", () => {
-  assert.equal(flow("rec:cash:ACADEMIA SMART:2026-11"), undefined);
-  assert.ok(flow("rec:cash:ACADEMIA SMART:2026-12"), "outro mês segue");
-});
-
-test("recorrência de cartão cai no vencimento da fatura", () => {
-  const nov = flow(`rec:${card}:SEGURO CELULAR:2026-11`);
-  assert.equal(nov?.nom.date, "2026-12-05");
-  assert.equal(nov?.cons.date, "2026-12-05");
-  const dez = flow(`rec:${card}:SEGURO CELULAR:2026-12`);
-  assert.equal(dez?.nom.date, "2027-01-05");
-});
-
-test("gasto já ocorrido no mês atual não reprojeta", () => {
-  assert.equal(flow("rec:cash:GAS ENCANADO:2026-11"), undefined);
-  assert.ok(flow("rec:cash:GAS ENCANADO:2026-12"));
-});
-
-test("pendente do mesmo lojista com valor parecido suprime a previsão do mês", () => {
-  assert.equal(flow("rec:cash:PILATES IGUAL:2026-11"), undefined);
-  assert.equal(flow("rec:cash:PILATES PROXIMO:2026-11"), undefined);
-  assert.ok(flow("rec:cash:PILATES IGUAL:2026-12"), "outro mês segue");
-});
-
-test("pendente do mesmo lojista com valor bem diferente não suprime a previsão", () => {
-  const f = flow("rec:cash:PILATES DIFERENTE:2026-11");
-  assert.ok(f, "previsão permanece");
-  assert.equal(f.nom.cents, 9900n);
-});
-
-test("sem pendente do lojista a previsão continua", () => {
-  assert.ok(flow("rec:cash:AGUA SABESP:2026-11"));
 });

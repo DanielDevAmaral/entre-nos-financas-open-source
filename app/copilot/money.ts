@@ -18,6 +18,13 @@ export function apiAmount(cents: bigint): string {
   return `${cents / 100n},${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
+// Centavos -> texto pro campo de um formulário, com milhar ("1.500,00") —
+// o mesmo formato que parseAmount aceita de volta.
+export function amountInput(cents: bigint): string {
+  const whole = (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${whole},${(cents % 100n).toString().padStart(2, "0")}`;
+}
+
 // Cores fixas por posição do objetivo, matizes alternados (tokens do tema).
 export const GOAL_COLORS = [
   "var(--family-cat-4)",

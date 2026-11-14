@@ -6,6 +6,8 @@ import {
   history,
   insight,
   lastDeclared,
+  monthProgressText,
+  pace,
   parseAmount,
   pendingText,
   railPct,
@@ -155,4 +157,58 @@ test("parseAmount: valida sem converter em silêncio", () => {
 
 test("ocultar valores esconde o dinheiro", () => {
   assert.equal(moneyOf(true)(5000n), "••••");
+});
+
+test("pace: ritmo atual abaixo do necessário até o prazo", () => {
+  const g = goal(
+    [mv("2026-09-06", 200), mv("2026-10-06", 200)],
+    { target_cents: "300000", deadline_month: "2027-07-01" },
+  );
+  assert.deepEqual(pace(g, TODAY), { tone: "warn", label: "Abaixo do ritmo" });
+});
+
+test("pace: média cobre o necessário até o prazo", () => {
+  const g = goal(
+    [mv("2026-09-06", 400), mv("2026-10-06", 400)],
+    { target_cents: "300000", deadline_month: "2027-07-01" },
+  );
+  assert.deepEqual(pace(g, TODAY), { tone: "ok", label: "No ritmo para a meta" });
+});
+
+test("pace: sem prazo não há o que avaliar", () => {
+  const g = goal(SEP_OCT);
+  assert.equal(pace(g, TODAY), null);
+});
+
+test("pace: pouco histórico cai para o valor combinado do mês", () => {
+  const g = goal([mv("2026-11-06", 50)], {
+    target_cents: "300000",
+    deadline_month: "2027-07-01",
+    current_plan: { id: "p1", goal_id: "g", month: "2026-11-01", planned_cents: "40000" },
+  });
+  assert.deepEqual(pace(g, TODAY), { tone: "ok", label: "No ritmo para a meta" });
+});
+
+test("pace: pouco histórico e sem plano combinado pede um valor por mês", () => {
+  const g = goal([mv("2026-11-06", 50)], {
+    target_cents: "300000",
+    deadline_month: "2027-07-01",
+  });
+  assert.deepEqual(pace(g, TODAY), {
+    tone: "neutral",
+    label: "Combine um valor por mês para ver o ritmo",
+  });
+});
+
+test("monthProgressText: guardado do mês contra o combinado, só o guardado, ou travessão", () => {
+  const withPlan = goal([mv("2026-11-06", 50)], {
+    current_plan: { id: "p1", goal_id: "g", month: "2026-11-01", planned_cents: "15000" },
+  });
+  assert.equal(monthProgressText(withPlan, TODAY, money), "R$ 50,00 de R$ 150,00");
+
+  const noPlanButSaved = goal([mv("2026-11-06", 50)]);
+  assert.equal(monthProgressText(noPlanButSaved, TODAY, money), "R$ 50,00");
+
+  const nothingThisMonth = goal([mv("2026-09-06", 50)]);
+  assert.equal(monthProgressText(nothingThisMonth, TODAY, money), "—");
 });

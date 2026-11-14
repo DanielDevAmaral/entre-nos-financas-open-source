@@ -15,7 +15,7 @@ export type MonthBlockId = "upcoming" | "pending" | "path" | "composition";
 type MonthBlockEntry = { label: string; Component: (p: MonthBlockProps) => ReactNode };
 
 export const MONTH_BLOCKS = {
-  composition: { label: "Composição das saídas", Component: CompositionBlock },
+  composition: { label: "Saídas por categoria", Component: CompositionBlock },
   upcoming: { label: "Vem aí", Component: UpcomingBlock },
   pending: { label: "Precisa de você", Component: PendingBlock },
   path: { label: "Caminho do saldo", Component: PathBlock },

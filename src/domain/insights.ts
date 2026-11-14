@@ -10,6 +10,8 @@ export type Spend = {
   cents: bigint;
   merchant: string;
   categoryName: string | null;
+  // Evento que originou o gasto (null para lançamento do banco ainda pendente).
+  eventId?: string | null;
 };
 
 const sum = (l: readonly bigint[]) => l.reduce((a, b) => a + b, 0n);
@@ -62,7 +64,7 @@ export function categoryPeriods(spend: readonly Spend[], today: string) {
   const quarterFrom = shiftMonth(month, -3);
   const sorted = (m: Map<string, bigint>, prev?: Map<string, bigint>): CategoryRow[] =>
     [...m]
-      .filter(([, cents]) => cents > 0n)
+      .filter(([, cents]) => cents !== 0n)
       .map(([name, cents]) => ({ name, cents, prev: prev ? (prev.get(name) ?? 0n) : null }))
       .sort((a, b) => (a.cents < b.cents ? 1 : a.cents > b.cents ? -1 : 0));
   return {
@@ -77,16 +79,17 @@ export function categoryPeriods(spend: readonly Spend[], today: string) {
   };
 }
 
-// Fixo x dia a dia do mês: fixo = categoria marcada como fixa.
+// Fixo x dia a dia do mês: fixo = gasto cujo evento é conta fixa (conciliado
+// a uma série de despesa; ver server/fixed-events.ts).
 export function fixedSplit(
   spend: readonly Spend[],
-  p: { month: string; fixed: ReadonlySet<string> },
+  p: { month: string; fixedEvents: ReadonlySet<string> },
 ) {
   let fixed = 0n;
   let everyday = 0n;
   for (const r of spend) {
     if (monthOf(r.date) !== p.month) continue;
-    if (r.categoryName !== null && p.fixed.has(r.categoryName)) fixed += r.cents;
+    if (r.eventId != null && p.fixedEvents.has(r.eventId)) fixed += r.cents;
     else everyday += r.cents;
   }
   return { fixed, everyday };

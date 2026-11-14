@@ -5,7 +5,7 @@ import { ProfileCard } from "../profile-card";
 import { PreferencesPanel } from "../family-personalization";
 import { FamilyAdministration } from "../family-administration";
 import { BankPanel } from "../family-banks";
-import { CategoryFixedList } from "../category-fixed-list.tsx";
+import { FixedOverviewCard } from "../fixed/overview/fixed-overview-card";
 import { NotificationsPanel } from "../family-notifications";
 import { InstallApp } from "../mobile";
 import { ActionBanner } from "../shell/action-banner";
@@ -21,7 +21,7 @@ import { formValues } from "../lib/form.ts";
 const BANK_HASHES = ["#family-banks", "#bank-onboarding", "#bank-review-title"];
 
 /**
- * Nosso espaço: perfil, casal, bancos, categorias fixas, avisos, privacidade e
+ * Nosso espaço: perfil, casal, bancos, contas fixas, avisos, privacidade e
  * instalação. Abre o cartão pedido em `?painel=` (e a conta em `?conta=`); o
  * link antigo com #family-banks também abre os bancos.
  */
@@ -162,30 +162,19 @@ export function SpaceScreen() {
                 <PeriodLoading error={period.error} onRetry={period.reload} />
               )}
             </ProfileCard>
-            {!session.reader && (
-              <ProfileCard
-                title="Categorias fixas"
-                description="Quais categorias são custo fixo"
-                expanded={profilePanel === "fixed"}
-                onToggle={() => toggleProfile("fixed")}
-              >
-                <section className="family-card">
-                  <p className="fine">
-                    Categoria fixa: todo gasto dela entra em custos fixos e fica
-                    fora do dia a dia. Para ver os movimentos, use o filtro
-                    “Fixas” em Movimentos.
-                  </p>
-                  {data ? (
-                    <CategoryFixedList
-                      categories={data.state.categories}
-                      onChanged={() => void period.reload()}
-                    />
-                  ) : (
-                    <PeriodLoading error={period.error} onRetry={period.reload} />
-                  )}
-                </section>
-              </ProfileCard>
-            )}
+            <ProfileCard
+              title="Contas fixas"
+              description="O que se repete todo mês, em um lugar só"
+              expanded={profilePanel === "fixed"}
+              onToggle={() => toggleProfile("fixed")}
+            >
+              <FixedOverviewCard
+                open={profilePanel === "fixed"}
+                month={period.month}
+                data={data}
+                reloadPeriod={period.reload}
+              />
+            </ProfileCard>
             <ProfileCard
               title="Notificações"
               description="Lembretes e avisos nos seus aparelhos"

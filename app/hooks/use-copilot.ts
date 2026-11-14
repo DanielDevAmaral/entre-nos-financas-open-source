@@ -28,7 +28,16 @@ export type CopilotWrite =
       version: number;
     }
   | { kind: "plan"; goal_id: string; planned: string; version_of?: string }
-  | { kind: "margin"; amount: string | null };
+  | { kind: "margin"; amount: string | null }
+  | { kind: "goal_create"; name: string; target: string; deadline_month: string | null }
+  | {
+      kind: "goal_update";
+      goal_id: string;
+      name: string;
+      target: string;
+      deadline_month: string | null;
+      version: number;
+    };
 
 export function useCopilot(today: string) {
   const month = today.slice(0, 7);
@@ -77,6 +86,20 @@ export function useCopilot(today: string) {
         });
       else if (w.kind === "margin")
         await api("reserves/margin", { amount: w.amount });
+      else if (w.kind === "goal_create")
+        await api("reserves/create", {
+          name: w.name,
+          target: w.target,
+          deadline_month: w.deadline_month,
+        });
+      else if (w.kind === "goal_update")
+        await api("reserves/update", {
+          goal_id: w.goal_id,
+          name: w.name,
+          target: w.target,
+          deadline_month: w.deadline_month,
+          version: w.version,
+        });
       else if (w.kind === "plan")
         await api("reserves/plan", {
           goal_id: w.goal_id,

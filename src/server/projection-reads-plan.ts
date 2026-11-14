@@ -5,6 +5,7 @@ import type {
   ScheduledInput,
 } from "../domain/projection-cash.ts";
 import { includedInCashSql } from "./projection-reads.ts";
+import { loadSeriesContexts } from "./recurrence-match.ts";
 
 // F1a do Copiloto (leituras do plano): itens do plano, recebimentos previstos e
 // saídas agendadas. Toda leitura é por família (RLS cuida do escopo); nada aqui
@@ -42,9 +43,19 @@ export async function readItems(
       [familyId, months],
     )
   ).rows;
+  // Despesa de série em conta de cartão é a mesma obrigação da fatura: passa ao
+  // caminho do cartão (reconcileCardPlan) só aqui; monthly_items.purpose não muda.
+  const seriesContexts = await loadSeriesContexts(
+    tx,
+    familyId,
+    rows.filter((r) => r.purpose === "expense").map((r) => r.id),
+  );
   return rows.map((r) => ({
     id: r.id,
-    purpose: r.purpose,
+    purpose:
+      r.purpose === "expense" && seriesContexts.get(r.id)?.card === true
+        ? "card"
+        : r.purpose,
     planned: r.planned_cents === null ? null : BigInt(r.planned_cents),
     paid: r.paid_cents === null ? null : BigInt(r.paid_cents),
     status: r.status,
@@ -55,9 +66,9 @@ export async function readItems(
   }));
 }
 
-// Recebimentos previstos (income_occurrences) futuros/pendentes -> ReceiptInput[].
-// detected = já casado com movimento do banco (state='detected'); reconcile
-// ignora os detectados. windowEnd fecha a janela do modo business_window.
+// Recebimentos previstos (ocorrências de entrada) futuros/pendentes -> ReceiptInput[].
+// detected = já casado com movimento do banco (match_state='detected'); reconcile
+// ignora os detectados. windowEnd fecha a janela da regra de quinto dia útil.
 export async function readReceipts(
   tx: Transaction,
   familyId: string,
@@ -71,12 +82,13 @@ export async function readReceipts(
       detected: boolean;
       expected_cents: string;
     }>(
-      `SELECT o.id,o.expected_date::text,o.state='detected' AS detected,r.expected_cents::text,
-        CASE WHEN r.receipt_mode='business_window'
+      `SELECT o.id,o.expected_date::text,o.match_state='detected' AS detected,r.expected_cents::text,
+        CASE WHEN r.date_rule='fifth_business_day'
           THEN (o.expected_date+interval '2 days')::date::text ELSE NULL END AS window_end
-       FROM income_occurrences o JOIN income_rules r ON r.id=o.rule_id
-       WHERE o.household_id=$1 AND r.enabled
-         AND (o.state<>'detected' AND o.expected_date>=$2::date-interval '7 days')`,
+       FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
+       JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id
+       WHERE o.household_id=$1 AND r.purpose='income' AND NOT r.paused AND NOT i.archived
+         AND (o.match_state<>'detected' AND o.expected_date>=$2::date-interval '7 days')`,
       [familyId, today],
     )
   ).rows;

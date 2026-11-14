@@ -14,6 +14,7 @@ import {
   toProjectionWire,
 } from "../src/server/projection.ts";
 import { stalenessFrom } from "../src/server/projection-reads-cash.ts";
+import { seedIncomeOccurrence, seedIncomeSeries } from "./income-seed.ts";
 
 // F1a do Copiloto: o coletor readProjection lê o banco da família e monta a
 // entrada do motor puro. Banco PGlite em memória (openDatabase sem diretório).
@@ -114,23 +115,27 @@ before(async () => {
   );
 
   // Recebimento previsto futuro (salário dia 20), planejado.
-  const ruleId = randomUUID();
-  await run(
-    `INSERT INTO income_rules(id,household_id,account_id,label,match_text,day,expected_cents,effective_month,created_by)
-     VALUES($1,$2,$3,'Salário','SALARIO',20,600000,'2026-01-01',$4)`,
-    [ruleId, a.familyId, bank, a.userId],
-  );
+  const ruleId = await seedIncomeSeries(run, {
+    familyId: a.familyId,
+    userId: a.userId,
+    accountId: bank,
+    day: 20,
+    cents: 600000,
+  });
   const incomeItem = randomUUID();
   await run(
     `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,status,created_by)
      VALUES($1,$2,'2026-11-01','Salário','income','BRL',600000,'open',$3)`,
     [incomeItem, a.familyId, a.userId],
   );
-  await run(
-    `INSERT INTO income_occurrences(id,household_id,rule_id,pay_month,expected_date,budget_month,monthly_item_id,state)
-     VALUES($1,$2,$3,'2026-11-01','2026-11-20','2026-11-01',$4,'planned')`,
-    [randomUUID(), a.familyId, ruleId, incomeItem],
-  );
+  await seedIncomeOccurrence(run, {
+    familyId: a.familyId,
+    recurrenceId: ruleId,
+    itemId: incomeItem,
+    occurrenceDate: "2026-11-20",
+    expectedDate: "2026-11-20",
+    state: "planned",
+  });
 });
 
 after(async () => {

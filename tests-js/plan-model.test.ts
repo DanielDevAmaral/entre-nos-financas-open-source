@@ -1,14 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Data, MonthItem } from "../app/hooks/use-month-data.ts";
+import type { MonthItem } from "../app/hooks/use-month-data.ts";
 import {
   PLAN_GROUPS,
   itemStatusText,
   itemsInGroup,
+  paidWithoutEntryCents,
   plannedTotal,
 } from "../app/month/plan-model.ts";
-
-type Categories = Data["state"]["categories"];
 
 function item(over: Partial<MonthItem>): MonthItem {
   return {
@@ -35,10 +34,6 @@ function item(over: Partial<MonthItem>): MonthItem {
   } as MonthItem;
 }
 
-function categories(list: { id: string; name: string; fixed: boolean }[]) {
-  return list as unknown as Categories;
-}
-
 test("PLAN_GROUPS: quatro grupos na ordem da tela", () => {
   assert.deepEqual(
     PLAN_GROUPS.map((g) => g.id),
@@ -46,26 +41,23 @@ test("PLAN_GROUPS: quatro grupos na ordem da tela", () => {
   );
 });
 
-test("itemsInGroup: classifica por propósito, tipo de custo e categoria fixa", () => {
-  const cats = categories([
-    { id: "c-fixa", name: "Outros", fixed: true },
-    { id: "c-moradia", name: "Moradia", fixed: false },
-    { id: "c-mercado", name: "Mercado", fixed: false },
-  ]);
+test("4a: itemsInGroup classifica por propósito, série e tipo legado, nunca por categoria", () => {
   const list = [
     item({ id: "salario", purpose: "income" }),
     item({ id: "reserva", purpose: "saving" }),
     item({ id: "explicito", cost_type: "variable", category_id: "c-fixa" }),
+    item({ id: "legado", cost_type: "fixed" }),
     item({ id: "cat-fixa", category_id: "c-fixa" }),
     item({ id: "moradia", category_id: "c-moradia" }),
     item({ id: "mercado", category_id: "c-mercado" }),
+    item({ id: "serie", recurrence: { id: "r1" } } as Partial<MonthItem>),
   ];
   const ids = (g: (typeof PLAN_GROUPS)[number]["id"]) =>
-    itemsInGroup(list, cats, g).map((i) => i.id);
+    itemsInGroup(list, g).map((i) => i.id);
   assert.deepEqual(ids("income"), ["salario"]);
   assert.deepEqual(ids("saving"), ["reserva"]);
-  assert.deepEqual(ids("fixed"), ["cat-fixa", "moradia"]);
-  assert.deepEqual(ids("variable"), ["explicito", "mercado"]);
+  assert.deepEqual(ids("fixed"), ["legado", "serie"]);
+  assert.deepEqual(ids("variable"), ["explicito", "cat-fixa", "moradia", "mercado"]);
 });
 
 test("plannedTotal: planned_cents nulo conta como zero", () => {
@@ -131,4 +123,16 @@ test("itemStatusText: benefício ganha sufixo", () => {
     itemStatusText(item({ purpose: "benefit", status: "done" }), today),
     "Pago · Benefício",
   );
+});
+
+test("paidWithoutEntryCents: pago ou parcial sem evento aparece; com evento, aberto, derivado e entrada não", () => {
+  assert.equal(paidWithoutEntryCents(item({ status: "partial", paid_cents: "600" })), 600n);
+  assert.equal(paidWithoutEntryCents(item({ status: "done", paid_cents: "1500" })), 1500n);
+  assert.equal(paidWithoutEntryCents(item({ status: "done", paid_cents: null })), 1000n);
+  assert.equal(paidWithoutEntryCents(item({ purpose: "benefit", status: "done", paid_cents: "300" })), 300n);
+  assert.equal(paidWithoutEntryCents(item({ status: "done", paid_cents: "1000", event_id: "e1" })), 0n);
+  assert.equal(paidWithoutEntryCents(item({ status: "open" })), 0n);
+  assert.equal(paidWithoutEntryCents(item({ status: "done", derived: true })), 0n);
+  assert.equal(paidWithoutEntryCents(item({ purpose: "income", status: "done", paid_cents: "1000" })), 0n);
+  assert.equal(paidWithoutEntryCents(item({ purpose: "card", status: "done", paid_cents: "1000" })), 0n);
 });

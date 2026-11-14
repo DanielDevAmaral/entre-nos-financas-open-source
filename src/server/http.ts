@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server.js";
+import { mockMoney } from "./mock-numbers.ts";
 import { UserError } from "./imports.ts";
 import { deployment } from "./deployment.ts";
 export class HttpError extends UserError {
@@ -93,9 +94,10 @@ export function assertCronHost(request: Request): void {
 }
 export function json(data: unknown, status = 200): NextResponse {
   return new NextResponse(
-    JSON.stringify(data, (_key, value) =>
-      typeof value === "bigint" ? value.toString() : value,
-    ),
+    JSON.stringify(data, (key, value) => {
+      const mocked = mockMoney(key, value);
+      return typeof mocked === "bigint" ? mocked.toString() : mocked;
+    }),
     {
       status,
       headers: {

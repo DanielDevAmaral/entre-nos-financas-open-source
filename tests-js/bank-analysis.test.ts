@@ -222,12 +222,12 @@ test("income automation reuses the plan, remains open and is idempotent; readers
       password: "Ficticia!2026abcd",
     });
     const visible = await asUser(db, outsider, (tx) =>
-      tx.query("SELECT id FROM income_rules"),
+      tx.query("SELECT id FROM recurrences"),
     );
     assert.equal(visible.rows.length, 0);
     const changed = await asUser(db, outsider, (tx) =>
       tx.query(
-        `UPDATE income_rules SET enabled=false WHERE household_id=$1 RETURNING id`,
+        `UPDATE recurrences SET paused=true WHERE household_id=$1 RETURNING id`,
         [family],
       ),
     );
@@ -235,8 +235,8 @@ test("income automation reuses the plan, remains open and is idempotent; readers
     await assert.rejects(
       asUser(db, outsider, (tx) =>
         tx.query(
-          `INSERT INTO income_rules(id,household_id,account_id,label,match_text,day,expected_cents,effective_month,created_by) VALUES($1,$2,$3,'Fora','FORA',25,1,$4,$5)`,
-          [randomUUID(), family, account, current + "-01", outsider],
+          `INSERT INTO recurrences(id,household_id,purpose,label,account_id,expected_cents,frequency,every,start_date,date_rule,match_text,created_by) VALUES($1,$2,'income','Fora',$3,1,'month',1,$4,'weekend_to_friday','FORA',$5)`,
+          [randomUUID(), family, account, current + "-25", outsider],
         ),
       ),
     );
@@ -307,11 +307,11 @@ test("income automation reuses the plan, remains open and is idempotent; readers
     assert.ok(copied.some((i) => i.label === "Conta de teste"));
     await assert.rejects(copyMonth(db, u, { from: budget, to: target }));
     const before = (
-      await db.query("SELECT * FROM income_occurrences ORDER BY id")
+      await db.query("SELECT * FROM recurrence_occurrences ORDER BY id")
     ).rows;
     await analyzeBanks(db, u);
     assert.deepEqual(
-      (await db.query("SELECT * FROM income_occurrences ORDER BY id")).rows,
+      (await db.query("SELECT * FROM recurrence_occurrences ORDER BY id")).rows,
       before,
     );
   } finally {

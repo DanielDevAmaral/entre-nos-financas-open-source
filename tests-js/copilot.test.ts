@@ -16,9 +16,14 @@ import {
   listGoals,
   savePlan,
 } from "../src/server/reserves.ts";
-import { readReserves, saveGoalLocation } from "../src/server/reserve-goal.ts";
+import {
+  createGoal,
+  readReserves,
+  saveGoalLocation,
+} from "../src/server/reserve-goal.ts";
 import { addMovement } from "../src/server/reserve-movements.ts";
 import { UserError } from "../src/server/imports.ts";
+import { seedIncomeOccurrence, seedIncomeSeries } from "./income-seed.ts";
 
 const TODAY = "2026-11-09";
 const WEEKS = [
@@ -117,23 +122,27 @@ async function family(tag: string, seed: Seed): Promise<Identity> {
   if (seed.history !== false) for (const date of WEEKS) await spend(date, 1000);
   if (seed.bigSpend) await spend("2026-11-06", seed.bigSpend);
   if (seed.incomeDetected) {
-    const rule = randomUUID();
+    const rule = await seedIncomeSeries(run, {
+      familyId: user.familyId,
+      userId: user.userId,
+      accountId: bank,
+      day: 5,
+      cents: 600000,
+    });
     const item = randomUUID();
-    await run(
-      `INSERT INTO income_rules(id,household_id,account_id,label,match_text,day,expected_cents,effective_month,created_by)
-       VALUES($1,$2,$3,'Salário','SALARIO',5,600000,'2026-01-01',$4)`,
-      [rule, user.familyId, bank, user.userId],
-    );
     await run(
       `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,status,created_by)
        VALUES($1,$2,'2026-11-01','Salário','income','BRL',600000,'open',$3)`,
       [item, user.familyId, user.userId],
     );
-    await run(
-      `INSERT INTO income_occurrences(id,household_id,rule_id,pay_month,expected_date,budget_month,monthly_item_id,state)
-       VALUES($1,$2,$3,'2026-11-01','2026-11-05','2026-11-01',$4,'detected')`,
-      [randomUUID(), user.familyId, rule, item],
-    );
+    await seedIncomeOccurrence(run, {
+      familyId: user.familyId,
+      recurrenceId: rule,
+      itemId: item,
+      occurrenceDate: "2026-11-05",
+      expectedDate: "2026-11-05",
+      state: "detected",
+    });
   }
   if (seed.overdue)
     await run(
@@ -210,6 +219,29 @@ test("plano combinado e não separado com data de hoje: separate", async () => {
   assert.equal(separated.goal?.plan?.remaining, 0n);
   assert.equal(separated.goal?.cycle, "done");
   assert.notEqual(separated.action.kind, "separate");
+});
+
+test("dois objetivos ativos: o já decidido cede o holofote ao próximo, em ordem de prioridade", async () => {
+  const user = await family("duasreservas", { incomeDetected: true });
+  await asUser(db, user.userId, (tx) => ensureFirstGoal(tx, { user }));
+  const [first] = await listGoals(db, user);
+  const { id: secondId } = await createGoal(db, user, {
+    name: "Viagem",
+    target: "2.000,00",
+    deadline_month: null,
+  });
+
+  // Com um só pendente, o holofote é ele — mesmo sendo o segundo criado.
+  const before = await readCopilot(db, user, { today: TODAY });
+  assert.equal(before.goal?.id, first.id);
+
+  // Decidido (ainda que pulando o mês) o primeiro, o segundo assume.
+  await savePlan(db, user, { goal_id: first.id, month: TODAY.slice(0, 7), planned: "0,00" });
+  const after = await readCopilot(db, user, { today: TODAY });
+  assert.equal(after.goal?.id, secondId);
+  assert.equal(after.goal?.cycle, "not_planned");
+  assert.equal(after.target, 200000n);
+  assert.equal(after.action.kind, "decide");
 });
 
 test("sem saldo informado: need_data com lacuna de saldo", async () => {
@@ -308,16 +340,19 @@ test("pausar e voltar: o plano anterior fica guardado e o livre devolve o valor"
 
 test("horizonte: Copiloto vai até a véspera do PRÓXIMO salário; Mês segue no segundo", async () => {
   const user = await family("horizonte", { incomeDetected: true });
-  const rule = randomUUID();
-  await asUser(db, user.userId, async (tx) => {
+  const rule = await asUser(db, user.userId, async (tx) => {
     const bank = (
       await tx.query<{ id: string }>("SELECT id FROM accounts WHERE household_id=$1 LIMIT 1", [user.familyId])
     ).rows[0].id;
-    await tx.query(
-      `INSERT INTO income_rules(id,household_id,account_id,label,match_text,day,expected_cents,effective_month,created_by)
-       VALUES($1,$2,$3,'Salário 25','SALARIO 25',25,100000,'2026-01-01',$4)`,
-      [rule, user.familyId, bank, user.userId],
-    );
+    return seedIncomeSeries((sql, params) => tx.query(sql, params), {
+      familyId: user.familyId,
+      userId: user.userId,
+      accountId: bank,
+      label: "Salário 25",
+      matchText: "SALARIO 25",
+      day: 25,
+      cents: 100000,
+    });
   });
   // Próximos salários registrados: 25/11 e 25/12.
   for (const [pay, date] of [
@@ -331,11 +366,14 @@ test("horizonte: Copiloto vai até a véspera do PRÓXIMO salário; Mês segue n
          VALUES($1,$2,$3,'Salário extra','income','BRL',100000,'open',$4)`,
         [item, user.familyId, pay, user.userId],
       );
-      await tx.query(
-        `INSERT INTO income_occurrences(id,household_id,rule_id,pay_month,expected_date,budget_month,monthly_item_id,state)
-         VALUES($1,$2,$3,$4,$5,$4,$6,'planned')`,
-        [randomUUID(), user.familyId, rule, pay, date, item],
-      );
+      await seedIncomeOccurrence((sql, params) => tx.query(sql, params), {
+        familyId: user.familyId,
+        recurrenceId: rule,
+        itemId: item,
+        occurrenceDate: date,
+        expectedDate: date,
+        state: "planned",
+      });
     });
   const c = await readCopilot(db, user, { today: TODAY });
   assert.equal(c.until, "2026-11-24");

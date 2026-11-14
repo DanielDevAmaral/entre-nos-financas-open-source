@@ -31,6 +31,8 @@ export type RealizedSpend = {
   merchant: string;
   categoryName: string | null;
   source: "event" | "pending";
+  // Evento de origem; null para lançamento do banco ainda pendente.
+  eventId: string | null;
 };
 
 type Window = { familyId: string; from: string; to: string };
@@ -111,6 +113,7 @@ async function readEventSpend(
 ): Promise<RealizedSpend[]> {
   const rows = (
     await tx.query<{
+      id: string;
       kind: Kind;
       amount_cents: string;
       description: string;
@@ -119,13 +122,13 @@ async function readEventSpend(
       is_card: boolean;
       category_name: string | null;
     }>(
-      `SELECT e.kind,e.amount_cents::text,e.description,e.transaction_date::text,
+      `SELECT e.id::text,e.kind,e.amount_cents::text,e.description,e.transaction_date::text,
         e.account_id,(a.kind='card') AS is_card,c.name AS category_name
        FROM economic_events e
        JOIN accounts a ON a.household_id=e.household_id AND a.id=e.account_id
        LEFT JOIN categories c ON c.household_id=e.household_id AND c.id=e.category_id
        WHERE e.household_id=$1 AND e.currency='BRL'
-         AND e.kind IN ('expense','card_purchase','fee')
+         AND e.kind IN ('expense','card_purchase','fee','refund')
          AND e.counter_account_id IS NULL
          AND e.transaction_date>=$2::date AND e.transaction_date<$3::date
        ORDER BY e.transaction_date,e.id`,
@@ -139,6 +142,7 @@ async function readEventSpend(
     merchant: merchantKey(r.description),
     categoryName: r.category_name,
     source: "event",
+    eventId: r.id,
   }));
 }
 
@@ -166,12 +170,13 @@ export async function readRealizedSpend(
     merchant: merchantKey(row.description),
     categoryName: resolveCategory(rules.rows, row.description).name,
     source: "pending",
+    eventId: null,
   });
   return [
     ...events,
-    ...cards
-      .filter((c) => BigInt(c.amount_cents) < 0n)
-      .map((c) => pending(c, c.local_account_id, c.transaction_date)),
+    // Cartão: valor positivo é estorno e abate o consumo (cents negativo).
+    ...cards.map((c) => pending(c, c.local_account_id, c.transaction_date)),
+    // Conta corrente: só saída entra aqui; crédito classificado `income` é entrada.
     ...checking
       .filter((c) => BigInt(c.amount_cents) < 0n)
       .map((c) => pending(c, "cash", c.transaction_date)),

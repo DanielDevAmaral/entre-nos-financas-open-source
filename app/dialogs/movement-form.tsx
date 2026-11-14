@@ -13,8 +13,6 @@ export function MovementForm({
   categories,
   currency,
   busy,
-  canMarkFixed,
-  onFixedChanged,
   submit,
 }: {
   initialKind?: string;
@@ -22,8 +20,6 @@ export function MovementForm({
   categories: Data["state"]["categories"];
   currency: Currency;
   busy: boolean;
-  canMarkFixed: boolean;
-  onFixedChanged: () => void;
   submit: (body: Record<string, unknown>) => Promise<void>;
 }) {
   const [kind, setKind] = useState(initialKind),
@@ -150,8 +146,6 @@ export function MovementForm({
         <CategoryPicker
           categories={categories}
           required
-          canMarkFixed={canMarkFixed}
-          onFixedChanged={onFixedChanged}
         />
       )}
       {paired && (

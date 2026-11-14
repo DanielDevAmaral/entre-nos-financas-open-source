@@ -14,6 +14,12 @@ type BreakdownBarProps = {
   emptyText?: string;
   /** Mostra o percentual de cada fatia na legenda e, quando cabe, na barra. */
   showPercent?: boolean;
+  /** false omite a legenda (quando uma lista ao lado já nomeia as fatias). */
+  legend?: boolean;
+  /** Toque numa fatia (atalho de ponteiro; a lista é o caminho acessível). */
+  onSegment?: (index: number) => void;
+  /** Fatia em destaque; as outras ficam esmaecidas. */
+  activeIndex?: number | null;
 };
 
 // Abaixo disso o texto não cabe na fatia; o percentual fica só na legenda.
@@ -30,6 +36,9 @@ export function BreakdownBar({
   empty,
   emptyText,
   showPercent = false,
+  legend = true,
+  onSegment,
+  activeIndex = null,
 }: BreakdownBarProps) {
   // uma linha com uma chave por segmento (s0..sN) — layout vertical + expand
   // transforma os pesos em proporção da largura total.
@@ -45,10 +54,14 @@ export function BreakdownBar({
   return (
     <ChartFrame
       height={26}
-      legend={segments.map((s, i) => ({
-        label: showPercent ? `${s.label} ${pct[i]}%` : s.label,
-        color: s.color,
-      }))}
+      legend={
+        legend
+          ? segments.map((s, i) => ({
+              label: showPercent ? `${s.label} ${pct[i]}%` : s.label,
+              color: s.color,
+            }))
+          : undefined
+      }
       aria={aria}
       empty={empty}
       emptyText={emptyText}
@@ -68,6 +81,9 @@ export function BreakdownBar({
               dataKey={"s" + i}
               stackId="a"
               fill={s.color}
+              fillOpacity={activeIndex === null || activeIndex === i ? 1 : 0.35}
+              cursor={onSegment ? "pointer" : undefined}
+              onClick={onSegment ? () => onSegment(i) : undefined}
               // Risco de fatia-dominante virar "um bloco só": um traço fino na
               // cor da superfície entre as fatias (não um gap de layout) separa
               // visualmente mesmo quando uma categoria é 90%+ do total.

@@ -2,72 +2,106 @@ import type { Transaction } from "@electric-sql/pglite";
 import { WEEKS_WINDOW, weeklyRate, weeklyTotals } from "../domain/everyday.ts";
 import { addDays, mondayOf } from "../domain/day.ts";
 import { readRealizedSpend, type RealizedSpend } from "./realized-spend.ts";
+import { fixedEventIds, reconciledEventIds } from "./fixed-events.ts";
+import { matchProbablePayments, type OpenBill } from "../domain/everyday-bill-match.ts";
+import { merchantKey } from "./assisted.ts";
 
 // Ritmo de sempre do dia a dia (referência do Copiloto): mediana das 8
 // semanas completas antes da semana de hoje, somando conta e cartão pela data
 // da compra. Fica de fora o que já está nas contas previstas, para não contar
-// duas vezes: categorias fixas, categorias com conta no mês (paga ou não) e
-// recorrências que o app já prevê. Só leitura, por família.
+// duas vezes: gastos conciliados a uma conta fixa, gastos de uma série ainda
+// não conciliados (par cartão/dinheiro + texto do extrato), gastos conciliados
+// a qualquer item planejado e o pagamento provável de uma conta avulsa em
+// aberto do mês (um gasto por conta). O resto da categoria conta. Só leitura,
+// por família.
 
 type Excluded = "fixed" | "bill" | "recurring" | null;
 type Classified = RealizedSpend & { excluded: Excluded };
 type Input = {
   familyId: string;
   today: string;
-  recurrenceKeys: readonly string[];
   declaredWeekly?: bigint | null;
 };
 
-function recurrencePairs(recurrenceKeys: readonly string[]): Set<string> {
-  const pairs = new Set<string>();
-  for (const key of recurrenceKeys) {
-    if (!key.startsWith("rec:")) continue;
-    const body = key.slice(4, key.length - 8);
-    const cut = body.indexOf(":");
-    pairs.add(`${body.slice(0, cut)}\u0000${body.slice(cut + 1)}`);
-  }
-  return pairs;
+// Pares (scope, texto do extrato) das séries de despesa ativas. scope = id do
+// cartão ou 'cash', a mesma chave de readRealizedSpend.
+async function readSeriesPairs(
+  tx: Transaction,
+  p: { familyId: string; today: string },
+): Promise<Set<string>> {
+  const rows = (
+    await tx.query<{ scope: string; match_text: string }>(
+      `SELECT CASE WHEN a.kind='card' THEN a.id::text ELSE 'cash' END AS scope,r.match_text
+       FROM recurrences r
+       LEFT JOIN accounts a ON a.household_id=r.household_id AND a.id=r.account_id
+       WHERE r.household_id=$1 AND r.purpose='expense' AND NOT r.paused
+         AND r.match_text IS NOT NULL
+         AND (r.end_date IS NULL OR r.end_date>=$2::date)`,
+      [p.familyId, p.today],
+    )
+  ).rows;
+  return new Set(rows.map((r) => `${r.scope}\u0000${merchantKey(r.match_text)}`));
 }
 
-async function readExcludedCategories(
+// Contas de despesa do mês ainda em aberto e sem lançamento conciliado.
+async function readOpenBills(
   tx: Transaction,
   p: { familyId: string; month: string },
-): Promise<{ fixed: Set<string>; bill: Set<string> }> {
+): Promise<OpenBill[]> {
   const rows = (
-    await tx.query<{ name: string; fixed: boolean }>(
-      `SELECT c.name,true AS fixed FROM categories c WHERE c.household_id=$1 AND c.fixed
-       UNION
-       SELECT c.name,false AS fixed FROM monthly_items m
+    await tx.query<{ id: string; name: string; remaining: string; due: string | null }>(
+      `SELECT m.id::text AS id,c.name,(m.planned_cents-coalesce(m.paid_cents,0))::text AS remaining,
+              m.due_date::text AS due
+       FROM monthly_items m
        JOIN categories c ON c.household_id=m.household_id AND c.id=m.category_id
        WHERE m.household_id=$1 AND to_char(m.month,'YYYY-MM')=$2
-         AND NOT m.derived AND NOT m.archived
-         AND m.purpose IN ('expense','card')`,
+         AND NOT m.derived AND NOT m.archived AND m.purpose='expense'
+         AND m.status<>'done' AND m.event_id IS NULL
+         AND m.planned_cents>coalesce(m.paid_cents,0)`,
       [p.familyId, p.month],
     )
   ).rows;
-  return {
-    fixed: new Set(rows.filter((r) => r.fixed).map((r) => r.name)),
-    bill: new Set(rows.filter((r) => !r.fixed).map((r) => r.name)),
-  };
+  return rows.map((r) => ({
+    id: r.id,
+    month: p.month,
+    category: r.name,
+    remaining: BigInt(r.remaining),
+    due: r.due,
+  }));
 }
 
 async function classifySpend(tx: Transaction, p: Input) {
   const to = mondayOf(p.today);
   const from = addDays(to, -7 * WEEKS_WINDOW);
-  const [spend, cats] = await Promise.all([
+  const [spend, openBills, pairs] = await Promise.all([
     readRealizedSpend(tx, { familyId: p.familyId, from, to }),
-    readExcludedCategories(tx, { familyId: p.familyId, month: p.today.slice(0, 7) }),
+    readOpenBills(tx, { familyId: p.familyId, month: p.today.slice(0, 7) }),
+    readSeriesPairs(tx, { familyId: p.familyId, today: p.today }),
   ]);
-  const recurring = recurrencePairs(p.recurrenceKeys);
-  const rows: Classified[] = spend.map((r) => ({
+  const eventIds = spend.flatMap((r) => (r.eventId ? [r.eventId] : []));
+  const [fixedEvents, reconciled] = await Promise.all([
+    fixedEventIds(tx, p.familyId, eventIds),
+    reconciledEventIds(tx, p.familyId, eventIds),
+  ]);
+  const probable = matchProbablePayments(
+    openBills,
+    spend.map((r, i) => ({
+      key: String(i),
+      date: r.date,
+      category: r.categoryName,
+      cents: r.cents,
+    })),
+  );
+  const rows: Classified[] = spend.map((r, i) => ({
     ...r,
-    excluded: recurring.has(`${r.scope}\u0000${r.merchant}`)
-      ? "recurring"
-      : r.categoryName !== null && cats.fixed.has(r.categoryName)
+    excluded:
+      r.eventId !== null && fixedEvents.has(r.eventId)
         ? "fixed"
-        : r.categoryName !== null && cats.bill.has(r.categoryName)
-          ? "bill"
-          : null,
+        : pairs.has(`${r.scope}\u0000${r.merchant}`)
+          ? "recurring"
+          : (r.eventId !== null && reconciled.has(r.eventId)) || probable.has(String(i))
+            ? "bill"
+            : null,
   }));
   return { from, rows };
 }

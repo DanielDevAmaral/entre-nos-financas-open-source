@@ -9,12 +9,13 @@ import { useSession } from "../session/session-context";
 import { useMonthData } from "./use-month-data.ts";
 import { useMonthParam } from "./use-month-param.ts";
 import { useRefreshOnReturn } from "./use-refresh-on-return.ts";
+import { useRecurrenceSync } from "./use-recurrence-sync.ts";
 import type { Currency } from "../../src/domain/finance.ts";
 
 const currency: Currency = "BRL";
 
 export function usePeriodData() {
-  const { user } = useSession();
+  const { user, reader } = useSession();
   const { month, setMonth } = useMonthParam();
   const { data, projection, loading, error, reload } = useMonthData(
     month,
@@ -24,6 +25,7 @@ export function usePeriodData() {
   const ready =
     !!data && data.state.month === month + "-01" && data.state.currency === currency;
   useRefreshOnReturn(reload, true);
+  useRecurrenceSync(month, user.email, reader, reload);
   return {
     month,
     setMonth,

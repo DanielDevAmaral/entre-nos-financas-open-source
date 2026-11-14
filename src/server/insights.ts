@@ -13,40 +13,50 @@ import {
   places,
   type MonthFlow,
 } from "../domain/insights.ts";
-import { readRealizedSpend } from "./realized-spend.ts";
+import { readAutoCountedChecking, readRealizedSpend, type RealizedSpend } from "./realized-spend.ts";
 import { readToday } from "./projection.ts";
+import { fixedEventIds } from "./fixed-events.ts";
 import { readable } from "./projection-reads-recurrences.ts";
 import type { Wire } from "./copilot.ts";
 
 // Panorama: o que a casa ganha, guarda e gasta, e para onde vai. Só leitura,
 // por família (RLS + household_id). Tudo em BRL. Entradas e saídas vêm dos
 // lançamentos aprovados; os gastos detalhados somam também o que o banco já
-// trouxe e ainda espera aprovação (mesma fonte do Copiloto).
+// trouxe e ainda espera aprovação (mesma fonte do Copiloto). A saída mensal é a
+// soma desse mesmo consumo líquido, então fecha com categorias e dias; a
+// entrada soma eventos e as entradas pendentes que o Mês também conta.
 
 async function readMonthFlows(
   tx: Transaction,
   p: { familyId: string; from: string; to: string },
+  spend: readonly RealizedSpend[],
 ): Promise<MonthFlow[]> {
-  const rows = (
-    await tx.query<{ kind: Kind; amount_cents: string; month: string }>(
+  const [events, checking] = await Promise.all([
+    tx.query<{ kind: Kind; amount_cents: string; month: string }>(
       `SELECT kind,amount_cents::text,to_char(transaction_date,'YYYY-MM') AS month
        FROM economic_events
        WHERE household_id=$1 AND currency='BRL'
          AND transaction_date>=$2::date AND transaction_date<$3::date`,
       [p.familyId, p.from, p.to],
-    )
-  ).rows;
+    ),
+    readAutoCountedChecking(tx, p),
+  ]);
   const byMonth = new Map<string, MonthFlow>();
   // `to` é exclusivo (amanhã): o último mês é o do dia anterior a ele.
   const lastMonth = addDays(p.to, -1).slice(0, 7);
   for (let m = p.from.slice(0, 7); m <= lastMonth; m = shiftMonth(m, 1))
     byMonth.set(m, { month: m, in: 0n, out: 0n });
-  for (const r of rows) {
+  for (const r of events.rows) {
     const flow = byMonth.get(r.month);
-    if (!flow) continue;
-    const effect = economicEffect(r.kind, BigInt(r.amount_cents));
-    flow.in += effect.income;
-    flow.out += effect.expense;
+    if (flow) flow.in += economicEffect(r.kind, BigInt(r.amount_cents)).income;
+  }
+  for (const r of checking) {
+    const flow = byMonth.get(r.transaction_date.slice(0, 7));
+    if (flow && BigInt(r.amount_cents) > 0n) flow.in += BigInt(r.amount_cents);
+  }
+  for (const r of spend) {
+    const flow = byMonth.get(r.date.slice(0, 7));
+    if (flow) flow.out += r.cents;
   }
   return [...byMonth.values()];
 }
@@ -100,16 +110,16 @@ export async function readInsights(
     const yearFrom = shiftMonth(month, -11) + "-01";
     const tomorrow = addDays(today, 1);
     const scope = { familyId: user.familyId, from: yearFrom, to: tomorrow };
-    const [months, spend, fixedRows, balance] = await Promise.all([
-      readMonthFlows(tx, scope),
+    const [spend, balance] = await Promise.all([
       readRealizedSpend(tx, scope),
-      tx.query<{ name: string }>(
-        "SELECT name FROM categories WHERE household_id=$1 AND fixed",
-        [user.familyId],
-      ),
       readBalance(tx, { familyId: user.familyId, from: addDays(today, -365), to: today }),
     ]);
-    const fixed = new Set(fixedRows.rows.map((r) => r.name));
+    const months = await readMonthFlows(tx, scope, spend);
+    const fixedEvents = await fixedEventIds(
+      tx,
+      user.familyId,
+      spend.flatMap((s) => (s.eventId ? [s.eventId] : [])),
+    );
     const toPlaces = (from: string) =>
       places(spend, from).map((pl) => ({ ...pl, label: readable(pl.merchant) }));
     return {
@@ -118,7 +128,7 @@ export async function readInsights(
       summary: monthSummary(months, month),
       balance,
       categories: categoryPeriods(spend, today),
-      fixed: fixedSplit(spend, { month, fixed }),
+      fixed: fixedSplit(spend, { month, fixedEvents }),
       days: dailySpend(spend, today),
       places: {
         quarter: toPlaces(shiftMonth(month, -2) + "-01"),

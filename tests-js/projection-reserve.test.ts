@@ -6,6 +6,7 @@ import { createFamily, issueSession, identity } from "../src/server/auth.ts";
 import type { Identity } from "../src/server/auth.ts";
 import { readProjection } from "../src/server/projection.ts";
 import { readAutoCountedChecking } from "../src/server/realized-spend.ts";
+import { seedIncomeOccurrence, seedIncomeSeries } from "./income-seed.ts";
 import {
   reconcileReserve,
   reserveCushion,
@@ -166,23 +167,27 @@ async function scenario(db: Database, tag: string, s: Setup) {
         );
       });
     }
-  const rule = randomUUID();
+  const rule = await seedIncomeSeries(run, {
+    familyId: user.familyId,
+    userId: user.userId,
+    accountId: checking,
+    day: 20,
+    cents: 600000,
+  });
   const incomeItem = randomUUID();
-  await run(
-    `INSERT INTO income_rules(id,household_id,account_id,label,match_text,day,expected_cents,effective_month,created_by)
-     VALUES($1,$2,$3,'Salário','SALARIO',20,600000,'2026-01-01',$4)`,
-    [rule, user.familyId, checking, user.userId],
-  );
   await run(
     `INSERT INTO monthly_items(id,household_id,month,label,purpose,currency,planned_cents,status,created_by)
      VALUES($1,$2,'2026-11-01','Salário','income','BRL',600000,'open',$3)`,
     [incomeItem, user.familyId, user.userId],
   );
-  await run(
-    `INSERT INTO income_occurrences(id,household_id,rule_id,pay_month,expected_date,budget_month,monthly_item_id,state)
-     VALUES($1,$2,$3,'2026-11-01','2026-11-20','2026-11-01',$4,'planned')`,
-    [randomUUID(), user.familyId, rule, incomeItem],
-  );
+  await seedIncomeOccurrence(run, {
+    familyId: user.familyId,
+    recurrenceId: rule,
+    itemId: incomeItem,
+    occurrenceDate: "2026-11-20",
+    expectedDate: "2026-11-20",
+    state: "planned",
+  });
   if (s.weekly !== undefined)
     await run(
       "INSERT INTO household_finance_settings(household_id,everyday_weekly_cents,updated_by) VALUES($1,$2,$3)",

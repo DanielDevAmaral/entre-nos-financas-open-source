@@ -2392,7 +2392,6 @@ body:has(.family-app) {
 /* Cards, categories and reminders use the same quiet surfaces in both themes. */
 .category-svg{width:24px;height:24px;flex:none}.category-picker{border:0;padding:0;margin:8px 0;min-width:0}.category-picker legend{font-weight:600;margin-bottom:10px}.category-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.category-choice{position:relative;min-width:0}.category-choice input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.category-choice>span{display:flex;min-height:82px;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:9px 5px;border:1px solid var(--family-line);border-radius:14px;font-size:11px;text-align:center;overflow-wrap:anywhere;cursor:pointer;background:var(--family-surface);transition:background .15s ease,border-color .15s ease}.category-choice input:checked+span{border-color:var(--family-accent);background:var(--family-soft)}.category-choice input:focus-visible+span{outline:2px solid var(--family-accent);outline-offset:2px}.plan-category-icon{display:inline-flex;vertical-align:middle;margin-right:7px;color:var(--family-muted)}.plan-category-icon .category-svg{width:18px;height:18px}
 .category-chart-tabs{display:flex;gap:8px;margin:16px 0}.category-chart-tabs button{flex:1;min-height:44px;border-radius:24px;font-size:13px}.category-chart-tabs button[aria-pressed=true]{background:var(--family-soft);border-color:var(--family-accent)}.family-pie{position:relative;display:grid;place-items:center}.family-pie>span{position:absolute;inset:24px;border-radius:50%;background:var(--family-bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}.family-pie>span small{font-size:10px;color:var(--family-muted)}.family-pie>span strong{font-size:13px}.category-legend-button{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border:1px solid transparent;background:transparent;text-align:left;padding:6px;border-radius:12px}.category-legend-button[aria-pressed=true]{border-color:var(--family-accent);background:var(--family-soft)}.category-legend-button>span:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.category-symbol{display:grid;place-items:center;width:36px;height:36px;background:var(--family-soft);border-radius:12px;flex:none}.category-details ul,.credit-purchases{list-style:none;padding:0;margin:8px 0}.category-details li,.credit-purchases li{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;border-top:1px solid var(--family-line);padding:12px 0;font-size:12px}.category-details li>span,.credit-purchases li>div{min-width:0;overflow-wrap:anywhere}.category-details strong,.credit-purchases li>span{white-space:nowrap}.credit-account{border-top:1px solid var(--family-line);padding:14px 0}.credit-account h3{font-size:15px}.credit-bill{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;margin:12px 0}.credit-bill small,.credit-purchases small{display:block;color:var(--family-muted);font-size:11px;line-height:1.5}.credit-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:16px 0}.credit-stats>div{padding:10px;border-radius:12px;background:var(--family-soft);min-width:0}.credit-stats dt{font-size:10px;line-height:1.5;color:var(--family-muted)}.credit-stats dd{margin:6px 0 0;font-size:12px;overflow-wrap:anywhere}.credit-overview details>summary,.payment-alerts details>summary{min-height:44px;cursor:pointer;font-size:13px;padding:12px 0}.payment-alert{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;border:0;border-top:1px solid var(--family-line);border-radius:0;background:transparent;padding:14px 0;font-size:12px}.payment-alert>span:first-child{min-width:0;overflow-wrap:anywhere}.payment-alert small{display:block;color:var(--family-muted);margin-top:5px}.payment-alerts .family-section{gap:10px;flex-wrap:wrap}.payment-alerts .family-section button{font-size:12px;min-height:44px}.alert-overdue small{color:var(--family-danger,#a45141)}
-.category-fixed-config{margin-top:14px;border-top:1px solid var(--family-line);padding-top:10px}.category-fixed-config>summary{min-height:44px;cursor:pointer;font-size:13px;font-weight:600;padding:8px 0;display:flex;align-items:center}.category-fixed-list{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:2px}.category-fixed-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--family-line);font-size:12px}.category-fixed-list li>span:first-child{display:flex;align-items:center;gap:10px;min-width:0;overflow-wrap:anywhere}.category-fixed-list .category-svg{width:20px;height:20px;color:var(--family-muted);flex:none}.category-fixed-switch{display:flex;align-items:center;gap:8px;flex:none}.category-fixed-switch>span{font-size:11px;color:var(--family-muted);min-width:52px;text-align:right}.category-fixed-switch input{width:20px;height:20px;accent-color:var(--family-accent)}
 @media(prefers-reduced-motion:reduce){.category-choice>span{transition:none}}
 
 .card-cycle-form{display:grid;gap:12px;padding:12px 0}.card-cycle-form label{display:grid;gap:6px}.card-cycle-form input{min-width:0;max-width:100%}
@@ -2517,16 +2516,20 @@ dialog.guided-tour{position:fixed;inset:0;margin:0;padding:0;border:0;width:100v
 .movement-category-form label{display:grid;gap:5px;font-size:12px;color:var(--family-muted);margin:0}
 .movement-category-form input,.movement-category-form select{width:100%;min-width:0;font-size:16px;height:48px;min-height:48px;border:1px solid var(--family-line);border-radius:12px;background:var(--family-surface);color:var(--family-text);padding:0 12px}
 .movement-category-form .movement-category-hint{font-size:11px;color:var(--family-muted);line-height:1.5}
-/* Rejeitar: botão secundário contornado de altura normal, tom discreto. */
-.movement-reject{margin:0}
-.movement-reject>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;height:44px;font-size:14px;font-weight:500;color:var(--family-muted);border:1px solid var(--family-line);border-radius:12px;background:var(--family-surface)}
-.movement-reject>summary::-webkit-details-marker{display:none}
-.movement-reject>summary::before{content:"✕";font-size:11px}
-.movement-reject>summary:hover{color:var(--family-text);border-color:var(--family-muted)}
-.movement-reject[open]>summary{color:var(--family-text)}
-.movement-reject form{display:grid;gap:10px;margin-top:8px}
-.family-app .movement-reject form button{height:44px;min-height:44px;border-radius:12px;background:var(--family-accent);color:var(--family-on-accent);border:none;font-weight:600}
-.movement-review strong{font-size:13px}.movement-review small{display:block;color:var(--family-muted);font-size:11px;line-height:1.6;margin-top:4px}.family-app .movement-review button{min-width:44px;min-height:44px;border-color:var(--family-line);background:var(--family-surface)}.movement-tools{display:grid;gap:12px;min-width:0}.movement-search-row{display:flex;gap:10px;align-items:center}.movement-search-row label{flex:1;min-width:0;margin:0}.movement-search-row input{width:100%;min-width:0;border-radius:16px;font-size:16px;min-height:48px}.family-app .movement-add{width:48px;height:48px;min-width:48px;padding:0;border-radius:16px;font-size:25px}.movement-chips{display:flex;gap:7px;flex-wrap:wrap}.family-app .movement-chips button{border:1px solid var(--family-line);background:var(--family-surface);color:var(--family-muted);font-size:12px;min-height:40px;padding:8px 13px;border-radius:99px}.family-app .movement-chips button[aria-pressed=true]{background:var(--family-accent);color:var(--family-on-accent);border-color:var(--family-accent)}.movement-account-filter{font-size:12px;min-width:0}.movement-account-filter>summary{color:var(--family-muted);padding:8px 0;cursor:pointer;overflow-wrap:anywhere;min-height:40px}.movement-account-filter label{margin:8px 0}.movement-account-filter select{max-width:100%}.movement-history-heading{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.movement-history-heading h2{font-size:16px;margin:0}.movement-history-heading>span{font-size:11px;color:var(--family-muted)}.movement-day>h3{font-size:12px;font-weight:500;color:var(--family-muted);margin:4px 4px 10px;text-transform:capitalize}.movement-day-list{border:1px solid var(--family-line);border-radius:20px;background:var(--family-surface);overflow:hidden}.movement-entry+ .movement-entry{border-top:1px solid var(--family-line)}.movement-entry summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;padding:15px 12px;min-height:80px}.movement-entry summary::-webkit-details-marker{display:none}
+/* Menu ⋯ no canto da linha de movimento (Rejeitar, Tornar conta fixa). */
+.movement-row{position:relative}
+.movement-row .movement-entry summary{padding-right:52px}
+.movement-entry-hint{padding:0 16px 14px 58px;margin:0}
+.row-menu{position:absolute;top:20px;right:6px;z-index:2}
+.family-app .row-menu-trigger{width:40px;height:40px;min-height:40px;padding:0;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--family-muted);font-size:20px;line-height:1;cursor:pointer}
+.family-app .row-menu-trigger:hover,.family-app .row-menu-trigger[aria-expanded=true]{color:var(--family-text);background:var(--family-surface);border-color:var(--family-line)}
+.row-menu-list{position:absolute;right:0;top:44px;min-width:180px;margin:0;padding:6px;list-style:none;background:var(--family-surface);border:1px solid var(--family-line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.family-app .row-menu-list button{display:flex;align-items:center;gap:10px;width:100%;height:44px;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--family-text);font-size:14px;font-weight:500;text-align:left;cursor:pointer}
+.row-menu-icon{width:18px;text-align:center;font-size:14px;color:var(--family-muted)}
+.family-app .row-menu-list button[data-tone=danger],.row-menu-list button[data-tone=danger] .row-menu-icon{color:var(--family-danger)}
+.family-app .row-menu-list button[data-tone=danger]:hover{background:var(--family-danger-bg)}
+.family-app .row-menu-list button:hover{background:var(--family-line)}
+.movement-review strong{font-size:13px}.movement-review small{display:block;color:var(--family-muted);font-size:11px;line-height:1.6;margin-top:4px}.family-app .movement-review button{min-width:44px;min-height:44px;border-color:var(--family-line);background:var(--family-surface)}.movement-tools{display:grid;gap:12px;min-width:0}.movement-search-row{display:flex;gap:10px;align-items:center}.movement-search-row label{flex:1;min-width:0;margin:0}.movement-search-row input{width:100%;min-width:0;border-radius:16px;font-size:16px;min-height:48px}.family-app .movement-add{width:48px;height:48px;min-width:48px;padding:0;border-radius:16px;font-size:25px}.movement-chips{display:flex;gap:7px;flex-wrap:wrap}.family-app .movement-chips button{border:1px solid var(--family-line);background:var(--family-surface);color:var(--family-muted);font-size:12px;min-height:40px;padding:8px 13px;border-radius:99px}.family-app .movement-chips button[aria-pressed=true]{background:var(--family-accent);color:var(--family-on-accent);border-color:var(--family-accent)}.movement-account-filter{font-size:12px;min-width:0}.movement-account-filter>summary{color:var(--family-muted);padding:8px 0;cursor:pointer;overflow-wrap:anywhere;min-height:40px}.movement-account-filter label{margin:8px 0}.movement-account-filter select{max-width:100%}.movement-history-heading{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.movement-history-heading h2{font-size:16px;margin:0}.movement-history-heading>span{font-size:11px;color:var(--family-muted)}.movement-day>h3{font-size:12px;font-weight:500;color:var(--family-muted);margin:4px 4px 10px;text-transform:capitalize}.movement-day-list{border:1px solid var(--family-line);border-radius:20px;background:var(--family-surface)}.movement-row+.movement-row{border-top:1px solid var(--family-line)}.movement-entry summary{display:flex;align-items:center;gap:10px;list-style:none;cursor:pointer;padding:15px 12px;min-height:80px}.movement-entry summary::-webkit-details-marker{display:none}
 .movement-symbol[data-tone=category]{background:var(--cat,var(--family-accent));color:#fff}
 .movement-symbol[data-editable]{cursor:pointer;position:relative}
 .movement-symbol[data-editable]::after{content:"✎";position:absolute;right:-3px;bottom:-3px;font-size:9px;background:var(--family-surface);border-radius:50%;line-height:1;padding:1px;color:var(--family-muted)}
@@ -2869,6 +2872,33 @@ dialog.guided-tour{position:fixed;inset:0;margin:0;padding:0;border:0;width:100v
   }
 }
 
+/* Collapse: a mesma animação do expand do StatBanner, com gatilho do chamador. */
+.ds-collapse {
+  overflow: hidden;
+  transition: max-height 650ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.ds-collapse-body {
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+.ds-collapse[data-open] > .ds-collapse-body {
+  opacity: 1;
+}
+.ds-collapse-arrow {
+  display: inline-block;
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+[aria-expanded="true"] .ds-collapse-arrow {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-collapse,
+  .ds-collapse-body,
+  .ds-collapse-arrow {
+    transition: none;
+  }
+}
+
 /* ProgressRail (átomo do StatBanner) */
 .ds-rail {
   height: 5px;
@@ -3201,11 +3231,16 @@ a.ds-row:focus-visible {
 /* Tela Copiloto (app/copilot): formulários e ações dentro do cartão do objetivo. */
 .family-app .cop-inline { display: grid; gap: 6px; margin-top: 10px; }
 .family-app .cop-inline input { font-family: var(--family-font-numeric); font-size: 18px; }
+.family-app .cop-form { display: grid; gap: 12px; }
 .family-app .cop-actions { display: grid; gap: 8px; margin-top: 6px; }
 .family-app .cop-actions .ds-button { width: 100%; }
 .family-app .cop-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
-.family-app .cop-links .ds-button { min-height: 36px; padding: 0; }
+.family-app .cop-links .ds-button { min-height: 28px; padding: 0; font-size: 12px; }
 .family-app .cop-err { margin: 0; font-size: 12px; color: var(--family-warn); }
+.family-app .goal-eyebrow { display: inline-flex; align-items: center; gap: 8px; }
+.family-app .goal-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 11px; line-height: 1.4; color: var(--family-muted); margin-top: var(--family-space-4); }
+.family-app .goal-nums b { display: block; margin-top: 2px; font-size: 12.5px; color: var(--family-text); white-space: nowrap; }
+.family-app .cop-screen .ds-stat:has(.goal-eyebrow) .ds-rail { height: 8px; }
 .family-app .cop-screen .ds-panel .ds-caption { font-size: 12px; line-height: 1.5; color: var(--family-muted); margin: 8px 0 0; }
 .family-app .cop-screen .ds-stat .ds-disc { margin-top: 12px; }
 .family-app .cop-screen .ds-disc .ds-stat-expand-h { margin-top: 14px; }
@@ -3219,8 +3254,6 @@ a.ds-row:focus-visible {
 .family-app .cop-steps { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; }
 .family-app .cop-steps li { display: grid; grid-template-columns: 80px 1fr; gap: 8px; }
 .family-app .cop-steps li span:first-child { color: var(--family-muted); }
-.category-fixed-inline{display:grid;gap:4px;margin-top:10px;padding-top:10px;border-top:1px solid var(--family-line)}.category-fixed-inline .category-fixed-switch{justify-content:flex-start}.category-fixed-inline .category-fixed-switch>span{text-align:left;font-size:13px;color:var(--family-text)}.category-fixed-inline small{font-size:12px;color:var(--family-muted)}
-.family-app .recurring-status{display:block;margin-top:4px;font-size:12px;color:var(--family-muted)}.family-app .recurring-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.family-app .recurring-actions .ds-button{min-height:40px}
 /* Panorama (app/insights): grade dos números, barras por categoria, calendário e tabela de lugares. */
 .family-app .ins-intro{margin:-6px 0 2px}.family-app .ins-chips{margin:4px 0 10px}.family-app .ins-sub{margin:0 0 8px;font-size:12px;color:var(--family-muted)}
 .family-app .ins-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.family-app .ins-grid .ds-stat{margin:0}.family-app .ins-grid .ds-value{font-size:22px}
@@ -3228,3 +3261,72 @@ a.ds-row:focus-visible {
 .family-app .ins-table{width:100%;border-collapse:collapse;font-size:13px}.family-app .ins-table th{text-align:right;font-weight:500;font-size:11px;color:var(--family-muted);padding:6px 0}.family-app .ins-table th:first-child,.family-app .ins-table td:first-child{text-align:left}.family-app .ins-table td{padding:10px 0;border-top:1px solid var(--family-line);text-align:right;font-family:var(--family-font-numeric)}.family-app .ins-table td:first-child{font-family:var(--family-font-sans);overflow-wrap:anywhere}.family-app .ins-table small{display:block;color:var(--family-muted);font-size:11px}
 
 .family-header-slot{display:contents}
+
+/* Contas fixas no Mês (app/fixed): selo e estado sob a linha, lista de ações e botões de escolha. */
+.family-app .fixed-meta { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: calc(46px + 9px); margin-top: -4px; }
+.family-app .fixed-meta-note { font-size: 11px; color: var(--family-muted); }
+.family-app .fixed-actions { display: grid; gap: 8px; }
+.family-app .fixed-actions .ds-button { justify-content: flex-start; text-align: left; white-space: normal; padding-block: 8px; }
+.family-app .fixed-actions .ds-button-label { display: grid; gap: 2px; }
+.family-app .fixed-actions small { font-size: 11px; font-weight: 400; color: var(--family-muted); }
+.family-app .fixed-choices { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.family-app .fixed-choices .ds-button { flex: 1 1 140px; white-space: normal; }
+
+/* Contas fixas em Nosso espaço (app/fixed/overview): etiquetas de situação sob o título da linha. */
+.family-app .fixed-overview-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+/* Saídas por categoria (app/budgets): barra de composição, lista que nomeia as fatias e, aberta, o teto. As cores vêm das variáveis --family-*. */
+.family-app .budget-block, .family-app .budget-stack { display: grid; gap: 12px; }
+.family-app .budget-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font-size: 11px; color: var(--family-muted); }
+.family-app .budget-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.family-app .budget-sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.family-app .budget-sw.is-spent { background: var(--family-accent); }
+.family-app .budget-sw.is-planned { background: var(--family-accent-soft); }
+.family-app .budget-sw.is-free { border: 1px solid var(--family-track-2); }
+.family-app .budget-sw.is-over { background: var(--family-danger); }
+.family-app .budget-bar .ds-segbar { height: 10px; border-radius: 5px; }
+.family-app .budget-bar .ds-segbar span { animation: none; }
+/* Linha da categoria: display grid vence o inline-flex centralizado do button global. */
+.family-app .outflow-totals { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin: 0; }
+.family-app .outflow-totals > div { min-width: 0; }
+.family-app .outflow-totals > div:last-child { text-align: right; }
+.family-app .outflow-totals dt { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--family-muted); }
+.family-app .outflow-totals > div:last-child dt { justify-content: flex-end; }
+.family-app .outflow-totals dd { margin: 4px 0 0; font-size: 18px; font-weight: 650; color: var(--family-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.family-app .outflow-list { display: grid; }
+.family-app .outflow-item + .outflow-item { border-top: 1px solid var(--family-line); }
+.family-app .outflow-row { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 10px 0; border: 0; border-radius: 0; background: transparent; color: var(--family-text); text-align: left; font: inherit; cursor: pointer; }
+.family-app .outflow-row:hover { background: transparent; }
+.family-app .outflow-dot { width: 12px; height: 12px; border-radius: 4px; }
+.family-app .outflow-name { display: grid; gap: 4px; min-width: 0; }
+.family-app .outflow-name strong { font-size: 14.5px; overflow-wrap: anywhere; font-weight: 300; }
+.family-app .outflow-name .ds-chip { justify-self: start; font-weight: 200; }
+.family-app .outflow-name small, .family-app .outflow-val small { font-size: 12px; color: var(--family-muted); }
+.family-app .outflow-val { display: grid; justify-items: end; gap: 2px; font-variant-numeric: tabular-nums; }
+.family-app .outflow-val b { font-size: 14px; white-space: nowrap; }
+.family-app .outflow-val .ds-collapse-arrow { margin-left: 4px; color: var(--family-muted); }
+.family-app .outflow-body { display: grid; gap: 10px; padding: 0 0 14px 22px; }
+.family-app .outflow-body .budget-verdict { padding-top: 0; }
+/* Gatilho da lista: texto solto, sem a casca do button global. */
+.family-app .outflow-more { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--family-muted); font: inherit; font-size: 13px; font-weight: 550; text-align: left; justify-content: flex-start; cursor: pointer; }
+.family-app .outflow-more:hover { background: transparent; }
+.family-app .outflow-list { padding-top: 4px; }
+.family-app .budget-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.family-app .budget-top strong { font-size: 15px; min-width: 0; overflow-wrap: anywhere; }
+.family-app .budget-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-size: 11px; line-height: 1.4; color: var(--family-muted); }
+.family-app .budget-nums b { display: block; margin-top: 2px; font-size: 12.5px; color: var(--family-text); white-space: nowrap; }
+.family-app .budget-verdict { margin: 0; font-size: 13px; font-weight: 500; color: var(--tone); padding-top: 10px; }
+.family-app .budget-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.family-app .budget-sum > div { padding: 10px; border-radius: 12px; background: var(--family-soft); min-width: 0; }
+.family-app .budget-sum dt { font-size: 11px; color: var(--family-muted); }
+.family-app .budget-sum dd { margin: 4px 0 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.family-app .budget-sec { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin: 6px 0 0; font-size: 14px; font-weight: 650; }
+.family-app .budget-sec span { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.family-app .budget-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.family-app .budget-rows .ds-row .ds-row-main small { line-height: 1.4; }
+.family-app .budget-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.family-app .budget-actions .ds-button { flex: 1 1 140px; }
+.family-app .budget-reference { display: grid; gap: 6px; justify-items: start; }
+.family-app .budget-reference .fine { margin: 0; }
+.family-app .budget-readonly { padding: 10px 12px; border-radius: var(--family-radius-sm); background: var(--family-soft); font-size: 14px; font-weight: 600; }
+.family-app .budget-valid { margin: 0; padding: 10px 12px; border-radius: var(--family-radius-sm); background: var(--family-tint); font-size: 13px; line-height: 1.5; }

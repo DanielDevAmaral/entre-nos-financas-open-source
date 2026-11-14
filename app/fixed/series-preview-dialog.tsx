@@ -1,0 +1,169 @@
+"use client";
+import { useState } from "react";
+import { Button } from "../button";
+import { RowList } from "../ds/row-list";
+import { FamilyDialog } from "../dialogs/family-dialog";
+import type { Action } from "../hooks/use-action.ts";
+import { api } from "../lib/api.ts";
+import { plainMoney } from "../../src/domain/format.ts";
+import type { SeriesItem } from "./fixed-status.ts";
+import { PreviewDecisionList } from "./preview-decision-list";
+import { previewCopy, previewDone } from "./preview-copy.ts";
+import {
+  applyBody,
+  canConfirm,
+  changeText,
+  decisionLabels,
+  endBody,
+  isStale,
+  newAmount,
+  pendingText,
+  previewRows,
+  type Choice,
+  type Decisions,
+  type PreviewMode,
+} from "./preview-model.ts";
+import { useSeriesPreview } from "./use-series-preview.ts";
+
+/** "Esta e as próximas" e "Encerrar": mesma prévia, mesma regra de decidir cada ajuste à mão. */
+export function SeriesPreviewDialog({
+  mode,
+  item,
+  hidden,
+  action,
+  onBack,
+  onDone,
+}: {
+  mode: PreviewMode;
+  item: SeriesItem;
+  hidden: boolean;
+  action: Action;
+  onBack: () => void;
+  onDone: (message: string) => void;
+}) {
+  const { occurrence_date: from, id } = item.recurrence;
+  const { preview, error, loading, reload } = useSeriesPreview(id, from);
+  const [decisions, setDecisions] = useState<Decisions>({});
+  const [amountText, setAmountText] = useState(
+    item.planned_cents ? plainMoney(item.planned_cents) : "",
+  );
+  const amount = newAmount(amountText);
+  const subject = { label: item.label, month: item.month, from };
+  const copy = previewCopy(mode, subject);
+  const amountOk = mode === "end" || "cents" in amount;
+  const ready =
+    !!preview && amountOk && canConfirm(preview.groups, decisions);
+
+  const confirm = () => {
+    if (!preview || !ready) return;
+    void action.work(async () => {
+      if (mode === "next" && "cents" in amount)
+        await api("recurrences/apply", applyBody(preview, amount.cents, decisions));
+      else await api("recurrences/end", endBody(preview, decisions));
+      onDone(previewDone(mode, subject, preview.groups, decisions));
+    });
+  };
+  const decide = (itemId: string, choice: Choice) =>
+    setDecisions((d) => ({ ...d, [itemId]: choice }));
+  const again = () => {
+    action.setError("");
+    setDecisions({});
+    reload();
+  };
+
+  return (
+    <FamilyDialog
+      open
+      title={copy.title}
+      busy={action.busy}
+      error={action.error}
+      onClose={onBack}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          confirm();
+        }}
+      >
+        <p className="fine">{copy.intro}</p>
+        {mode === "next" && (
+          <label>
+            Novo valor
+            <input
+              name="amount"
+              inputMode="decimal"
+              value={amountText}
+              aria-invalid={!amountOk}
+              onChange={(e) => setAmountText(e.target.value)}
+            />
+          </label>
+        )}
+        {mode === "next" && "error" in amount && (
+          <p className="family-error" role="alert">
+            {amount.error}
+          </p>
+        )}
+        {loading && (
+          <p className="fine" role="status">
+            Carregando a prévia…
+          </p>
+        )}
+        {error && (
+          <>
+            <p className="family-error" role="alert">
+              {error}
+            </p>
+            <Button variant="quiet" onClick={again}>
+              Tentar de novo
+            </Button>
+          </>
+        )}
+        {preview && (
+          <>
+            <p>
+              <strong>O que vai acontecer</strong>
+            </p>
+            <RowList
+              rows={previewRows(
+                preview.groups,
+                mode,
+                changeText(item.planned_cents, amount, item.currency, hidden),
+              ).map((row) => ({
+                icon: String(row.count),
+                tone: row.tone,
+                title: row.title,
+                sub: row.detail,
+              }))}
+            />
+            <PreviewDecisionList
+              entries={preview.groups.edited}
+              decisions={decisions}
+              labels={decisionLabels(mode)}
+              onDecide={decide}
+            />
+            <div className="fixed-choices">
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={action.busy || !ready}
+              >
+                {copy.confirm}
+              </Button>
+              <Button variant="quiet" disabled={action.busy} onClick={onBack}>
+                Voltar
+              </Button>
+              {isStale(action.error) && (
+                <Button variant="quiet" onClick={again}>
+                  Ver a prévia de novo
+                </Button>
+              )}
+            </div>
+            <p className="fine" role="status">
+              {pendingText(preview.groups, decisions)}
+            </p>
+          </>
+        )}
+      </form>
+    </FamilyDialog>
+  );
+}

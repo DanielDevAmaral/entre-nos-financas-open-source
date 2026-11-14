@@ -25,6 +25,8 @@ export type Movement = {
   // debitada pelo banco). A linha já conta como gasto do mês (somado no
   // servidor) e não pede aprovação; a timeline mostra o selo "Agendado".
   scheduled?: boolean;
+  // Verdadeiro quando o lançamento é despesa ligada a uma conta fixa (série).
+  fixed?: boolean;
 };
 export type MovementFilter =
   "all" | "income" | "expense" | "transfer" | "card" | "review" | "fixed";
@@ -47,15 +49,10 @@ const normalized = (text: string) =>
     .toLowerCase()
     .trim();
 // "fixed" não é um grupo: atravessa os outros (um gasto fixo também é gasto).
-// Vale o movimento cuja categoria está marcada como fixa.
-function matches(
-  row: Movement,
-  filter: MovementFilter,
-  fixedCategories: ReadonlySet<string>,
-): boolean {
+// Vale o movimento ligado a uma conta fixa (event.fixed, calculado no servidor).
+function matches(row: Movement, filter: MovementFilter): boolean {
   if (filter === "all") return true;
-  if (filter === "fixed")
-    return row.category !== null && fixedCategories.has(row.category);
+  if (filter === "fixed") return row.fixed === true;
   return movementGroup(row) === filter;
 }
 export function visibleMovements(
@@ -63,7 +60,6 @@ export function visibleMovements(
   query: string,
   filter: MovementFilter,
   account: string,
-  fixedCategories: ReadonlySet<string> = new Set(),
 ) {
   const terms = normalized(query).split(/\s+/).filter(Boolean);
   return rows
@@ -73,7 +69,7 @@ export function visibleMovements(
       );
       return (
         (!account || row.account === account) &&
-        matches(row, filter, fixedCategories) &&
+        matches(row, filter) &&
         terms.every((term) => text.includes(term))
       );
     })

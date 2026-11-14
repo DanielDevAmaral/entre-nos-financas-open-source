@@ -40,7 +40,6 @@ import {
   reconcileReserve,
   reserveCushion,
 } from "../domain/projection-reserve.ts";
-import { readRecurrenceFlows } from "./projection-reads-recurrences.ts";
 import {
   readItems,
   readReceipts,
@@ -265,7 +264,7 @@ function compressSeries(series: DayPoint[]): DayPoint[] {
 //  - sched:<id> -> label = description do lançamento; category = a MESMA
 //    categoria sugerida/confirmada que a aba Movimentos mostra
 //    (resolveCategory(merchant_rules, description), DRY).
-//  - inc:<id> -> label = nome da regra de renda (income_rules.label); renda é
+//  - inc:<id> -> label = nome da série de renda (recurrences.label); renda é
 //    direction 'in', category null (categoria só interessa a 'out').
 //  - cardplan:<month> -> label fixo legível; category null.
 async function resolveFlowNames(
@@ -336,8 +335,8 @@ async function resolveFlowNames(
   const incRows = (
     await tx.query<{ id: string; label: string }>(
       `SELECT o.id,r.label
-       FROM income_occurrences o JOIN income_rules r ON r.id=o.rule_id
-       WHERE o.household_id=$1`,
+       FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
+       WHERE o.household_id=$1 AND r.purpose='income'`,
       [familyId],
     )
   ).rows;
@@ -424,7 +423,7 @@ async function readProjectionRaw(
     const hasIncomeRule =
       (
         await tx.query(
-          "SELECT 1 FROM income_rules WHERE household_id=$1 AND enabled LIMIT 1",
+          "SELECT 1 FROM recurrences WHERE household_id=$1 AND purpose='income' AND NOT paused LIMIT 1",
           [user.familyId],
         )
       ).rows.length > 0;
@@ -454,16 +453,6 @@ async function readProjectionRaw(
           copilot ? 0 : 1,
         );
 
-    // Recorrências previstas pelo histórico (F0c): entram como fluxos extras,
-    // antes da confiabilidade e da ordenação por data.
-    const recurrences = await readRecurrenceFlows(
-      tx,
-      user.familyId,
-      competence,
-      today,
-      months,
-    );
-
     // Copiloto: a base é a mesma da aba Mês (saldo menos contas previstas). O
     // gasto do dia a dia NÃO é descontado: o ritmo de sempre só serve de
     // referência e para a margem padrão (meia semana típica). Colchão =
@@ -472,7 +461,6 @@ async function readProjectionRaw(
       ? await readUsualWeekly(tx, {
           familyId: user.familyId,
           today,
-          recurrenceKeys: recurrences.flows.map((f) => f.key),
           declaredWeekly: settings.everydayWeekly,
         })
       : null;
@@ -497,7 +485,7 @@ async function readProjectionRaw(
           reserve,
         )
       : [];
-    const flows = [...reconciled, ...recurrences.flows, ...reserveFlows];
+    const flows = [...reconciled, ...reserveFlows];
 
     // Defasagem do saldo (staleness): dias desde o snapshot e a taxa diária de
     // gasto estimada pela média recente. Sem snapshot (nenhuma conta com data
@@ -539,14 +527,8 @@ async function readProjectionRaw(
       flows,
       months,
       {
-        labelByKey: new Map([
-          ...recurrences.names.labelByKey,
-          ...(reserve?.names.labelByKey ?? []),
-        ]),
-        categoryByKey: new Map([
-          ...recurrences.names.categoryByKey,
-          ...(reserve?.names.categoryByKey ?? []),
-        ]),
+        labelByKey: new Map(reserve?.names.labelByKey ?? []),
+        categoryByKey: new Map(reserve?.names.categoryByKey ?? []),
       },
     );
 
@@ -678,17 +660,10 @@ export async function readUsualAudit(
 ) {
   return asUser(db, user.userId, async (tx) => {
     const today = opts.today ?? (await readToday(tx));
-    const monthKey = today.slice(0, 7);
-    const competence = await loadCardCompetence(tx, user.familyId);
-    const recurrences = await readRecurrenceFlows(tx, user.familyId, competence, today, [
-      monthKey,
-      nextMonth(monthKey),
-    ]);
     const settings = await readFinanceSettings(tx, user.familyId);
     return readUsualBreakdown(tx, {
       familyId: user.familyId,
       today,
-      recurrenceKeys: recurrences.flows.map((f) => f.key),
       declaredWeekly: settings.everydayWeekly,
     });
   });

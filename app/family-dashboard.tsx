@@ -6,7 +6,6 @@ import type { Currency } from "../src/domain/finance.ts";
 import type { EventRow } from "../src/server/state.ts";
 import type { MonthlyItem } from "../src/server/routine.ts";
 import { CategoryIcon } from "./family-categories";
-import { CategoryFixedList } from "./category-fixed-list.tsx";
 const colors = [
   "#c5ab8b",
   "#7d9c91",
@@ -23,8 +22,6 @@ export function SpendingPie({
   hidden,
   items = [],
   categories = [],
-  reader = false,
-  refresh,
   competenceSpending,
 }: {
   events: EventRow[];
@@ -32,8 +29,6 @@ export function SpendingPie({
   hidden: boolean;
   items?: MonthlyItem[];
   categories?: { id: string; name: string; fixed?: boolean }[];
-  reader?: boolean;
-  refresh?: () => void;
   // Gasto por categoria pela competência (mês de vencimento da fatura do
   // cartão), mesma fonte do total do mês. Usado nas fatias e no total do modo
   // "registrado" para não divergir do orçamento; o detalhe por item segue a
@@ -233,16 +228,6 @@ export function SpendingPie({
         Planejamento e histórico ficam separados, sem somar uma conta duas
         vezes. Valores ainda sem categoria aparecem como “Sem categoria”.
       </p>
-      {!reader && categories.length > 0 && (
-        <details className="category-fixed-config">
-          <summary>Categorias de custo fixo</summary>
-          <p className="family-footnote">
-            Ligue uma categoria para que todo gasto dela entre em “Custos fixos”
-            no mês, sem precisar marcar item por item.
-          </p>
-          <CategoryFixedList categories={categories} onChanged={refresh} />
-        </details>
-      )}
     </section>
   );
 }

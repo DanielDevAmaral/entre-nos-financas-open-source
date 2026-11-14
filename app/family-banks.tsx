@@ -4,7 +4,6 @@ import { reviewGroups, type ReviewGroup } from "../src/domain/bank-analysis.ts";
 import type { readBanks, renewBank } from "../src/server/banks.ts";
 import { pluggyItemId, bankSetupStage } from "../src/domain/bank-onboarding.ts";
 import { formatted, brDate } from "../src/domain/format.ts";
-import { CategoryFixedToggle } from "./category-fixed-toggle.tsx";
 
 type Renewal = Awaited<ReturnType<typeof renewBank>>;
 type Banks = Awaited<ReturnType<typeof readBanks>>;
@@ -14,7 +13,7 @@ type LocalAccount = {
   currency: string;
   kind: string;
 };
-type Category = { id: string; name: string; fixed?: boolean };
+type Category = { id: string; name: string };
 async function api<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
@@ -1027,9 +1026,6 @@ export function BankPanel({
                                 categories={categories}
                                 accounts={accounts}
                                 busy={busy}
-                                onFixedChanged={
-                                  reader ? undefined : () => void refresh()
-                                }
                                 submit={(body) =>
                                   work(
                                     () => api("banks/review", body),
@@ -1114,20 +1110,13 @@ function NewBankMovement({
   accounts,
   busy,
   submit,
-  onFixedChanged,
 }: {
   row: Banks["reviews"][number];
   categories: Category[];
   accounts: LocalAccount[];
   busy: boolean;
   submit: (body: unknown) => Promise<void>;
-  /** Presente para quem pode editar: mostra "É fixa" da categoria escolhida. */
-  onFixedChanged?: () => void;
 }) {
-  const [categoryId, setCategoryId] = useState("");
-  const chosenCategory = onFixedChanged
-    ? (categories.find((c) => c.id === categoryId) ?? null)
-    : null;
   const isCard =
     accounts.find((a) => a.id === row.local_account_id)?.kind === "card";
   const [kind, setKind] = useState(
@@ -1199,30 +1188,17 @@ function NewBankMovement({
           </select>
         </label>
       ) : (
-        <>
-          <label>
-            Categoria
-            <select
-              name="category_id"
-              required
-              onChange={(e) => setCategoryId(e.target.value)}
-            >
-              <option value="">Escolher categoria</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {chosenCategory && (
-            <CategoryFixedToggle
-              key={chosenCategory.id}
-              category={chosenCategory}
-              onChanged={onFixedChanged}
-            />
-          )}
-        </>
+        <label>
+          Categoria
+          <select name="category_id" required>
+            <option value="">Escolher categoria</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       {!!row.candidates.staged.length && (
         <label>
