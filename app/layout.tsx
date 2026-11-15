@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { DM_Sans, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import "./family.css";
+import "./ds/ds-extra.css";
+import "./future/future.css";
 
 /** Fontes do design system. DM Sans no texto, Space Grotesk nos números.
  *  Expostas como CSS vars (--family-font-sans / --family-font-numeric) e lidas

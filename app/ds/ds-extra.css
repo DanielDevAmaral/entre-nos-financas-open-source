@@ -1,0 +1,46 @@
+/* Camada 1 · primitivos novos do design system (spec do Copiloto Futuro).
+   Prefixo ds-. Só tokens --family-*; cor de dado vem por prop. */
+
+/* ---------------------------------------------------------- movimento */
+:root {
+  --ds-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ds-ease-move: cubic-bezier(0.22, 1, 0.36, 1);
+  --ds-dur-press: 120ms;
+  --ds-dur-fast: 200ms;
+  --ds-dur: 280ms;
+  --ds-dur-move: 380ms;
+  --ds-dur-shape: 420ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-dur-press: 0ms;
+    --ds-dur-fast: 0ms;
+    --ds-dur: 0ms;
+    --ds-dur-move: 0ms;
+    --ds-dur-shape: 0ms;
+  }
+}
+@keyframes ds-rise { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes ds-fade { from { opacity: 0; } }
+@keyframes ds-sheet-in { from { opacity: 0; transform: translateX(40px); } }
+@keyframes ds-sheet-up { from { transform: translateY(100%); } }
+@keyframes ds-dock-in { from { opacity: 0; transform: translateY(24px); } }
+@keyframes ds-reach { 0% { transform: scale(0.7); } 60% { transform: scale(1.18); } }
+
+/* ---------------------------------------------------------- reset + foco */
+.ds-reset :where(button) {
+  border: 0; background: none; padding: 0; margin: 0; border-radius: 0;
+  color: inherit; font: inherit; cursor: pointer; min-height: 0;
+  display: inline-flex; align-items: center; gap: 6px; transition: none;
+}
+.ds-reset :where(button):hover { background: none; }
+.ds-reset :where(button:disabled) { cursor: not-allowed; opacity: 0.45; }
+.ds-reset :where(h1, h2, h3, h4, p, ul, ol, dl, dd, figure) { margin: 0; }
+.ds-reset :where(h1, h2, h3, h4) { font-size: inherit; font-weight: 600; line-height: 1.2; color: inherit; }
+.ds-reset :where(p, label, small) { color: inherit; font-size: inherit; }
+.ds-reset :where(ul, ol) { padding: 0; list-style: none; }
+.ds-reset :where(button, a, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--family-accent);
+  outline-offset: 3px;
+  border-radius: var(--family-radius-sm);
+}
