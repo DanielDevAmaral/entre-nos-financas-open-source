@@ -7,6 +7,7 @@ import { SessionProvider, type Session } from "../session/session-context";
 import { JuditeKeepAlive } from "../chat/judite-keep-alive";
 import { HeaderAvatar } from "../header-avatar";
 import { FamilyIcon } from "../family-extras";
+import { IconButton } from "../ds/icon-button.tsx";
 import { AppOverview } from "../family-personalization";
 import { useAuth, type AuthUser } from "../hooks/use-auth.ts";
 import { api } from "../lib/api.ts";
@@ -131,14 +132,12 @@ function SignedIn({
         <header className="family-header">
           <span className="family-header-slot" ref={setHeaderSlot} />
           <h1 className="sr-only">{titleFor(pathname)}</h1>
-          <button
-            className="family-icon"
+          <IconButton
+            icon="eye"
+            label={hidden ? "Mostrar valores" : "Ocultar valores"}
+            pressed={hidden}
             onClick={() => setHidden(!hidden)}
-            aria-label={hidden ? "Mostrar valores" : "Ocultar valores"}
-            aria-pressed={hidden}
-          >
-            <FamilyIcon name="eye" />
-          </button>
+          />
           <button
             className="family-icon"
             data-tour="profile"

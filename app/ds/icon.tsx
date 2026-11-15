@@ -3,7 +3,7 @@ import { cx } from "./shared";
 
 export type IconName =
   | "plus" | "minus" | "check" | "close" | "left" | "right" | "up" | "down"
-  | "undo" | "flag" | "info" | "pause" | "play" | "alert" | "spark" | "layers" | "calendar" | "card";
+  | "eye" | "undo" | "flag" | "info" | "pause" | "play" | "alert" | "spark" | "layers" | "calendar" | "card";
 
 const PATHS: Record<IconName, string> = {
   plus: "M12 5v14M5 12h14",
@@ -12,6 +12,7 @@ const PATHS: Record<IconName, string> = {
   close: "M6 6l12 12M18 6L6 18",
   left: "M15 5l-7 7 7 7",
   right: "M9 5l7 7-7 7",
+  eye: "M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   undo: "M9 7H5V3M5.3 7A8 8 0 1 1 4 12",
   flag: "M5 21V4m0 0h11l-2 4 2 4H5",
   info: "M12 11v6m0-10v.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z",
