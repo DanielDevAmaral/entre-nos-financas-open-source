@@ -21,3 +21,5 @@ export { Headline } from "./headline.tsx";
 export { GoalLanes } from "./goal-lanes.tsx";
 export { MonthStations } from "./month-stations.tsx";
 export { StationCard } from "./station-card.tsx";
+export { CardBillChart } from "./card-bill-chart.tsx";
+export { CardMonthPanel } from "./card-month-panel.tsx";

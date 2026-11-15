@@ -6,7 +6,7 @@ import {
   type FutureResult,
   type Milestone,
 } from "../../src/domain/future-months.ts";
-import { formatCents, formatReais, toReais } from "../lib/cents.ts";
+import { formatCents, formatReais, formatSignedReais, toReais } from "../lib/cents.ts";
 import type { BarLayer, CalcLine, DiffRow, Lane, RailItem } from "../ds/types.ts";
 import { cardLayerColor, goalColor } from "./colors.ts";
 
@@ -253,4 +253,52 @@ export function diffRows(diff: DiffItem[]): DiffRow[] {
     sense: d.sense,
     ...(d.delta !== undefined ? { delta: d.delta } : {}),
   }));
+}
+
+// ------------------------------------------------------------------ fatura (T27)
+
+/** Totais da fatura por mês do plano `base` onde diferem do rascunho; null onde são iguais (contorno de comparação). */
+export function ghostTotals(base: FutureResult, draft: FutureResult, months: number): (number | null)[] {
+  return draft.rows.slice(0, months).map((row, i) => {
+    const before = base.rows[i];
+    if (!before) return null;
+    return toReais(before.card) === toReais(row.card) ? null : toReais(before.card);
+  });
+}
+
+/** Resumo da fatura no horizonte: primeiro mês e, se cair, o menor valor e quando. */
+export function cardSummary(
+  result: FutureResult,
+  months: number,
+  hidden = false,
+): { first: string; firstMonth: string; low: { value: string; month: string } | null } | null {
+  const rows = result.rows.slice(0, months);
+  if (rows.length === 0) return null;
+  let lowAt = 0;
+  rows.forEach((r, i) => {
+    if (r.card < rows[lowAt].card) lowAt = i;
+  });
+  const low = rows[lowAt].card < rows[0].card ? rows[lowAt] : null;
+  return {
+    first: formatCents(rows[0].card, hidden),
+    firstMonth: monthShort(rows[0].month),
+    low: low ? { value: formatCents(low.card, hidden), month: monthShort(low.month) } : null,
+  };
+}
+
+/** Variação da fatura sobre o mês anterior ("−R$ 570 sobre jan/27"); null no primeiro mês ou sem variação. */
+export function billChange(result: FutureResult, index: number, hidden = false): string | null {
+  const row = result.rows[index];
+  const prev = result.rows[index - 1];
+  if (!row || !prev) return null;
+  const delta = toReais(row.card - prev.card);
+  if (delta === 0) return null;
+  return `${formatSignedReais(delta, hidden)} sobre ${monthShort(prev.month)}`;
+}
+
+/** Frase de quanto sobra depois das contas e quanto a fatura leva. */
+export function cardShare(result: FutureResult, index: number, hidden = false): string {
+  const row = result.rows[index];
+  if (!row) return "";
+  return `Depois de essenciais e contas fixas sobram ${formatCents(row.preCard, hidden)}. A fatura leva ${formatCents(row.card, hidden)}, ficam ${formatCents(row.budget, hidden)} para objetivos e folga.`;
 }

@@ -67,3 +67,38 @@
 @media (prefers-reduced-motion: no-preference) {
   .fut-station-mark { animation: ds-rise var(--ds-dur) var(--ds-ease) both; }
 }
+
+/* T27 · CardBillChart e CardMonthPanel. */
+.fut-card-bill { display: grid; gap: 14px; min-width: 0; }
+.fut-card-bill-head { display: grid; gap: 4px; }
+.fut-card-bill-title { font-size: 1.125rem; font-weight: 600; color: var(--family-text); }
+.fut-card-bill-lede { font-size: 0.9375rem; line-height: 1.45; color: var(--family-muted); max-width: 68ch; }
+.fut-card-bill-body { display: grid; gap: 20px; min-width: 0; }
+.fut-card-bill-chart { min-width: 0; }
+@media (min-width: 960px) {
+  .fut-card-bill-body { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); align-items: start; }
+}
+.fut-card-month-panel {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: var(--family-radius-lg);
+  background: var(--family-surface);
+  border: 1px solid var(--family-line);
+}
+.fut-card-month-title { font-size: 1rem; font-weight: 600; color: var(--family-text); }
+.fut-card-month-big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-family: var(--family-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--family-text);
+}
+.fut-card-month-big small { font-size: 0.8125rem; font-weight: 500; color: var(--family-muted); }
+.fut-card-month-share { font-size: 0.875rem; line-height: 1.45; color: var(--family-muted); }

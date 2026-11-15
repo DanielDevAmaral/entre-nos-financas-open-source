@@ -3,9 +3,13 @@ import assert from "node:assert/strict";
 import { applyScenario, compareFuture, projectFuture } from "../src/domain/future-months.ts";
 import { briefingInput, emptyInput } from "../app/future/fixtures.ts";
 import {
+  billChange,
   cardBars,
   cardMonthLines,
+  cardShare,
+  cardSummary,
   diffRows,
+  ghostTotals,
   goalLanes,
   headline,
   milestonesByMonth,
@@ -169,4 +173,40 @@ test("entrada vazia: nada lança e as listas vêm vazias", () => {
   assert.deepEqual(cardMonthLines(r, 0), []);
   assert.equal(headline(empty, r, 12).lead, "Nenhum objetivo completa nos próximos 12 meses.");
   assert.deepEqual(diffRows([]), []);
+});
+
+test("cardSummary: 1.300 em dez/26, caindo para 880 em jul/27; sem queda no horizonte curto", () => {
+  const s = cardSummary(result, 24);
+  assert.deepEqual(s, { first: "R$ 1.300", firstMonth: "dez/26", low: { value: "R$ 880", month: "jul/27" } });
+  assert.equal(cardSummary(result, 3)?.low, null);
+  assert.equal(cardSummary(result, 24, true)?.first, "••••");
+  assert.equal(cardSummary(projectFuture(emptyInput()), 0), null);
+});
+
+test("billChange: variação sobre o mês anterior; nada no primeiro mês", () => {
+  assert.equal(billChange(result, 0), null);
+  assert.equal(billChange(result, 1), "+R$ 550 sobre dez/26");
+  assert.equal(billChange(result, 7), "−R$ 260 sobre jun/27");
+  assert.equal(billChange(result, 1, true), "•••• sobre dez/26");
+  assert.equal(billChange(result, 99), null);
+});
+
+test("cardShare: o que sobra, o que a fatura leva e o que fica", () => {
+  assert.equal(
+    cardShare(result, 1),
+    "Depois de essenciais e contas fixas sobram R$ 2.200. A fatura leva R$ 1.850, ficam R$ 350 para objetivos e folga.",
+  );
+});
+
+test("ghostTotals: só as colunas em que o rascunho difere do plano salvo", () => {
+  assert.ok(ghostTotals(result, result, 24).every((g) => g === null));
+  const draft = projectFuture(
+    applyScenario(input, { purchases: [{ card: "cartao", cents: 180000n, installments: 6, day: "2026-12-15", label: "Compra simulada" }] }),
+  );
+  const ghost = ghostTotals(result, draft, 24);
+  assert.equal(ghost.length, 24);
+  const changed = ghost.flatMap((g, i) => (g === null ? [] : [i]));
+  assert.ok(changed.length >= 6, "a compra muda pelo menos seis faturas");
+  changed.forEach((i) => assert.equal(ghost[i], Math.round(Number(result.rows[i].card) / 100)));
+  assert.ok(ghost.some((g) => g === null), "colunas iguais ficam null");
 });

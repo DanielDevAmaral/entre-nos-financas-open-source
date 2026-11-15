@@ -27,6 +27,7 @@ import {
   FutureProvider,
   FutureScope,
   futureReducer,
+  CardBillChart,
   GoalLanes,
   Headline,
   HorizonSwitch,
@@ -403,7 +404,11 @@ function Layer2() {
         <h2>MonthStations e StationCard</h2>
         <MonthStations />
       </section>
-      {/* T27 em diante entram aqui. */}
+      <section className={css.section}>
+        <h2>CardBillChart e CardMonthPanel</h2>
+        <CardBillChart />
+      </section>
+      {/* T28 em diante entram aqui. */}
     </>
   );
 }
