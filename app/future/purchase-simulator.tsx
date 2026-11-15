@@ -18,7 +18,7 @@ import {
  * compra ao rascunho (uma só, chamada "Compra simulada") e mostra a menor folga
  * do horizonte. Não grava nada, então também funciona no modo leitura.
  */
-export function PurchaseSimulator() {
+export function PurchaseSimulator({ titled = true }: { titled?: boolean } = {}) {
   const f = useFutureContext();
   const id = useId();
   const input = f.draftInput;
@@ -48,7 +48,7 @@ export function PurchaseSimulator() {
 
   return (
     <div className={cx("ds-reset", "fut-purchase")}>
-      <h3 className="fut-purchase-title">E se vocês parcelarem uma compra?</h3>
+      {titled ? <h3 className="fut-purchase-title">E se vocês parcelarem uma compra?</h3> : null}
       <div className="fut-purchase-row">
         <AmountStepper
           hidden={f.hidden}

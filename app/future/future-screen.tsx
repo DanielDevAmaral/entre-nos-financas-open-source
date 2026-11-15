@@ -1,34 +1,52 @@
 "use client";
+import { maskMoney } from "../lib/cents.ts";
 import { Button } from "../button.tsx";
 import { CardBillChart } from "./card-bill-chart.tsx";
-import { ContributionControl } from "./contribution-control.tsx";
-import { DecisionList } from "./decision-list.tsx";
-import { EverydayControl } from "./everyday-control.tsx";
 import { FutureProvider, useFutureContext } from "./future-context.tsx";
 import { FutureDraftBar } from "./future-draft-bar.tsx";
 import { GoalLanes } from "./goal-lanes.tsx";
 import { Headline } from "./headline.tsx";
 import { MonthStations } from "./month-stations.tsx";
 import { Premises } from "./premises.tsx";
-import { PurchaseSimulator } from "./purchase-simulator.tsx";
+import { Simulator } from "./simulator.tsx";
 import { useFuture } from "./use-future.ts";
 
+export type FutureMode = "ver" | "simular";
+
 /**
- * Tela do Futuro (desenho A+B aprovado): frase de destaque, trilhos dos
- * objetivos, mês a mês, fatura do cartão, simulações e próximos passos. Busca
- * os próprios dados; quem a usa só passa a sessão. A fonte vem do FutureScope
- * de quem monta a página (é um componente de servidor).
+ * Tela do Futuro em dois modos que dividem o mesmo rascunho: "ver" (desenho
+ * A+B: destaque, trilhos, mês a mês, fatura e o próximo passo) e "simular"
+ * (uma mudança por vez com o efeito ao lado). Busca os próprios dados; quem a
+ * usa passa a sessão e o modo. A fonte vem do FutureScope de quem monta a página.
  */
-export function FutureScreen({ hidden, reader }: { hidden: boolean; reader: boolean }) {
+export function FutureScreen({
+  hidden,
+  reader,
+  mode = "ver",
+  onMode,
+}: {
+  hidden: boolean;
+  reader: boolean;
+  mode?: FutureMode;
+  onMode?: (m: FutureMode) => void;
+}) {
   const store = useFuture();
   return (
     <FutureProvider value={store} hidden={hidden} reader={reader}>
-      <FutureBody reload={store.reload} />
+      <FutureBody reload={store.reload} mode={mode} onMode={onMode} />
     </FutureProvider>
   );
 }
 
-function FutureBody({ reload }: { reload: () => Promise<void> }) {
+function FutureBody({
+  reload,
+  mode,
+  onMode,
+}: {
+  reload: () => Promise<void>;
+  mode: FutureMode;
+  onMode?: (m: FutureMode) => void;
+}) {
   const f = useFutureContext();
   if (f.status === "error")
     return (
@@ -48,42 +66,48 @@ function FutureBody({ reload }: { reload: () => Promise<void> }) {
         <Headline />
       </div>
     );
-  const goals = (f.draftInput?.goals ?? []).filter((g) => g.status === "active");
+  if (mode === "simular")
+    return (
+      <div className="fut-screen">
+        {/* Aqui o painel "O que muda" já compara, salva e descarta: sem barra. */}
+        <Simulator />
+      </div>
+    );
   return (
     <div className="fut-screen">
       <Headline />
       <GoalLanes />
       <MonthStations />
       <CardBillChart />
-      <section className="fut-screen-section" aria-labelledby="fut-try">
-        <header className="fut-screen-head">
-          <h2 id="fut-try" className="fut-screen-title">
-            Experimentar
-          </h2>
-          <p className="fut-screen-lede">
-            Nada aqui grava sozinho: cada mudança vira um rascunho que vocês comparam antes de salvar.
-          </p>
-        </header>
-        <div className="fut-screen-grid">
-          <PurchaseSimulator />
-          <EverydayControl />
-        </div>
-        {goals.length > 0 ? (
-          <div className="fut-screen-grid">
-            {goals.map((g) => (
-              <ContributionControl key={g.id} goalId={g.id} />
-            ))}
-          </div>
-        ) : null}
-      </section>
-      <section className="fut-screen-section" aria-labelledby="fut-next">
-        <h2 id="fut-next" className="fut-screen-title">
-          Próximo passo
-        </h2>
-        <DecisionList />
-        <Premises />
-      </section>
+      <NextStep onSimulate={onMode ? () => onMode("simular") : undefined} />
+      <Premises />
       <FutureDraftBar />
     </div>
+  );
+}
+
+/** O primeiro passo que o motor sugere, em uma frase, e a porta para o simulador. */
+function NextStep({ onSimulate }: { onSimulate?: () => void }) {
+  const f = useFutureContext();
+  const first = f.draft?.decisions[0];
+  return (
+    <section className="fut-screen-section fut-next" aria-labelledby="fut-next">
+      <h2 id="fut-next" className="fut-screen-title">
+        Próximo passo
+      </h2>
+      {first ? (
+        <div className="fut-next-body">
+          <p className="fut-next-title">{maskMoney(first.title, f.hidden)}</p>
+          <p className="fut-screen-lede">{maskMoney(first.impact, f.hidden)}</p>
+        </div>
+      ) : (
+        <p className="fut-screen-lede">Nada pede atenção neste horizonte.</p>
+      )}
+      {onSimulate ? (
+        <div>
+          <Button onClick={onSimulate}>Simular mudanças</Button>
+        </div>
+      ) : null}
+    </section>
   );
 }
