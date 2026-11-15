@@ -649,3 +649,6 @@
   :root .ds-draftbar { animation: ds-dock-in var(--ds-dur-move) var(--ds-ease); }
   :root .ds-draftbar-view { animation: ds-fade var(--ds-dur-fast) var(--ds-ease); }
 }
+/* Nota da primeira e da última coluna não sai da área do gráfico. */
+:root .ds-bars-x button:first-child small { justify-self: start; }
+:root .ds-bars-x button:last-child small { justify-self: end; }

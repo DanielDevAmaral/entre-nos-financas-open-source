@@ -5,6 +5,9 @@ import { formatReais } from "../lib/cents.ts";
 import { Icon } from "./icon.tsx";
 import { cx } from "./shared";
 
+/** 15518 → "15.518": o campo mostra o milhar como o resto do app. */
+const group = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+
 /**
  * Campo de valor em reais inteiros com botões − e +. Aceita só dígitos, limita
  * a [min, max] e usa ↑/↓ para somar o passo. Não grava nada: devolve o valor
@@ -35,8 +38,8 @@ export function AmountStepper({
   hidden?: boolean;
 }) {
   const id = useId();
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
+  const [text, setText] = useState(group(value));
+  useEffect(() => setText(group(value)), [value]);
   const clamp = (v: number) => Math.max(min, Math.min(max, v));
   const stepText = formatReais(step);
   return (
@@ -63,11 +66,12 @@ export function AmountStepper({
             onChange={(e) => {
               if (hidden) return;
               const raw = e.target.value.replace(/\D/g, "").slice(0, 9);
-              const next = raw === "" ? "" : String(clamp(Number(raw)));
-              setText(next);
-              if (next !== "") onChange(Number(next));
+              if (raw === "") return setText("");
+              const next = clamp(Number(raw));
+              setText(group(next));
+              onChange(next);
             }}
-            onBlur={() => setText(String(clamp(value)))}
+            onBlur={() => setText(group(clamp(value)))}
             onKeyDown={(e) => {
               if (e.key === "ArrowUp") {
                 e.preventDefault();

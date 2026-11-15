@@ -26,7 +26,8 @@ export function StationCard({ index }: { index: number }) {
   return (
     <div className={cx("ds-reset", "fut-station")}>
       <header className="fut-station-head">
-        <h3 className="fut-station-month">{monthLong(row.month)}</h3>
+        {/* A trilha já mostra o mês; o título fica para o leitor de tela. */}
+        <h3 className="sr-only">{monthLong(row.month)}</h3>
         <p className="fut-station-ahead">{ahead(index)}</p>
       </header>
       {marks.length > 0 ? (
@@ -56,7 +57,10 @@ export function StationCard({ index }: { index: number }) {
       />
       {row.free < 0n ? (
         <Callout tone="danger" icon={<Icon name="alert" size={18} />} title="Mês no vermelho">
-          Faltam {formatCents(-row.free, f.hidden)} neste mês. Sai do saldo em conta.
+          Faltam {formatCents(-row.free, f.hidden)} neste mês.{" "}
+          {row.bank >= 0n
+            ? `Sai do saldo em conta, que termina o mês em ${formatCents(row.bank, f.hidden)}.`
+            : `Nem o saldo em conta cobre: ele termina o mês em ${formatCents(row.bank, f.hidden)}.`}
         </Callout>
       ) : null}
     </div>

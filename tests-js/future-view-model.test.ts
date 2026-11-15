@@ -38,7 +38,7 @@ test("goalLanes: a reserva termina em mar/28 (índice 15); a viagem não complet
   assert.equal(lanes[0].endLabel, "R$ 10.000 em mar/28");
   assert.equal(lanes[0].label, "Reserva de emergência");
   assert.equal(lanes[1].end, null);
-  assert.equal(lanes[1].endLabel, "não completa no horizonte");
+  assert.equal(lanes[1].endLabel, "sem aporte planejado"); // viagem sem plano: o motivo, não só o efeito
   assert.equal(goalLanes(input, result, 12)[0].end, null, "fora do horizonte curto");
   assert.equal(goalLanes(input, result, 24, true)[0].endLabel, "•••• em mar/28");
 });
@@ -49,9 +49,9 @@ test("railItems: folga negativa é danger, marco de meta é ok; hidden esconde v
   assert.equal(items[0].label, "dez/26");
   assert.equal(items[1].label, "jan/27");
   assert.equal(items[1].tone, "danger");
-  assert.equal(items[1].caption, "−R$ 150 de folga");
+  assert.equal(items[1].caption, "faltam R$ 150");
   assert.equal(railItems(input, result, 24)[15].tone, "ok");
-  assert.equal(railItems(input, result, 12, true)[1].caption, "•••• de folga");
+  assert.equal(railItems(input, result, 12, true)[1].caption, "faltam ••••");
   const marks = milestonesByMonth(input, result, 24);
   assert.equal(items[1].marks, marks.get(1)?.length ?? 0);
   assert.ok(marks.get(15)?.some((m) => m.kind === "goal-reached"));
@@ -84,7 +84,7 @@ test("monthCalc: fecha em todos os meses, com imprevisto e com valor liberado in
   });
   const mar = monthCalc(draft, r, 3);
   assert.ok(mar.lines.some((l) => l.label === "Imprevistos" && l.value === -500));
-  assert.ok(mar.lines.some((l) => l.label === "Dia a dia fora do cartão" && l.estimate === true));
+  assert.ok(mar.lines.some((l) => l.label === "Dia a dia (média)" && l.estimate === true));
 });
 
 test("monthCalc: índice fora da projeção lança", () => {
@@ -101,7 +101,7 @@ test("cardBars: totais por coluna 1.300 (dez), 1.850 (jan) e 880 (jul/27)", () =
   assert.equal(bars.columnLabels[1], "janeiro de 2027: fatura de R$ 1.850");
   assert.deepEqual(bars.layers.map((l) => l.label), [
     "Recorrentes",
-    "Dia a dia (média)",
+    "Gastos estimados",
     "Geladeira",
     "Óculos",
   ]);
@@ -137,7 +137,7 @@ test("headline: cai na regra 1 (jan/27 falta R$ 150) e esconde o valor", () => {
 test("headline: sem mês negativo, regra 2 (objetivo completa) e regra 3", () => {
   // Horizonte de 1 mês: dez/26 tem folga; a reserva não completa -> regra 3.
   const short = headline(input, result, 1);
-  assert.equal(short.lead, "Nenhum objetivo completa nos próximos 1 meses.");
+  assert.equal(short.lead, "Nenhum objetivo completa no próximo mês.");
   assert.equal(short.detail, result.viability.detail);
   // Aporte extra em jan/27 tira o vermelho; a reserva completa antes -> regra 2.
   const fixed = applyScenario(input, {
@@ -205,7 +205,7 @@ test("billChange: variação sobre o mês anterior; nada no primeiro mês", () =
 test("cardShare: o que sobra, o que a fatura leva e o que fica", () => {
   assert.equal(
     cardShare(result, 1),
-    "Depois de essenciais e contas fixas sobram R$ 2.200. A fatura leva R$ 1.850, ficam R$ 350 para objetivos e folga.",
+    "Antes do cartão sobram R$ 2.200. A fatura leva R$ 1.850, ficam R$ 350 para objetivos e folga.",
   );
 });
 
@@ -305,4 +305,42 @@ test("aplicar e retirar a compra simulada pela chave (label) deixa o cenário co
   assert.equal(s.scenario.purchases?.[0].cents, 240000n);
   s = futureReducer(s, { type: "remove", list: "purchases", key: SIMULATED_PURCHASE });
   assert.equal(isDirty(s.scenario), false);
+});
+
+test("cardBars: mais de 4 parcelamentos viram 3 com nome e \"Outras parcelas\"", () => {
+  const many = {
+    ...input,
+    cards: input.cards.map((c, ci) =>
+      ci > 0
+        ? c
+        : {
+            ...c,
+            installments: [
+              ...c.installments,
+              ...[1, 2, 3, 4].map((j) => ({
+                key: `extra-${j}`, label: `Compra ${j}`, cents: BigInt(1000 * j), k: 1, n: 3, month: input.startMonth, lastMonth: input.startMonth,
+              })),
+            ],
+          },
+    ),
+  };
+  const bars = cardBars(many, projectFuture(many), 6);
+  const parcels = bars.layers.filter((l) => l.key.startsWith("parcela:"));
+  assert.equal(parcels.length, 4);
+  assert.equal(parcels.at(-1)!.label, "Outras parcelas");
+  // O topo da coluna continua igual à fatura em reais.
+  assert.equal(bars.values[0].reduce((a, b) => a + b, 0), Math.round(Number(projectFuture(many).rows[0].card) / 100));
+});
+
+test("headline: sem aporte planejado em nenhum objetivo, diz isso e mostra a folga do mês mais apertado", () => {
+  const bare = {
+    ...input,
+    income: input.income.map((m) => ({ ...m, cents: m.cents + 100000n, items: m.items.map((i) => ({ ...i, cents: i.cents + 100000n })) })),
+    goals: input.goals.map((g) => ({ ...g, plans: [] })),
+  };
+  const r = projectFuture(bare);
+  assert.ok(r.rows.every((row) => row.free >= 0n));
+  const h = headline(bare, r, 24);
+  assert.equal(h.lead, "Nenhum objetivo tem aporte planejado.");
+  assert.match(h.detail, /^O mês mais apertado \(.+\) ainda deixa R\$ [\d.]+ de folga\./);
 });

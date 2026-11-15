@@ -28,8 +28,8 @@ export function CardBillChart() {
         {summary ? (
           <p className="fut-card-bill-lede">
             {summary.first} em {summary.firstMonth}
-            {summary.low ? `, caindo para ${summary.low.value} em ${summary.low.month} conforme as parcelas terminam` : ""}
-            . Barras hachuradas são estimativa.
+            {summary.low ? `; depois só parcelas e recorrentes, que caem para ${summary.low.value} em ${summary.low.month}` : ""}
+            . Compras à vista no cartão entram na média do dia a dia. Barras hachuradas são estimativa.
           </p>
         ) : null}
       </header>

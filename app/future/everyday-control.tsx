@@ -28,7 +28,9 @@ export function EverydayControl() {
         value={monthly}
         step={50}
         onChange={(v) => f.patch({ everydayWeekly: everydayPatch(planWeekly, v) })}
-        hint={`No plano: ${formatReais(planMonthly, f.hidden)}. Cada R$ 50 a menos vira R$ 50 de folga por mês.`}
+        hint={`${input.everyday.source === "medido" ? "Medido nas últimas 8 semanas" : "Valor informado"}: ${formatReais(planMonthly, f.hidden)}.${
+          input.fixed.length === 0 ? " Sem contas fixas cadastradas, aluguel e assinaturas entram aqui." : ""
+        } Cada R$ 50 a menos vira R$ 50 de folga por mês.`}
       />
     </div>
   );

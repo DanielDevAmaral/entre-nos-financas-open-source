@@ -7,7 +7,9 @@ import type { CalcLine } from "./types.ts";
 export type { CalcLine } from "./types.ts";
 
 /**
- * A conta linha a linha: rótulo, valor, separador e total. Linhas marcadas como
+ * A conta linha a linha: rótulo, valor, separador e total. Linha com `op`
+ * mostra o valor sem sinal (o operador já diz se soma ou subtrai); só o total
+ * fica vermelho quando é negativo. Linhas marcadas como
  * estimativa ficam em itálico e dizem "estimado" ao leitor de tela. Não calcula
  * nada: os valores e o total chegam prontos.
  */
@@ -43,7 +45,8 @@ export function CalcList({
             </span>
           </dt>
           <dd>
-            <AnimatedMoney value={l.value} hidden={hidden} />
+            {/* Com operador, o sinal já está no "−": o valor aparece sem sinal e sem vermelho. */}
+            <AnimatedMoney value={l.op ? Math.abs(l.value) : l.value} hidden={hidden} />
           </dd>
         </div>
       ))}

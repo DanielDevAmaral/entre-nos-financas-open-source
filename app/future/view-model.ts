@@ -32,11 +32,14 @@ export function goalLanes(input: FutureInput, result: FutureResult, months: numb
     const at = result.reach[g.id] ?? null;
     const idx = at === null ? -1 : result.rows.findIndex((r) => r.month === at);
     const end = idx >= 0 && idx < months ? idx : null;
+    const unplanned = result.rows.slice(0, months).every((r) => (r.goalIn[g.id] ?? 0n) === 0n);
     const endLabel =
       g.target === 0n
         ? "sem meta"
         : end === null
-          ? "não completa no horizonte"
+          ? unplanned
+            ? "sem aporte planejado"
+            : "não completa no horizonte"
           : `${formatCents(g.target, hidden)} em ${monthShort(result.rows[end].month)}`;
     return { key: g.id, label: g.name, color: goalColor(position), end, endLabel };
   });
@@ -66,7 +69,7 @@ export function railItems(input: FutureInput, result: FutureResult, months: numb
     return {
       key: row.month,
       label: monthShort(row.month),
-      caption: `${formatCents(row.free, hidden)} de folga`,
+      caption: row.free < 0n ? `faltam ${formatCents(-row.free, hidden)}` : `${formatCents(row.free, hidden)} de folga`,
       marks: list.length,
       tone: row.free < 0n ? "danger" : list.some((m) => m.kind === "goal-reached") ? "ok" : undefined,
     };
@@ -96,7 +99,7 @@ export function monthCalc(
     { key: "fixed", label: "Contas fixas", value: -toReais(fixed), op: "−" },
   ];
   if (everyday > 0n)
-    lines.push({ key: "everyday", label: "Dia a dia fora do cartão", value: -toReais(everyday), op: "−", estimate: true });
+    lines.push({ key: "everyday", label: "Dia a dia (média)", value: -toReais(everyday), op: "−", estimate: true });
   lines.push({ key: "card", label: "Fatura do cartão", value: -toReais(row.card), op: "−" });
   if (row.shocks > 0n) lines.push({ key: "shocks", label: "Imprevistos", value: -toReais(row.shocks), op: "−" });
   for (const [id, cents] of goals)
@@ -109,6 +112,8 @@ export function monthCalc(
     );
   return { lines, total: { label: "Folga do mês", value: toReais(row.free) } };
 }
+
+const MAX_PARCEL_LAYERS = 4;
 
 /** Camadas e valores do gráfico da fatura, somando todos os cartões. */
 export function cardBars(
@@ -124,7 +129,21 @@ export function cardBars(
   footnotes: (string | null)[];
 } {
   const rows = result.rows.slice(0, months);
-  // Uma camada por tipo; uma por parcela (série pela chave).
+  // Uma camada por tipo; uma por parcela (série pela chave) para as maiores, e
+  // as demais juntas em "Outras parcelas", para a legenda não crescer sem fim.
+  const parcelTotals = new Map<string, bigint>();
+  for (const row of rows)
+    for (const c of row.cardParts)
+      for (const p of c.parts)
+        if (p.kind === "parcela" && p.cents > 0n) parcelTotals.set(p.key, (parcelTotals.get(p.key) ?? 0n) + p.cents);
+  const named = new Set(
+    parcelTotals.size <= MAX_PARCEL_LAYERS
+      ? parcelTotals.keys()
+      : [...parcelTotals.entries()]
+          .sort((a, b) => (a[1] === b[1] ? a[0].localeCompare(b[0]) : a[1] > b[1] ? -1 : 1))
+          .slice(0, MAX_PARCEL_LAYERS - 1)
+          .map(([k]) => k),
+  );
   const layerKeys: string[] = [];
   const labels = new Map<string, string>();
   const kinds = new Map<string, "recorrente" | "estimado" | "parcela" | "fatura">();
@@ -137,13 +156,18 @@ export function cardBars(
   };
   const layerOf = (p: { key: string; label: string; kind: "recorrente" | "estimado" | "parcela" | "fatura" }) => {
     if (p.kind === "parcela") {
-      note(`parcela:${p.key}`, p.label, "parcela");
-      return `parcela:${p.key}`;
+      const key = named.has(p.key) ? `parcela:${p.key}` : "parcela:outras";
+      if (!labels.has(key) && named.has(p.key)) {
+        // Duas compras iguais (mesma loja) viram "Loja" e "Loja (2)" na legenda.
+        const same = [...labels.values()].filter((l) => l === p.label || l.startsWith(`${p.label} (`)).length;
+        note(key, same ? `${p.label} (${same + 1})` : p.label, "parcela");
+      } else note(key, "Outras parcelas", "parcela");
+      return key;
     }
     const names = {
       recorrente: "Recorrentes",
-      estimado: "Dia a dia (média)",
-      fatura: "Fatura já fechada",
+      estimado: "Gastos estimados",
+      fatura: "Valor informado pelo banco",
     } as const;
     note(p.kind, names[p.kind], p.kind);
     return p.kind;
@@ -159,7 +183,9 @@ export function cardBars(
       }
   });
   const order = { recorrente: 0, estimado: 1, parcela: 2, fatura: 3 } as const;
-  const sorted = [...layerKeys].sort((a, b) => order[kinds.get(a)!] - order[kinds.get(b)!]);
+  const sorted = [...layerKeys].sort(
+    (a, b) => order[kinds.get(a)!] - order[kinds.get(b)!] || Number(a === "parcela:outras") - Number(b === "parcela:outras"),
+  );
   let parcelaIndex = 0;
   const layers: BarLayer[] = sorted.map((k) => {
     const kind = kinds.get(k)!;
@@ -171,6 +197,16 @@ export function cardBars(
     };
   });
   const values = rows.map((_, i) => sorted.map((k) => toReais(cents[i].get(k) ?? 0n)));
+  // Cada camada arredonda sozinha; a diferença vai para a maior, para o topo
+  // da barra bater com a fatura em reais (R$ 8.535, não R$ 8.536).
+  values.forEach((col, i) => {
+    const positive = sumBy([...cents[i].values()], (c) => c);
+    const diff = toReais(positive) - col.reduce((a, b) => a + b, 0);
+    if (diff !== 0 && col.length) {
+      const big = col.indexOf(Math.max(...col));
+      col[big] += diff;
+    }
+  });
   // Mês seguinte ao fim de parcelas: quanto a fatura cai.
   const footnotes = rows.map((_, i) => {
     if (i === 0) return null;
@@ -241,7 +277,19 @@ export function headline(
           : "Sem aporte mensal, só com o que já está guardado.",
     };
   }
-  return { lead: `Nenhum objetivo completa nos próximos ${months} meses.`, detail: result.viability.detail };
+  const active = input.goals.filter((g) => g.status === "active" && g.saved < g.target);
+  const unplanned = active.length > 0 && rows.every((r) => active.every((g) => (r.goalIn[g.id] ?? 0n) === 0n));
+  if (unplanned && rows.length) {
+    const low = rows.reduce((a, b) => (b.free < a.free ? b : a));
+    return {
+      lead: active.length === 1 ? `${active[0].name} ainda não tem aporte planejado.` : "Nenhum objetivo tem aporte planejado.",
+      detail: `O mês mais apertado (${monthShort(low.month)}) ainda deixa ${formatCents(low.free, hidden)} de folga. Dá para decidir quanto vai para cada objetivo.`,
+    };
+  }
+  return {
+    lead: `Nenhum objetivo completa ${months === 1 ? "no próximo mês" : `nos próximos ${months} meses`}.`,
+    detail: result.viability.detail,
+  };
 }
 
 /** Diferenças do rascunho, prontas para DiffList. */
@@ -301,7 +349,7 @@ export function billChange(result: FutureResult, index: number, hidden = false):
 export function cardShare(result: FutureResult, index: number, hidden = false): string {
   const row = result.rows[index];
   if (!row) return "";
-  return `Depois de essenciais e contas fixas sobram ${formatCents(row.preCard, hidden)}. A fatura leva ${formatCents(row.card, hidden)}, ficam ${formatCents(row.budget, hidden)} para objetivos e folga.`;
+  return `Antes do cartão sobram ${formatCents(row.preCard, hidden)}. A fatura leva ${formatCents(row.card, hidden)}, ficam ${formatCents(row.budget, hidden)} para objetivos e folga.`;
 }
 
 // ------------------------------------------------------------------ simuladores (T28)
