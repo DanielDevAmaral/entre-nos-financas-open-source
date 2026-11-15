@@ -10,3 +10,5 @@ export { MonthRail } from "./month-rail.tsx";
 export type { RailItem } from "./month-rail.tsx";
 export { StackedBars } from "./stacked-bars.tsx";
 export type { BarLayer } from "./stacked-bars.tsx";
+export { LaneTracks } from "./lane-tracks.tsx";
+export type { Lane } from "./lane-tracks.tsx";

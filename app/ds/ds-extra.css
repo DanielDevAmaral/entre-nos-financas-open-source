@@ -413,3 +413,103 @@
 @media (prefers-reduced-motion: no-preference) {
   .ds-bars-ghost { animation: ds-fade var(--ds-dur) var(--ds-ease); }
 }
+
+/* ---------------------------------------------------------- LaneTracks */
+.ds-lanes {
+  --lane-label: 180px;
+  --lane-end: 200px;
+  position: relative;
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: var(--family-radius-lg);
+  background: var(--family-surface);
+  font-family: var(--family-font-sans);
+}
+.ds-lanes-lane {
+  display: grid;
+  grid-template-columns: calc(var(--lane-label) - 20px) minmax(0, 1fr) calc(var(--lane-end) - 20px);
+  align-items: center;
+  font-size: 14px;
+}
+.ds-lanes-name { font-weight: 700; padding-right: 12px; }
+.ds-lanes-end { padding-left: 14px; font-size: 13px; color: var(--family-muted); }
+.ds-lanes-track { position: relative; height: 44px; cursor: pointer; }
+.ds-lanes-track::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: repeating-linear-gradient(to right, var(--family-track) 0 6px, transparent 6px 10px);
+}
+.ds-lanes-run {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: var(--family-radius-pill);
+  background: var(--lane-color);
+}
+.ds-lanes-flag {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  background: var(--family-surface);
+  border: 2px solid var(--lane-color);
+  color: var(--lane-color);
+  transition:
+    background-color var(--ds-dur) var(--ds-ease),
+    border-color var(--ds-dur) var(--ds-ease),
+    color var(--ds-dur) var(--ds-ease);
+}
+.ds-lanes-flag[data-passed] {
+  background: var(--family-lime);
+  border-color: var(--family-on-lime);
+  color: var(--family-on-lime);
+}
+.ds-lanes-beyond {
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  margin-top: -7px;
+  color: var(--lane-color);
+}
+.ds-lanes-cursor {
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--family-text);
+  pointer-events: none;
+}
+.ds-lanes-cursor::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--family-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-lanes-flag[data-passed] { animation: ds-reach var(--ds-dur-shape) var(--ds-ease); }
+}
+@media (max-width: 599.98px) {
+  .ds-lanes { --lane-label: 0px; --lane-end: 0px; padding: 16px; gap: 14px; }
+  .ds-lanes-lane { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ds-lanes-name { padding-right: 0; }
+  .ds-lanes-end { padding-left: 0; }
+  .ds-lanes-track { height: 32px; }
+  .ds-lanes-cursor { top: 0; bottom: 0; }
+}
