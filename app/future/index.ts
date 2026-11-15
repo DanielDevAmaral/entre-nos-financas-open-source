@@ -15,3 +15,4 @@ export {
 } from "./future-state.ts";
 export { useFuture, type FutureStore } from "./use-future.ts";
 export { FutureProvider, useFutureContext, type FutureView } from "./future-context.tsx";
+export { FutureScope } from "./future-scope.tsx";

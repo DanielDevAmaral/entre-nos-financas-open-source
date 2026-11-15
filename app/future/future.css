@@ -1,1 +1,8 @@
 /* Camada 2 · Copiloto Futuro. Classes com prefixo fut-. Sem hex; só tokens --family-*. */
+
+/* T19 · FutureScope: Instrument Sans só na nova tela. */
+.fut-scope {
+  --family-font-sans: var(--family-font-future), system-ui, sans-serif;
+  font-family: var(--family-font-sans);
+}
+.fut-scope :where(h1, h2) { letter-spacing: -0.02em; }
