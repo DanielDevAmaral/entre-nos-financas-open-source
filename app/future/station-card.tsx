@@ -20,10 +20,11 @@ export function StationCard({ index }: { index: number }) {
   const input = f.draftInput;
   const row = result?.rows[index];
   if (!result || !input || !row) return null;
-  const calc = monthCalc(input, result, index);
+  const calc = monthCalc(input, result, index, f.hidden);
   const marks = milestonesByMonth(input, result, Math.min(f.months, result.rows.length)).get(index) ?? [];
   const baseRow = f.dirty ? f.base?.rows[index] : undefined;
-  const timeline = cashTimeline(row, f.hidden);
+  const paid = (input.paidFixed ?? []).filter((a) => a.month === row.month).flatMap((a) => a.items);
+  const timeline = cashTimeline(row, f.hidden, paid);
   return (
     <div className={cx("ds-reset", "fut-station")}>
       <header className="fut-station-head">

@@ -66,6 +66,11 @@ export type FutureInput = {
   income: MonthAmount[];
   fixed: MonthAmount[];
   /**
+   * Contas fixas do mês que já foram pagas. Só para mostrar o mês inteiro: o
+   * saldo de partida já desconta esse dinheiro, então a projeção não usa.
+   */
+  paidFixed?: MonthAmount[];
+  /**
    * `cardShareBp`: quanto do dia a dia vai no cartão (0 a 10.000). Na folga do
    * mês a compra conta no dia; no saldo dia a dia, essa parte sai da conta no
    * vencimento da fatura do mês seguinte.

@@ -104,6 +104,9 @@ async function readSeriesAndItems(
 
   const income = new Map<string, Line[]>();
   const fixed = new Map<string, Line[]>();
+  // Contas fixas já pagas (no todo ou em parte): só para mostrar o mês inteiro.
+  // Já saíram do saldo de partida, então não entram de novo na conta.
+  const paid = new Map<string, Line[]>();
   const cardRecurring: { card: string; month: string; key: string; label: string; cents: bigint }[] = [];
 
   for (const r of rules) {
@@ -113,12 +116,21 @@ async function readSeriesAndItems(
       const item = materialized.get(`${r.id}|${date}`);
       let month: string;
       let cents: bigint;
+      let paidCents = 0n;
       if (item) {
         // O item gerado manda: respeita a edição de valor e o que já foi pago.
         // Ocorrência cancelada (item arquivado) não volta pela regra.
-        if (item.archived || item.status === "done" || item.event_id !== null || item.match_state === "detected") continue;
+        if (item.archived) continue;
+        const planned = item.planned_cents ?? r.expected_cents;
+        const settled = item.status === "done" || item.event_id !== null || item.match_state === "detected";
         month = monthKey(item.month);
-        cents = r.purpose === "income" ? BigInt(item.planned_cents ?? r.expected_cents) : left(item.planned_cents ?? r.expected_cents, item.paid_cents);
+        if (r.purpose === "income") {
+          if (settled) continue;
+          cents = BigInt(planned);
+        } else {
+          cents = settled ? 0n : left(planned, item.paid_cents);
+          paidCents = settled ? BigInt(item.paid_cents ?? planned) : BigInt(planned) - cents;
+        }
       } else {
         const generated = generatedItem(r, date, dates);
         month = monthKey(generated.month);
@@ -130,7 +142,10 @@ async function readSeriesAndItems(
       // aqui no próprio mês). Recorrente no cartão segue a competência da fatura.
       const cashDate = expectedDate(toRule(r), date);
       if (r.purpose === "income" || !(dates && r.account_id)) month = cashDate.slice(0, 7);
-      if (!horizon.has(month) || cents <= 0n) continue;
+      if (!horizon.has(month)) continue;
+      if (paidCents > 0n && r.purpose !== "income" && !(dates && r.account_id))
+        bucket(paid, month, { key, label: r.label, cents: paidCents, source: "recorrencia", date: cashDate });
+      if (cents <= 0n) continue;
       if (r.purpose === "income") {
         bucket(income, month, { key, label: r.label, cents, source: "recorrencia", date: cashDate });
       } else if (dates && r.account_id) {
@@ -151,23 +166,36 @@ async function readSeriesAndItems(
       planned_cents: string;
       paid_cents: string | null;
       due_date: string | null;
+      status: string;
+      event_id: string | null;
     }>(
-      `SELECT i.id,i.label,i.purpose,i.month::text,i.planned_cents::text,i.paid_cents::text,i.due_date::text
+      `SELECT i.id,i.label,i.purpose,i.month::text,i.planned_cents::text,i.paid_cents::text,i.due_date::text,i.status,i.event_id
        FROM monthly_items i
        WHERE i.household_id=$1 AND NOT i.archived AND NOT i.derived AND i.currency='BRL'
-         AND i.purpose IN ('expense','income') AND i.status<>'done' AND i.event_id IS NULL
-         AND i.planned_cents IS NOT NULL
+         AND i.purpose IN ('expense','income') AND i.planned_cents IS NOT NULL
          AND NOT EXISTS (SELECT 1 FROM recurrence_occurrences o WHERE o.household_id=i.household_id AND o.monthly_item_id=i.id)`,
       [familyId],
     )
   ).rows;
   for (const i of manual) {
     const month = monthKey(i.month);
-    const cents = i.purpose === "income" ? BigInt(i.planned_cents) : left(i.planned_cents, i.paid_cents);
-    if (!horizon.has(month) || cents <= 0n) continue;
+    const settled = i.status === "done" || i.event_id !== null;
+    if (!horizon.has(month) || (settled && i.purpose === "income")) continue;
+    const cents = settled ? 0n : i.purpose === "income" ? BigInt(i.planned_cents) : left(i.planned_cents, i.paid_cents);
+    if (i.purpose === "expense") {
+      const paidCents = settled ? BigInt(i.paid_cents ?? i.planned_cents) : BigInt(i.planned_cents) - cents;
+      if (paidCents > 0n)
+        bucket(paid, month, { key: `item:${i.id}`, label: i.label, cents: paidCents, source: "plano", ...(i.due_date ? { date: i.due_date } : {}) });
+    }
+    if (cents <= 0n) continue;
     bucket(i.purpose === "income" ? income : fixed, month, { key: `item:${i.id}`, label: i.label, cents, source: "plano", ...(i.due_date ? { date: i.due_date } : {}) });
   }
-  return { income: toAmounts(income, months), fixed: toAmounts(fixed, months), cardRecurring };
+  return {
+    income: toAmounts(income, months),
+    fixed: toAmounts(fixed, months),
+    paidFixed: toAmounts(paid, months),
+    cardRecurring,
+  };
 }
 
 // Faturas por cartão: o mesmo total que o motor usa (reconcileBill, depois dos
@@ -390,6 +418,7 @@ export async function readFuture(
       snapshotDate: snapshot.snapshotDate,
       income: series.income,
       fixed: series.fixed,
+      paidFixed: series.paidFixed,
       everyday,
       cards,
       goals,

@@ -6,6 +6,7 @@ import {
   type FutureInput,
   type FutureResult,
   type FutureRow,
+  type Line,
   type Milestone,
 } from "../../src/domain/future-months.ts";
 import { formatCents, formatReais, formatSignedReais, toReais, maskMoney } from "../lib/cents.ts";
@@ -86,6 +87,7 @@ export function monthCalc(
   input: FutureInput,
   result: FutureResult,
   index: number,
+  hidden = false,
 ): { lines: CalcLine[]; total: { label: string; value: number } } {
   const row = result.rows[index];
   if (!row) throw new RangeError(`Mês ${index} fora da projeção.`);
@@ -95,10 +97,29 @@ export function monthCalc(
   const names = new Map(input.goals.map((g) => [g.id, g.name]));
   const goals = Object.entries(row.goalIn).filter(([, c]) => c > 0n);
 
+  // As já pagas aparecem para o mês mostrar todas as contas fixas, e voltam numa
+  // linha própria: o saldo de partida já desconta esse dinheiro.
+  const paid = sumBy((input.paidFixed ?? []).filter((a) => a.month === row.month), (a) => a.cents);
   const lines: CalcLine[] = [
     { key: "income", label: "Entrada", value: toReais(income), op: "+" },
-    { key: "fixed", label: "Contas fixas", value: -toReais(fixed), op: "−" },
+    paid > 0n
+      ? {
+          key: "fixed",
+          label: "Contas fixas",
+          note: `${formatCents(fixed, hidden)} a pagar`,
+          value: -toReais(fixed + paid),
+          op: "−",
+        }
+      : { key: "fixed", label: "Contas fixas", value: -toReais(fixed), op: "−" },
   ];
+  if (paid > 0n)
+    lines.push({
+      key: "paid",
+      label: "Já pagas",
+      note: "Já saíram da conta, o saldo de hoje desconta",
+      value: toReais(paid),
+      op: "+",
+    });
   if (everyday > 0n)
     lines.push({ key: "everyday", label: "Dia a dia (média)", value: -toReais(everyday), op: "−", estimate: true });
   lines.push({ key: "card", label: "Fatura do cartão", value: -toReais(row.card), op: "−" });
@@ -106,7 +127,7 @@ export function monthCalc(
   for (const [id, cents] of goals)
     lines.push({ key: `goal:${id}`, label: `Para ${names.get(id) ?? "objetivo"}`, value: -toReais(cents), op: "−" });
 
-  const sum = income - fixed - everyday - row.card - row.shocks - goals.reduce((s, [, c]) => s + c, 0n);
+  const sum = income - (fixed + paid) + paid - everyday - row.card - row.shocks - goals.reduce((s, [, c]) => s + c, 0n);
   if (sum !== row.free)
     throw new Error(
       `A conta de ${row.month} não fecha: linhas somam ${sum} centavos e a folga é ${row.free} (diferença de ${row.free - sum}).`,
@@ -463,7 +484,7 @@ export function draftSummary(changes: number, describe: string[], hidden = false
 
 const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
-export type CashRow = { key: string; date: string; label: string; amount: string; balance: string; tone: "in" | "out" };
+export type CashRow = { key: string; date: string; label: string; amount: string; balance: string; tone: "in" | "out" | "paid" };
 
 /**
  * O mês na ordem em que o dinheiro se move: a frase do ponto mais baixo e cada
@@ -473,8 +494,20 @@ export type CashRow = { key: string; date: string; label: string; amount: string
 export function cashTimeline(
   row: FutureRow,
   hidden = false,
+  paid: Line[] = [],
 ): { summary: string; everyday: string | null; rows: CashRow[]; negative: boolean } {
   const c = row.cash;
+  // Contas já pagas no mês: listadas antes, sem mexer no saldo (ele já desconta).
+  const paidRows: CashRow[] = [...paid]
+    .sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""))
+    .map((l) => ({
+      key: `paid:${l.key}`,
+      date: l.date ? ddmm(l.date) : "",
+      label: l.label,
+      amount: formatSignedReais(-toReais(l.cents), hidden),
+      balance: "paga",
+      tone: "paid",
+    }));
   const before = c.events.find((e) => e.kind === "entrada" && e.date > c.low.date);
   const summary =
     c.low.cents < 0n
@@ -494,14 +527,14 @@ export function cashTimeline(
             .join(" ")
         : null,
     negative: c.low.cents < 0n,
-    rows: c.events.map((e, i) => ({
+    rows: [...paidRows, ...c.events.map((e, i): CashRow => ({
       key: `${e.date}:${i}`,
       date: ddmm(e.date),
       label: e.label,
       amount: formatSignedReais(toReais(e.cents), hidden),
       balance: formatCents(e.balance, hidden),
       tone: e.cents >= 0n ? "in" : "out",
-    })),
+    }))],
   };
 }
 

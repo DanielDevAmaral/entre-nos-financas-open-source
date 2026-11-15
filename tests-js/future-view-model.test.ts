@@ -372,3 +372,15 @@ test("headline: saldo negativo antes do salário avisa o dia, mesmo com o mês f
   const h = headline(dated, r, 24);
   assert.match(h.lead, /^Em \d\d\/\d\d o saldo fica em −R\$/);
 });
+
+test("monthCalc: contas já pagas aparecem no mês e voltam numa linha, sem mudar a folga", () => {
+  const paidIn = { ...input, paidFixed: [{ month: result.rows[1].month, cents: 50000n, items: [{ key: "p", label: "Aluguel", cents: 50000n, source: "recorrencia" as const, date: `${result.rows[1].month}-01` }] }] };
+  const before = monthCalc(input, result, 1);
+  const after = monthCalc(paidIn, result, 1);
+  assert.equal(after.total.value, before.total.value);
+  const fixed = (c: typeof after) => c.lines.find((l) => l.key === "fixed")!;
+  assert.equal(fixed(after).value, fixed(before).value - 500);
+  assert.equal(after.lines.find((l) => l.key === "paid")?.value, 500);
+  const t = cashTimeline(result.rows[1], false, paidIn.paidFixed[0].items);
+  assert.deepEqual([t.rows[0].label, t.rows[0].balance, t.rows[0].tone], ["Aluguel", "paga", "paid"]);
+});

@@ -96,6 +96,7 @@ export function decodeFutureInput(wire: unknown): FutureInput {
     startBalance: big(o.startBalance, "input.startBalance"),
     income: each(o.income, "input.income", monthAmount),
     fixed: each(o.fixed, "input.fixed", monthAmount),
+    ...(o.paidFixed === undefined ? {} : { paidFixed: each(o.paidFixed, "input.paidFixed", monthAmount) }),
     everyday: {
       ...(everyday as unknown as FutureInput["everyday"]),
       weekly: bigOrNull(everyday.weekly, "input.everyday.weekly"),

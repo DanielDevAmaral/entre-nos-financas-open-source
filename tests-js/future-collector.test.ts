@@ -62,6 +62,9 @@ test("conta fixa já paga e conciliada no mês corrente não soma de novo", asyn
     await reconcile(w, slot, { eventId, cents: 100000, date: "2026-11-10" });
     const { input } = await future(w, 3);
     assert.deepEqual(input.fixed.map((m) => m.month), ["2026-12", "2027-01"]);
+    // A conta paga continua no mês, separada: só para mostrar o mês inteiro.
+    const paidNov = input.paidFixed?.find((m) => m.month === "2026-11");
+    assert.deepEqual(paidNov?.items.map((i) => i.cents), [100000n]);
   } finally {
     await db.close();
   }
@@ -80,6 +83,8 @@ test("item manual do plano entra como plano; o pago ou parcial conta só o resta
     const { input } = await future(w, 3);
     const dec = input.fixed.find((m) => m.month === "2026-12")!;
     assert.deepEqual(dec.items.map((i) => [i.label, i.cents, i.source]), [["IPTU", 60000n, "plano"]]);
+    const paid = input.paidFixed?.find((m) => m.month === "2026-12");
+    assert.deepEqual(paid?.items.map((i) => [i.label, i.cents]), [["IPTU", 30000n], ["Seguro", 20000n]]);
   } finally {
     await db.close();
   }
