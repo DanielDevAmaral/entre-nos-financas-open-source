@@ -44,3 +44,6 @@
   outline-offset: 3px;
   border-radius: var(--family-radius-sm);
 }
+
+/* ---------------------------------------------------------- Icon */
+.ds-icon { flex: none; }
