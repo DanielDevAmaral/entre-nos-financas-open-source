@@ -36,6 +36,22 @@ test("renda e conta fixa de série aparecem uma vez por mês, com e sem item ger
   }
 });
 
+test("salário planejado para o mês seguinte (offset) entra no Futuro no mês em que cai na conta", async () => {
+  const db = await openDatabase();
+  try {
+    const w = await bankWorld(db, "fc-offset");
+    await createRecurrence(w.db, w.user, {
+      purpose: "income", label: "Salário", expected_cents: 600000, frequency: "month",
+      start_date: "2026-11-25", planning_offset: 1, today: TODAY,
+    });
+    const { input } = await future(w, 4);
+    // A aba Mês planeja o de 25/11 em dezembro; o caixa do Futuro o vê em novembro.
+    assert.deepEqual(input.income.map((m) => [m.month, m.cents]), ["2026-11", "2026-12", "2027-01", "2027-02"].map((m) => [m, 600000n]));
+  } finally {
+    await db.close();
+  }
+});
+
 test("conta fixa já paga e conciliada no mês corrente não soma de novo", async () => {
   const db = await openDatabase();
   try {

@@ -4,7 +4,7 @@ import type { Identity } from "./auth.ts";
 import { UserError } from "./imports.ts";
 import { shiftMonth } from "../domain/card-cycle.ts";
 import { goalBalance } from "../domain/reserve.ts";
-import { occurrencesBetween } from "../domain/recurrence.ts";
+import { expectedDate, occurrencesBetween } from "../domain/recurrence.ts";
 import { reconcileBill } from "../domain/projection-bills.ts";
 import type { Quality } from "../domain/projection-reconcile-shared.ts";
 import {
@@ -124,6 +124,11 @@ async function readSeriesAndItems(
         month = monthKey(generated.month);
         cents = BigInt(r.expected_cents);
       }
+      // O Futuro é caixa: entrada e conta fixa fora do cartão contam no mês em
+      // que o dinheiro entra ou sai (data esperada), não no mês de planejamento
+      // (o salário do dia 25 que a aba Mês planeja para o mês seguinte entra
+      // aqui no próprio mês). Recorrente no cartão segue a competência da fatura.
+      if (r.purpose === "income" || !(dates && r.account_id)) month = expectedDate(toRule(r), date).slice(0, 7);
       if (!horizon.has(month) || cents <= 0n) continue;
       if (r.purpose === "income") {
         bucket(income, month, { key, label: r.label, cents, source: "recorrencia" });
