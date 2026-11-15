@@ -50,6 +50,37 @@ function installmentSplit(cents: bigint, count: number): bigint[] {
 }
 
 /**
+ * Parcelas de uma compra de cartão e o vencimento da fatura de cada uma. A 1ª
+ * fatura vem de billOf(day, versão vigente em day); a k-ésima desloca
+ * shiftMonth(1ª.month, k-1) e é resolvida por billForDueMonth. Lança erro de
+ * domínio sem ciclo vigente (mesmas mensagens do simulador).
+ */
+export function cardPurchaseSchedule(h: {
+  cents: bigint;
+  day: Day;
+  installments: number;
+  cycles: readonly CycleVersion[];
+}): { k: number; dueMonth: string; due: Day; cents: bigint }[] {
+  if (h.cycles.length === 0)
+    throw new Error("Compra de cartão exige um ciclo configurado.");
+  const version = h.cycles.find(
+    (v) =>
+      v.valid_from <= h.day && (v.valid_until === null || h.day <= v.valid_until),
+  );
+  if (!version) throw new Error("Sem ciclo vigente na data da compra.");
+  const first = billOf(h.day, version, 0);
+  if (!first) throw new Error("O ciclo não define fatura para esta data.");
+  const parts = installmentSplit(h.cents, h.installments);
+  return parts.map((cents, k) => {
+    const dueMonth = shiftMonth(first.month, k);
+    const bill = k === 0 ? first : billForDueMonth(h.cycles, dueMonth);
+    if (!bill)
+      throw new Error("O ciclo mudou antes do fechamento de uma parcela.");
+    return { k: k + 1, dueMonth, due: dateOnly(bill.dueDate), cents };
+  });
+}
+
+/**
  * Simulador "Posso comprar?": projeta antes e depois de uma compra hipotética,
  * sem tocar nos dados reais. Pura. Retorna a variação do fôlego consolidado
  * (deltaCCons = after.cCons - before.cCons) e o peso de caixa por mês.
@@ -77,29 +108,13 @@ export function simulate(
   if (h.method === "cash") {
     added.push({ key: "sim:0", day, cents: h.cents });
   } else {
-    const cycles = h.cycles;
-    if (!cycles || cycles.length === 0)
-      throw new Error("Compra de cartão exige um ciclo configurado.");
-    const version = cycles.find(
-      (v) =>
-        v.valid_from <= day && (v.valid_until === null || day <= v.valid_until),
-    );
-    if (!version) throw new Error("Sem ciclo vigente na data da compra.");
-    const first = billOf(day, version, 0);
-    if (!first) throw new Error("O ciclo não define fatura para esta data.");
-
-    const parts = installmentSplit(h.cents, h.installments);
-    for (let k = 0; k < parts.length; k++) {
-      const dueMonth = shiftMonth(first.month, k);
-      const bill = k === 0 ? first : billForDueMonth(cycles, dueMonth);
-      if (!bill)
-        throw new Error("O ciclo mudou antes do fechamento de uma parcela.");
-      added.push({
-        key: `sim:${k}`,
-        day: dateOnly(bill.dueDate),
-        cents: parts[k],
-      });
-    }
+    for (const p of cardPurchaseSchedule({
+      cents: h.cents,
+      day,
+      installments: h.installments,
+      cycles: h.cycles ?? [],
+    }))
+      added.push({ key: `sim:${p.k - 1}`, day: p.due, cents: p.cents });
   }
 
   const byMonthMap = new Map<string, bigint>();

@@ -15,12 +15,14 @@ import { merchantKey } from "./assisted.ts";
 // aberto do mês (um gasto por conta). O resto da categoria conta. Só leitura,
 // por família.
 
-type Excluded = "fixed" | "bill" | "recurring" | null;
+type Excluded = "fixed" | "bill" | "recurring" | "installment" | null;
 type Classified = RealizedSpend & { excluded: Excluded };
 type Input = {
   familyId: string;
   today: string;
   declaredWeekly?: bigint | null;
+  // Só o Futuro: parcela de compra parcelada já está na fatura, então sai do ritmo.
+  excludeInstallments?: boolean;
 };
 
 // Pares (scope, texto do extrato) das séries de despesa ativas. scope = id do
@@ -95,13 +97,15 @@ async function classifySpend(tx: Transaction, p: Input) {
   const rows: Classified[] = spend.map((r, i) => ({
     ...r,
     excluded:
-      r.eventId !== null && fixedEvents.has(r.eventId)
-        ? "fixed"
-        : pairs.has(`${r.scope}\u0000${r.merchant}`)
-          ? "recurring"
-          : (r.eventId !== null && reconciled.has(r.eventId)) || probable.has(String(i))
-            ? "bill"
-            : null,
+      p.excludeInstallments && r.installment
+        ? "installment"
+        : r.eventId !== null && fixedEvents.has(r.eventId)
+          ? "fixed"
+          : pairs.has(`${r.scope}\u0000${r.merchant}`)
+            ? "recurring"
+            : (r.eventId !== null && reconciled.has(r.eventId)) || probable.has(String(i))
+              ? "bill"
+              : null,
   }));
   return { from, rows };
 }

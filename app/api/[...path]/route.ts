@@ -5,6 +5,7 @@ import {
   completeOnboarding,
 } from "../../../src/server/preferences.ts";
 import { readCopilot, toCopilotWire } from "../../../src/server/copilot.ts";
+import { readFuture, toFutureWire } from "../../../src/server/future-plan.ts";
 import {
   createGoal,
   readReserves,
@@ -13,6 +14,7 @@ import {
 } from "../../../src/server/reserve-goal.ts";
 import {
   savePlan,
+  savePlanRange,
   saveEverydayWeekly,
   saveCopilotMargin,
 } from "../../../src/server/reserves.ts";
@@ -563,10 +565,22 @@ async function handleRequest(
       return json(await readUsualAudit(db, user));
     if (route === "family/copilot" && request.method === "GET")
       return json(toCopilotWire(await readCopilot(db, user)));
+    if (route === "family/future" && request.method === "GET")
+      return json(
+        toFutureWire(
+          await readFuture(db, user, {
+            months: url.searchParams.has("months")
+              ? Number(url.searchParams.get("months"))
+              : undefined,
+          }),
+        ),
+      );
     if (route === "reserves" && request.method === "GET")
       return json(await readReserves(db, user));
     if (route === "reserves/plan" && request.method === "POST")
       return json(await savePlan(db, user, await bodyJson(request)));
+    if (route === "reserves/plan-range" && request.method === "POST")
+      return json(await savePlanRange(db, user, await bodyJson(request)));
     if (route === "reserves/movement" && request.method === "POST")
       return json(await addMovement(db, user, await bodyJson(request)));
     if (route === "reserves/void" && request.method === "POST")

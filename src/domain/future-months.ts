@@ -1,0 +1,738 @@
+// Projeção de 3 a 36 meses do Copiloto "Futuro" (puro, sem I/O). Roda no
+// servidor e no navegador: a tela reexecuta projectFuture para simular. Valores
+// em centavos (bigint), meses 'YYYY-MM', dias 'YYYY-MM-DD'. O motor de caixa do
+// Copiloto atual (projection*.ts) não muda: aqui só se organiza o que ele e os
+// leitores já calculam, mês a mês.
+import type { CycleVersion } from "./card-competence.ts";
+import { shiftMonth } from "./card-cycle.ts";
+import { cardPurchaseSchedule } from "./projection-simulate.ts";
+import type { Quality } from "./projection-reconcile-shared.ts";
+
+export type Source = "banco" | "manual" | "plano" | "recorrencia" | "estimado";
+export type Line = { key: string; label: string; cents: bigint; source: Source };
+export type MonthAmount = { month: string; cents: bigint; items: Line[] };
+
+/** Total que vence no mês, já com parcelas e recorrentes (o coletor decide a regra). */
+export type CardBill = { month: string; total: bigint; quality: Quality; source: Source };
+export type CardInstallment = {
+  key: string;
+  label: string;
+  cents: bigint;
+  k: number;
+  n: number;
+  month: string;
+  lastMonth: string;
+};
+export type CardFuture = {
+  card: string;
+  name: string;
+  cycles: CycleVersion[];
+  bills: CardBill[];
+  installments: CardInstallment[];
+  /** Recorrentes listados na fatura do mês (já contidos em `bills[].total`). */
+  recurring: { key: string; label: string; cents: bigint; month: string }[];
+};
+
+export type GoalFuture = {
+  id: string;
+  name: string;
+  status: "active" | "paused";
+  location: "same_account" | "elsewhere" | null;
+  target: bigint;
+  saved: bigint;
+  deadlineMonth: string | null;
+  priority: number;
+  /** Planos vigentes por mês, do mês 0 em diante. */
+  plans: { month: string; planned: bigint }[];
+};
+
+export type Shock = {
+  /** "receita" = receita menor: `cents` é quanto entra a menos por mês. */
+  kind: "despesa" | "receita";
+  month: string;
+  months: number;
+  cents: bigint;
+  label: string;
+};
+
+export type FutureInput = {
+  today: string;
+  startMonth: string;
+  months: number;
+  /** Saldo livre em conta: sConf menos o que está separado na própria conta. */
+  startBalance: bigint;
+  snapshotDate: string | null;
+  income: MonthAmount[];
+  fixed: MonthAmount[];
+  everyday: { weekly: bigint | null; source: "medido" | "declarado" | "ausente" };
+  cards: CardFuture[];
+  goals: GoalFuture[];
+  essentialsMonthly: bigint;
+  shocks?: Shock[];
+  freedTo?: "folga" | "objetivos";
+  /** Premissas que o coletor já conhece (ex.: saldo lido em data antiga). */
+  premises?: string[];
+};
+
+export type Scenario = {
+  contributions?: { goalId: string; fromMonth: string; months: number | null; cents: bigint }[];
+  pauses?: { goalId: string; fromMonth: string; months: number }[];
+  newGoals?: {
+    id: string;
+    name: string;
+    target: bigint;
+    saved: bigint;
+    deadlineMonth: string | null;
+    monthly: bigint;
+  }[];
+  purchases?: { card: string; cents: bigint; installments: number; day: string; label?: string }[];
+  shocks?: Shock[];
+  everydayWeekly?: bigint;
+  freedTo?: "folga" | "objetivos";
+};
+
+export type CardPart = {
+  key: string;
+  label: string;
+  cents: bigint;
+  kind: "recorrente" | "parcela" | "fatura" | "estimado";
+  k?: number;
+  n?: number;
+  lastMonth?: string;
+};
+export type FutureRow = {
+  month: string;
+  preCard: bigint;
+  card: bigint;
+  budget: bigint;
+  shocks: bigint;
+  goalIn: Record<string, bigint>;
+  goalBal: Record<string, bigint>;
+  free: bigint;
+  bank: bigint;
+  reserves: bigint;
+  committed: bigint;
+  netWorth: bigint;
+  cardParts: { card: string; parts: CardPart[] }[];
+};
+export type Milestone = {
+  id: string;
+  kind: "goal-reached" | "cover-1" | "cover-3" | "goal-due" | "installment-end" | "all-installments-end";
+  month: string;
+  refId: string;
+  title: string;
+  short: string;
+  why: string[];
+  missed?: boolean;
+};
+export type Decision = {
+  id: string;
+  tone: "atencao" | "oportunidade" | "info";
+  title: string;
+  calc: string;
+  impact: string;
+  action?: { label: string; scenario: Scenario };
+};
+export type DiffItem = {
+  id: string;
+  label: string;
+  before: string;
+  after: string;
+  /** >0 melhorou, <0 piorou, 0 neutro */
+  sense: number;
+  delta?: string;
+};
+export type FutureResult = {
+  rows: FutureRow[];
+  milestones: Milestone[];
+  /** goalId -> mês em que completa (o mês 0 se já estava completo); null = fora do horizonte. */
+  reach: Record<string, string | null>;
+  conflicts: { month: string; cents: bigint; cause: string }[];
+  viability: { level: "ok" | "apertado" | "inviavel"; title: string; detail: string };
+  decisions: Decision[];
+  premises: string[];
+};
+
+// ------------------------------------------------------------------ texto
+
+const MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const MES_LONGO = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+const BRL = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  maximumFractionDigits: 0,
+  minimumFractionDigits: 0,
+});
+
+/** "R$ 4.100", em reais inteiros (arredonda para o real mais próximo). */
+export function reais(cents: bigint): string {
+  const abs = cents < 0n ? -cents : cents;
+  const whole = (abs + 50n) / 100n;
+  const text = BRL.format(Number(whole)).replace(/\u00a0/g, " ");
+  return cents < 0n && whole > 0n ? "−" + text : text;
+}
+const signed = (cents: bigint) => (cents > 0n ? "+" : "") + reais(cents);
+export const monthShort = (m: string) => `${MES[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
+export const monthLong = (m: string) => `${MES_LONGO[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
+const monthIndex = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1;
+const monthsBetween = (a: string, b: string) => monthIndex(b) - monthIndex(a);
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+function daysIn(month: string): number {
+  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+}
+const min = (a: bigint, b: bigint) => (a < b ? a : b);
+const max = (a: bigint, b: bigint) => (a > b ? a : b);
+
+/** Aporte mensal para chegar à meta, em reais inteiros para cima (o que a tela mostra). */
+export function neededMonthly(target: bigint, saved: bigint, months: number): bigint {
+  const rest = target - saved;
+  if (rest <= 0n || months <= 0) return 0n;
+  const per = (rest + BigInt(months) - 1n) / BigInt(months);
+  return ((per + 99n) / 100n) * 100n;
+}
+
+// ------------------------------------------------------------------ plano
+
+function planFor(plans: readonly { month: string; planned: bigint }[], month: string): bigint {
+  let best: { month: string; planned: bigint } | null = null;
+  for (const p of plans) if (p.month <= month && (!best || p.month > best.month)) best = p;
+  return best?.planned ?? 0n;
+}
+
+function sumBy(list: readonly MonthAmount[]): Map<string, bigint> {
+  const out = new Map<string, bigint>();
+  for (const a of list) out.set(a.month, (out.get(a.month) ?? 0n) + a.cents);
+  return out;
+}
+
+function everydayFor(input: FutureInput, month: string, first: boolean): bigint {
+  const weekly = input.everyday.weekly;
+  if (weekly === null) return 0n;
+  const total = daysIn(month);
+  const days = first ? total - Number(input.today.slice(8, 10)) + 1 : total;
+  return (weekly * BigInt(Math.max(0, days))) / 7n;
+}
+
+function cardParts(card: CardFuture, month: string): { total: bigint; parts: CardPart[] } | null {
+  const bill = card.bills.find((b) => b.month === month);
+  const installments = card.installments.filter((p) => p.month === month);
+  const recurring = card.recurring.filter((r) => r.month === month);
+  if (!bill && !installments.length && !recurring.length) return null;
+  const total = bill?.total ?? 0n;
+  const parts: CardPart[] = [
+    ...installments.map((p) => ({
+      key: p.key, label: p.label, cents: p.cents, kind: "parcela" as const, k: p.k, n: p.n, lastMonth: p.lastMonth,
+    })),
+    ...recurring.map((r) => ({ key: r.key, label: r.label, cents: r.cents, kind: "recorrente" as const })),
+  ];
+  const listed = parts.reduce((s, p) => s + p.cents, 0n);
+  const rest = total - listed;
+  if (rest > 0n)
+    parts.push({
+      key: `${card.card}:${month}:resto`,
+      label: bill && (bill.source === "banco" || bill.source === "manual") ? "Fatura" : "Gastos estimados",
+      cents: rest,
+      kind: bill && (bill.source === "banco" || bill.source === "manual") ? "fatura" : "estimado",
+    });
+  // Parcelas e recorrentes passam do total que sobrou: parte da fatura já foi paga.
+  else if (rest < 0n)
+    parts.push({ key: `${card.card}:${month}:pago`, label: "Já pago nesta fatura", cents: rest, kind: "fatura" });
+  return { total, parts };
+}
+
+function reserveGoal(goals: readonly GoalFuture[]): GoalFuture | null {
+  return [...goals].filter((g) => g.status !== "paused").sort((a, b) => a.priority - b.priority)[0] ?? null;
+}
+
+// ------------------------------------------------------------------ projeção
+
+export function projectFuture(input: FutureInput): FutureResult {
+  if (!Number.isInteger(input.months) || input.months < 1)
+    throw new Error("A projeção precisa de pelo menos 1 mês.");
+  const months = Array.from({ length: input.months }, (_, i) => shiftMonth(input.startMonth, i));
+  const incomeBy = sumBy(input.income);
+  const fixedBy = sumBy(input.fixed);
+  const shocks = input.shocks ?? [];
+  const goals = [...input.goals].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
+  const balance: Record<string, bigint> = Object.fromEntries(goals.map((g) => [g.id, g.saved]));
+  const reach: Record<string, string | null> = Object.fromEntries(
+    goals.map((g) => [g.id, g.saved >= g.target ? input.startMonth : null]),
+  );
+  const firstContribution: Record<string, number> = {};
+  const aportes: Record<string, number> = {};
+  const rows: FutureRow[] = [];
+  const conflicts: FutureResult["conflicts"] = [];
+  let bank = input.startBalance;
+  let regularOver = 0n;
+  // Verba típica: a mediana da verba dos meses (um mês de fatura alta ou o mês 0,
+  // que só tem os dias que restam, não deve decidir sozinho).
+  const budgetAt = (month: string, i: number) =>
+    (incomeBy.get(month) ?? 0n) -
+    (fixedBy.get(month) ?? 0n) -
+    everydayFor(input, month, i === 0) -
+    input.cards.reduce((s, c) => s + (cardParts(c, month)?.total ?? 0n), 0n);
+  const sortedBudgets = months
+    .map((m, i) => budgetAt(m, i))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const typical = sortedBudgets[Math.floor((sortedBudgets.length - 1) / 2)];
+  // Uma entrada por série (key): a parcela que terminou libera esse valor.
+  const ended = (month: string) => {
+    const byKey = new Map<string, bigint>();
+    for (const p of input.cards.flatMap((c) => c.installments))
+      if (p.lastMonth < month) byKey.set(p.key, p.cents);
+    return [...byKey.values()];
+  };
+
+  months.forEach((month, i) => {
+    const preCard = (incomeBy.get(month) ?? 0n) - (fixedBy.get(month) ?? 0n) - everydayFor(input, month, i === 0);
+    const cards = input.cards.map((c) => ({ card: c, shown: cardParts(c, month) }));
+    const card = cards.reduce((s, c) => s + (c.shown?.total ?? 0n), 0n);
+    const budget = preCard - card;
+    const shockOut = shocks
+      .filter((s) => month >= s.month && monthsBetween(s.month, month) < s.months)
+      .reduce((s, x) => s + x.cents, 0n);
+
+    const goalIn: Record<string, bigint> = {};
+    for (const g of goals) {
+      const planned = g.status === "paused" ? 0n : planFor(g.plans, month);
+      const c = min(max(g.target - balance[g.id], 0n), planned);
+      goalIn[g.id] = c;
+    }
+    // Valor liberado por parcela que terminou: vai para os objetivos por prioridade.
+    if (input.freedTo === "objetivos") {
+      let pool = ended(month).reduce((s, c) => s + c, 0n);
+      for (const g of goals) {
+        if (pool <= 0n) break;
+        if (g.status === "paused") continue;
+        const room = max(g.target - balance[g.id] - goalIn[g.id], 0n);
+        const x = min(room, pool);
+        goalIn[g.id] += x;
+        pool -= x;
+      }
+    }
+    let toGoals = 0n;
+    for (const g of goals) {
+      balance[g.id] += goalIn[g.id];
+      toGoals += goalIn[g.id];
+      if (goalIn[g.id] > 0n) {
+        firstContribution[g.id] ??= i;
+        aportes[g.id] = (aportes[g.id] ?? 0) + 1;
+      }
+      if (reach[g.id] === null && balance[g.id] >= g.target) reach[g.id] = month;
+    }
+
+    const free = budget - shockOut - toGoals;
+    if (free < 0n) {
+      bank += free;
+      const over = toGoals - typical;
+      const regular = shockOut === 0n && over > 0n;
+      if (regular) regularOver = max(regularOver, over);
+      conflicts.push({
+        month,
+        cents: -free,
+        cause: regular
+          ? "Aportes passam da verba do mês"
+          : shockOut > 0n
+            ? shocks
+                .filter((s) => month >= s.month && monthsBetween(s.month, month) < s.months)
+                .map((s) => s.label)
+                .join(" · ")
+            : `Fatura do cartão de ${reais(card)}`,
+      });
+    }
+    const reserves = Object.values(balance).reduce((s, v) => s + v, 0n);
+    const committed = input.cards
+      .flatMap((c) => c.installments)
+      .filter((p) => p.month > month)
+      .reduce((s, p) => s + p.cents, 0n);
+    rows.push({
+      month, preCard, card, budget, shocks: shockOut,
+      goalIn, goalBal: { ...balance },
+      free, bank, reserves, committed,
+      netWorth: bank + reserves - committed,
+      cardParts: cards.flatMap((c) => (c.shown ? [{ card: c.card.card, parts: c.shown.parts }] : [])),
+    });
+  });
+
+  const milestones = milestonesFor(input, goals, rows, reach, firstContribution, aportes);
+  const viability = viabilityOf(rows, conflicts, regularOver, typical);
+  return {
+    rows,
+    milestones,
+    reach,
+    conflicts,
+    viability,
+    decisions: decisionsFor(input, goals, rows, conflicts, milestones, regularOver, typical),
+    premises: premisesFor(input),
+  };
+}
+
+function premisesFor(input: FutureInput): string[] {
+  const out = [
+    "A folga livre de cada mês é considerada gasta no próprio mês. O saldo em conta só muda quando falta folga.",
+    "A reserva não cobre déficits: não é dinheiro para gasto corrente. O que está separado na própria conta fica fora do saldo livre.",
+    "Aporte de um mês sem plano repete o último plano conhecido. Sem plano nenhum, o aporte é zero.",
+    "Patrimônio no escopo do app: saldo livre + reservas − parcelas futuras do cartão. Bens e investimentos não cadastrados ficam de fora.",
+    "Juros, rendimento e cotação não são estimados.",
+  ];
+  if (input.everyday.source === "ausente") out.push("Sem histórico de dia a dia: o gasto do dia a dia entra como zero.");
+  if (input.everyday.source === "declarado") out.push("Dia a dia pelo valor semanal que você informou.");
+  if (input.everyday.source === "medido") out.push("Dia a dia pela mediana das últimas semanas, sem parcelas e contas já previstas.");
+  const reserve = reserveGoal(input.goals);
+  if (reserve) out.push(`Cobertura da reserva calculada sobre "${reserve.name}", o objetivo de maior prioridade.`);
+  return [...out, ...(input.premises ?? [])];
+}
+
+// ------------------------------------------------------------------ marcos
+
+function milestonesFor(
+  input: FutureInput,
+  goals: GoalFuture[],
+  rows: FutureRow[],
+  reach: Record<string, string | null>,
+  first: Record<string, number>,
+  aportes: Record<string, number>,
+): Milestone[] {
+  const out: Milestone[] = [];
+  const startMonth = input.startMonth;
+  for (const g of goals) {
+    const at = reach[g.id];
+    if (at && g.saved < g.target) {
+      const n = aportes[g.id] ?? 0;
+      const row = rows.find((r) => r.month === at)!;
+      const monthly = planFor(g.plans, at);
+      out.push({
+        id: "reach-" + g.id, kind: "goal-reached", month: at, refId: g.id,
+        title: `${g.name} completa`, short: `${g.name} completa`,
+        why: [
+          `Faltavam ${reais(g.target - g.saved)} (${reais(g.saved)} de ${reais(g.target)}).`,
+          `${plural(n, "aporte", "aportes")} de ${reais(monthly)}${first[g.id] !== undefined ? `, a partir de ${monthShort(rows[first[g.id]].month)}` : ""}.`,
+          `O último aporte completa o valor em ${monthLong(row.month)}.`,
+        ],
+      });
+    }
+    if (g.deadlineMonth && rows.some((r) => r.month === g.deadlineMonth)) {
+      const v = rows.find((r) => r.month === g.deadlineMonth)!.goalBal[g.id];
+      const missed = v < g.target;
+      const monthly = planFor(g.plans, g.deadlineMonth);
+      out.push({
+        id: "due-" + g.id, kind: "goal-due", month: g.deadlineMonth, refId: g.id,
+        title: missed ? `${g.name}: data chega com ${reais(v)}` : `${g.name}: data desejada`,
+        short: missed ? `${g.name} · falta ${reais(g.target - v)}` : g.name,
+        missed,
+        why: [
+          `Data desejada: ${monthLong(g.deadlineMonth)}. Meta de ${reais(g.target)}.`,
+          `Projetado até lá: ${reais(v)}${missed ? `, faltando ${reais(g.target - v)}` : ""}.`,
+          monthly === 0n ? "Ainda não há aporte definido." : `Aporte de ${reais(monthly)}/mês.`,
+        ],
+      });
+    }
+  }
+  const reserve = reserveGoal(goals);
+  if (reserve && input.essentialsMonthly > 0n) {
+    for (const k of [1, 3] as const) {
+      const need = input.essentialsMonthly * BigInt(k);
+      if (reserve.saved >= need) continue;
+      const row = rows.find((r) => r.goalBal[reserve.id] >= need);
+      if (!row) continue;
+      out.push({
+        id: `cover-${k}-${reserve.id}`, kind: k === 1 ? "cover-1" : "cover-3", month: row.month, refId: reserve.id,
+        title: k === 1 ? "Reserva cobre 1 mês de essenciais" : "Reserva cobre 3 meses de essenciais",
+        short: k === 1 ? "1 mês coberto" : "3 meses cobertos",
+        why: [
+          `Essenciais: ${reais(input.essentialsMonthly)}/mês × ${k} = ${reais(need)}.`,
+          `Reserva projetada em ${monthLong(row.month)}: ${reais(row.goalBal[reserve.id])}.`,
+        ],
+      });
+    }
+  }
+  const lastMonth = rows[rows.length - 1].month;
+  const series = input.cards.flatMap((c) => {
+    const byKey = new Map<string, CardInstallment>();
+    for (const p of c.installments) {
+      const prior = byKey.get(p.key);
+      if (!prior || p.k > prior.k) byKey.set(p.key, p);
+    }
+    return [...byKey.values()];
+  });
+  const ending = series.filter((p) => p.lastMonth >= startMonth && p.lastMonth <= lastMonth);
+  for (const p of ending)
+    out.push({
+      id: "end-" + p.key, kind: "installment-end", month: p.lastMonth, refId: p.key,
+      title: `Última parcela: ${p.label}`, short: `${p.label} termina`,
+      why: [`Parcela ${p.n} de ${p.n}, ${reais(p.cents)}.`, `A fatura cai ${reais(p.cents)} no mês seguinte.`],
+    });
+  if (ending.length > 1) {
+    const at = ending.map((p) => p.lastMonth).sort().at(-1)!;
+    out.push({
+      id: "end-all", kind: "all-installments-end", month: at, refId: "installments",
+      title: "Sem parcelas no cartão", short: "Sem parcelas",
+      why: [`A última parcela termina em ${monthLong(at)}.`],
+    });
+  }
+  return out.sort((a, b) => a.month.localeCompare(b.month) || a.kind.localeCompare(b.kind));
+}
+
+// ------------------------------------------------------------------ leitura
+
+function viabilityOf(
+  rows: FutureRow[],
+  conflicts: FutureResult["conflicts"],
+  regularOver: bigint,
+  budget0: bigint,
+): FutureResult["viability"] {
+  const within = conflicts.filter((c) => rows.some((r) => r.month === c.month));
+  const minBank = rows.reduce((m, r) => min(m, r.bank), rows[0].bank);
+  if (regularOver > 0n)
+    return {
+      level: "inviavel",
+      title: `Passa da verba em ${reais(regularOver)}/mês`,
+      detail: `Os aportes somam mais que os ${reais(budget0)} disponíveis. A diferença sairia do saldo em conta todo mês.`,
+    };
+  if (minBank < 0n)
+    return { level: "inviavel", title: "Saldo em conta fica negativo", detail: `Chega a ${reais(minBank)} na projeção.` };
+  if (within.length) {
+    const total = within.reduce((s, c) => s + c.cents, 0n);
+    return {
+      level: "apertado",
+      title: plural(within.length, "mês sem folga", "meses sem folga"),
+      detail: `Faltam ${reais(total)} no total (${within.map((c) => monthShort(c.month)).join(", ")}), cobertos pelo saldo em conta.`,
+    };
+  }
+  return { level: "ok", title: "Cabe na verba", detail: "Nenhum mês do horizonte fica sem folga." };
+}
+
+function decisionsFor(
+  input: FutureInput,
+  goals: GoalFuture[],
+  rows: FutureRow[],
+  conflicts: FutureResult["conflicts"],
+  milestones: Milestone[],
+  regularOver: bigint,
+  typical: bigint,
+): Decision[] {
+  const out: Decision[] = [];
+  const reserve = reserveGoal(goals);
+  const r0 = rows[0];
+  const horizon24 = rows.slice(0, 24);
+
+  const conflict = conflicts.find((c) => horizon24.some((r) => r.month === c.month));
+  if (conflict) {
+    const r = rows.find((x) => x.month === conflict.month)!;
+    const aporte = Object.values(r.goalIn).reduce((s, v) => s + v, 0n);
+    const target = reserve && r.goalIn[reserve.id] > 0n ? reserve : null;
+    const cut = target ? min(r.goalIn[target.id], conflict.cents) : 0n;
+    out.push({
+      id: "tight",
+      tone: "atencao",
+      title:
+        r.card > r0.card
+          ? `A fatura de ${monthShort(conflict.month)} consome toda a folga prevista.`
+          : `${monthLong(conflict.month).replace(/^./, (c) => c.toUpperCase())} não tem folga suficiente.`,
+      calc: `${reais(r.preCard)} depois de essenciais e contas fixas − fatura de ${reais(r.card)}${r.shocks ? ` − ${reais(r.shocks)} de imprevisto` : ""} − ${reais(aporte)} de aportes = ${reais(r.free)}.`,
+      impact: `Sem ajuste, ${reais(conflict.cents)} saem do saldo em conta nesse mês.`,
+      action: target
+        ? {
+            label: `Simular aporte de ${reais(r.goalIn[target.id] - cut)} na reserva em ${monthShort(conflict.month)}`,
+            scenario: { contributions: [{ goalId: target.id, fromMonth: conflict.month, months: 1, cents: r.goalIn[target.id] - cut }] },
+          }
+        : undefined,
+    });
+  }
+
+  if (reserve && input.essentialsMonthly > 0n && reserve.saved < input.essentialsMonthly) {
+    const cover = milestones.find((m) => m.kind === "cover-1" && m.refId === reserve.id);
+    const monthly = planFor(reserve.plans, rows[0].month);
+    out.push({
+      id: "cover",
+      tone: "atencao",
+      title: "Sua reserva ainda não cobre um mês de despesas essenciais.",
+      calc: `${reais(reserve.saved)} guardados ÷ ${reais(input.essentialsMonthly)} de essenciais = ${(Number(reserve.saved) / Number(input.essentialsMonthly)).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} mês.`,
+      impact: cover
+        ? `Com ${reais(monthly)}/mês, cobre um mês em ${monthLong(cover.month)}.`
+        : "Sem aporte, a cobertura não muda.",
+    });
+  }
+
+  for (const g of goals) {
+    if (!g.deadlineMonth) continue;
+    const due = milestones.find((m) => m.id === "due-" + g.id);
+    if (!due?.missed) continue;
+    const n = monthsBetween(input.startMonth, g.deadlineMonth) + 1;
+    const need = neededMonthly(g.target, g.saved, n);
+    const after = r0.free - need;
+    out.push({
+      id: "compete-" + g.id,
+      tone: after < 0n ? "atencao" : "info",
+      title: `${g.name} compete com a folga do mês.`,
+      calc: `Faltam ${reais(g.target - g.saved)} até ${monthShort(g.deadlineMonth)}: ${reais(g.target - g.saved)} ÷ ${n} meses = ${reais(need)}/mês.`,
+      impact:
+        after >= 0n
+          ? `A folga de ${reais(r0.free)} cai para ${reais(after)}${rows.some((r) => r.card > r0.card) ? "; meses com fatura maior ficam no vermelho" : ""}.`
+          : `Não cabe: a folga atual é ${reais(r0.free)}. Exige reduzir outro aporte ou adiar a data.`,
+      action: {
+        label: `Simular ${reais(need)}/mês para ${g.name.toLowerCase()}`,
+        scenario: { contributions: [{ goalId: g.id, fromMonth: input.startMonth, months: null, cents: need }] },
+      },
+    });
+  }
+
+  if (regularOver > 0n)
+    out.push({
+      id: "over",
+      tone: "atencao",
+      title: "Os aportes passam da verba do mês.",
+      calc: `Verba típica de ${reais(typical)} contra ${reais(Object.values(r0.goalIn).reduce((s, v) => s + v, 0n))} de aportes no mês.`,
+      impact: `A diferença de ${reais(regularOver)} sairia do saldo em conta todo mês.`,
+    });
+
+  const endings = milestones.filter((m) => m.kind === "installment-end" && monthsBetween(input.startMonth, m.month) < 12);
+  const ending = endings[0];
+  if (ending) {
+    const at = shiftMonth(ending.month, 1);
+    const before = rows.find((r) => r.month === ending.month);
+    const after = rows.find((r) => r.month === at);
+    if (before && after)
+      out.push({
+        id: "card-end",
+        tone: "oportunidade",
+        title: `Em ${monthLong(at)}, a fatura cai: termina a parcela de ${ending.title.replace("Última parcela: ", "").toLowerCase()}.`,
+        calc: `Fatura de ${monthShort(before.month)}: ${reais(before.card)} → ${monthShort(at)}: ${reais(after.card)}.`,
+        impact: "Sem destino, o valor vira folga livre. Dá para decidir agora para onde ele vai.",
+        action: { label: "Simular: valor liberado vai para os objetivos", scenario: { freedTo: "objetivos" } },
+      });
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ cenário
+
+export function applyScenario(input: FutureInput, s: Scenario): FutureInput {
+  let goals = input.goals.map((g) => ({ ...g, plans: [...g.plans] }));
+  const setRange = (goalId: string, fromMonth: string, months: number | null, cents: bigint) => {
+    goals = goals.map((g) => {
+      if (g.id !== goalId) return g;
+      // `months: null` vale até o fim: apaga planos de fromMonth em diante.
+      const end = months === null ? null : shiftMonth(fromMonth, months);
+      const restore = end === null ? null : planFor(g.plans, end);
+      const plans = g.plans.filter((p) => p.month < fromMonth || (end !== null && p.month > end));
+      plans.push({ month: fromMonth, planned: cents });
+      if (end !== null && restore !== null) plans.push({ month: end, planned: restore });
+      return { ...g, plans: plans.sort((a, b) => a.month.localeCompare(b.month)) };
+    });
+  };
+  for (const c of s.contributions ?? []) setRange(c.goalId, c.fromMonth, c.months, c.cents);
+  for (const p of s.pauses ?? []) setRange(p.goalId, p.fromMonth, p.months, 0n);
+  for (const n of s.newGoals ?? [])
+    goals.push({
+      id: n.id, name: n.name, status: "active", location: null, target: n.target, saved: n.saved,
+      deadlineMonth: n.deadlineMonth, priority: Math.max(0, ...goals.map((g) => g.priority)) + 1,
+      plans: [{ month: input.startMonth, planned: n.monthly }],
+    });
+
+  const premises = [...(input.premises ?? [])];
+  const cards = input.cards.map((c) => ({
+    ...c, bills: [...c.bills], installments: [...c.installments], recurring: [...c.recurring],
+  }));
+  (s.purchases ?? []).forEach((p, idx) => {
+    const card = cards.find((c) => c.card === p.card) ?? cards[0];
+    if (!card) return;
+    try {
+      const schedule = cardPurchaseSchedule({ cents: p.cents, day: p.day, installments: p.installments, cycles: card.cycles });
+      const last = schedule[schedule.length - 1].dueMonth;
+      for (const part of schedule) {
+        card.installments.push({
+          key: `sim:${idx}`, label: p.label ?? "Compra simulada", cents: part.cents,
+          k: part.k, n: schedule.length, month: part.dueMonth, lastMonth: last,
+        });
+        const i = card.bills.findIndex((b) => b.month === part.dueMonth);
+        if (i >= 0) card.bills[i] = { ...card.bills[i], total: card.bills[i].total + part.cents };
+        else card.bills.push({ month: part.dueMonth, total: part.cents, quality: "estimated", source: "estimado" });
+      }
+    } catch (e) {
+      premises.push(`Compra simulada ignorada: ${(e as Error).message}`);
+    }
+  });
+
+  return {
+    ...input,
+    goals,
+    cards,
+    premises,
+    shocks: [...(input.shocks ?? []), ...(s.shocks ?? [])],
+    everyday: s.everydayWeekly !== undefined ? { weekly: s.everydayWeekly, source: "declarado" } : input.everyday,
+    freedTo: s.freedTo ?? input.freedTo,
+  };
+}
+
+export function describeScenario(base: FutureInput, s: Scenario): string[] {
+  const out: string[] = [];
+  const name = (id: string) => base.goals.find((g) => g.id === id)?.name ?? "Objetivo";
+  for (const c of s.contributions ?? [])
+    out.push(
+      `${name(c.goalId)}: aporte de ${reais(c.cents)}/mês ${c.months === null ? `a partir de ${monthShort(c.fromMonth)}` : c.months === 1 ? `em ${monthShort(c.fromMonth)}` : `de ${monthShort(c.fromMonth)} a ${monthShort(shiftMonth(c.fromMonth, c.months - 1))}`}`,
+    );
+  for (const p of s.pauses ?? [])
+    out.push(`${name(p.goalId)}: pausa de ${monthShort(p.fromMonth)} a ${monthShort(shiftMonth(p.fromMonth, p.months - 1))}`);
+  for (const n of s.newGoals ?? [])
+    out.push(`Novo objetivo: ${n.name}, meta de ${reais(n.target)}, aporte de ${reais(n.monthly)}/mês`);
+  for (const p of s.purchases ?? [])
+    out.push(`Compra no cartão: ${p.label ?? "compra"}, ${p.installments}× de ${reais(p.cents / BigInt(p.installments))}`);
+  for (const k of s.shocks ?? [])
+    out.push(
+      k.kind === "despesa"
+        ? `Imprevisto de ${reais(k.cents)} em ${monthShort(k.month)}`
+        : `Receita ${reais(k.cents)} menor por ${plural(k.months, "mês", "meses")} desde ${monthShort(k.month)}`,
+    );
+  if (s.everydayWeekly !== undefined)
+    out.push(`Dia a dia: ${reais(base.everyday.weekly ?? 0n)} → ${reais(s.everydayWeekly)} por semana`);
+  if (s.freedTo === "objetivos") out.push("Valor de parcela que termina segue para os objetivos");
+  return out;
+}
+
+// ------------------------------------------------------------------ comparação
+
+function monthDelta(a: string | null, b: string | null): { sense: number; delta?: string } {
+  if (a === b) return { sense: 0 };
+  if (a === null) return { sense: 1, delta: "passa a acontecer" };
+  if (b === null) return { sense: -1, delta: "sai do horizonte" };
+  const d = monthsBetween(a, b);
+  const n = Math.abs(d);
+  return { sense: d < 0 ? 1 : -1, delta: `${d < 0 ? "−" : "+"}${n} ${n === 1 ? "mês" : "meses"}` };
+}
+
+export function compareFuture(
+  a: FutureResult,
+  b: FutureResult,
+  horizon: number,
+  names: Record<string, string> = {},
+): DiffItem[] {
+  const out: DiffItem[] = [];
+  const when = (m: string | null) => (m === null ? "fora do horizonte" : monthShort(m));
+  for (const [id, after] of Object.entries(b.reach)) {
+    const before = id in a.reach ? a.reach[id] : null;
+    const md = monthDelta(before, after);
+    if (md.sense !== 0 || !(id in a.reach))
+      out.push({ id: "g-" + id, label: `${names[id] ?? "Objetivo"} completa`, before: id in a.reach ? when(before) : "—", after: when(after), ...md });
+  }
+  const ra = a.rows.slice(0, horizon);
+  const rb = b.rows.slice(0, horizon);
+  const fa = ra[0].free, fb = rb[0].free;
+  if (fa !== fb)
+    out.push({ id: "free", label: `Folga livre em ${monthShort(ra[0].month)}`, before: reais(fa), after: reais(fb), sense: fb > fa ? 1 : -1, delta: signed(fb - fa) });
+  const minOf = (rows: FutureRow[], f: (r: FutureRow) => bigint) => rows.reduce((m, r) => min(m, f(r)), f(rows[0]));
+  const minA = minOf(ra, (r) => r.free), minB = minOf(rb, (r) => r.free);
+  if (minA !== minB)
+    out.push({ id: "min", label: "Mês mais apertado", before: reais(minA), after: reais(minB), sense: minB > minA ? 1 : -1, delta: signed(minB - minA) });
+  const bankA = minOf(ra, (r) => r.bank), bankB = minOf(rb, (r) => r.bank);
+  if (bankA !== bankB)
+    out.push({ id: "bank", label: "Menor saldo em conta", before: reais(bankA), after: reais(bankB), sense: bankB > bankA ? 1 : -1, delta: signed(bankB - bankA) });
+  const na = ra[ra.length - 1].netWorth, nb = rb[rb.length - 1].netWorth;
+  if (na !== nb)
+    out.push({ id: "nw", label: `Patrimônio em ${monthShort(ra[ra.length - 1].month)}`, before: reais(na), after: reais(nb), sense: nb > na ? 1 : -1, delta: signed(nb - na) });
+  return out;
+}

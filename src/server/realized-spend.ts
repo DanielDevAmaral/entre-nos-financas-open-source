@@ -33,6 +33,9 @@ export type RealizedSpend = {
   source: "event" | "pending";
   // Evento de origem; null para lançamento do banco ainda pendente.
   eventId: string | null;
+  // Parcela de compra parcelada (card_meta.total_installments > 1). Só o ritmo
+  // do Futuro usa, para não contar a parcela duas vezes (dia a dia e fatura).
+  installment?: boolean;
 };
 
 type Window = { familyId: string; from: string; to: string };
@@ -121,9 +124,12 @@ async function readEventSpend(
       account_id: string;
       is_card: boolean;
       category_name: string | null;
+      installment: boolean;
     }>(
       `SELECT e.id::text,e.kind,e.amount_cents::text,e.description,e.transaction_date::text,
-        e.account_id,(a.kind='card') AS is_card,c.name AS category_name
+        e.account_id,(a.kind='card') AS is_card,c.name AS category_name,
+        EXISTS(SELECT 1 FROM bank_transactions bt WHERE bt.household_id=e.household_id AND bt.event_id=e.id
+          AND coalesce((bt.card_meta->>'total_installments')::int,0)>1) AS installment
        FROM economic_events e
        JOIN accounts a ON a.household_id=e.household_id AND a.id=e.account_id
        LEFT JOIN categories c ON c.household_id=e.household_id AND c.id=e.category_id
@@ -143,6 +149,7 @@ async function readEventSpend(
     categoryName: r.category_name,
     source: "event",
     eventId: r.id,
+    installment: r.installment,
   }));
 }
 
@@ -160,7 +167,7 @@ export async function readRealizedSpend(
     ),
   ]);
   const pending = (
-    row: { description: string; amount_cents: string },
+    row: { description: string; amount_cents: string; card_meta?: CardMeta | null },
     scope: string,
     date: string,
   ): RealizedSpend => ({
@@ -171,6 +178,7 @@ export async function readRealizedSpend(
     categoryName: resolveCategory(rules.rows, row.description).name,
     source: "pending",
     eventId: null,
+    installment: (row.card_meta?.total_installments ?? 0) > 1,
   });
   return [
     ...events,

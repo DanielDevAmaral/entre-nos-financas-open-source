@@ -5,6 +5,7 @@ import { billPayment } from "../domain/bank-analysis.ts";
 import {
   deriveInstallments,
   type InstallmentLine,
+  type InstallmentSeries,
 } from "../domain/projection-installments.ts";
 import type { BillInput, BillPayment } from "../domain/projection-bills.ts";
 import {
@@ -50,6 +51,33 @@ export async function readBills(
   // Mês mantém o filtro antigo para não mudar os números dela.
   includeApproved = false,
 ): Promise<BillInput[]> {
+  return (
+    await readBillsDetailed(tx, familyId, competence, months, includeApproved)
+  ).bills;
+}
+
+// Linha de parcela observada, com a descrição original e o mês de competência.
+export type ObservedInstallment = InstallmentLine & {
+  description: string;
+  month: string | null;
+};
+export type BillsDetail = {
+  bills: BillInput[];
+  /** Séries de parcelamento derivadas (as mesmas que somam na estimativa). */
+  series: InstallmentSeries[];
+  /** Todas as parcelas observadas na janela, com competência. */
+  lines: ObservedInstallment[];
+  /** card|YYYY-MM -> soma das parcelas derivadas (já dentro de `estimate`). */
+  derivedByBill: Map<string, bigint>;
+};
+
+export async function readBillsDetailed(
+  tx: Transaction,
+  familyId: string,
+  competence: CardCompetenceContext,
+  months: string[],
+  includeApproved = false,
+): Promise<BillsDetail> {
   const bankBills = (
     await tx.query<RawBill>(
       `SELECT b.bank_account_id,ba.local_account_id,b.remote_id::text,b.due_date::text,
@@ -67,13 +95,14 @@ export async function readBills(
       [familyId, months],
     )
   ).rows;
-  const estimate = await estimateBills(
+  const detail = await estimateBills(
     tx,
     familyId,
     competence,
     months,
     includeApproved,
   );
+  const estimate = detail.estimate;
 
   // Chave card|dueMonth para juntar banco, manual e estimativa.
   type Acc = {
@@ -138,7 +167,7 @@ export async function readBills(
     slot(card, dueMonth, due).estimate += cents;
   }
 
-  return [...byKey.values()].map((s) => ({
+  const bills = [...byKey.values()].map((s) => ({
     card: s.card,
     dueMonth: s.dueMonth,
     due: s.due,
@@ -149,6 +178,12 @@ export async function readBills(
     estimate: s.estimate,
     payments: s.payments,
   }));
+  return {
+    bills,
+    series: detail.series,
+    lines: detail.lines,
+    derivedByBill: detail.derivedByBill,
+  };
 }
 
 // Estimativa de fatura por card|dueMonth: compras do ciclo ainda não vinculadas
@@ -160,7 +195,12 @@ async function estimateBills(
   competence: CardCompetenceContext,
   months: string[],
   includeApproved: boolean,
-): Promise<Map<string, bigint>> {
+): Promise<{
+  estimate: Map<string, bigint>;
+  series: InstallmentSeries[];
+  lines: ObservedInstallment[];
+  derivedByBill: Map<string, bigint>;
+}> {
   const rows = (
     await tx.query<{
       id: string;
@@ -191,19 +231,20 @@ async function estimateBills(
   const wanted = new Set(months);
   const estimate = new Map<string, bigint>();
   const installmentLines: InstallmentLine[] = [];
+  const observed: ObservedInstallment[] = [];
   for (const r of rows) {
     if (billPayment(normalize(r.description), normalize(r.operation_type)))
       continue;
     const cents = -BigInt(r.amount_cents);
     // Compra vinculada a fatura lida não entra na estimativa: o total oficial
     // da fatura (BillInput.bankTotal) já a cobre.
+    const comp = competenceOf(competence, {
+      account_id: r.local_account_id,
+      bank_account_id: r.bank_account_id,
+      transaction_date: r.transaction_date,
+      card_meta: r.card_meta,
+    });
     if (!r.card_meta.bill_id) {
-      const comp = competenceOf(competence, {
-        account_id: r.local_account_id,
-        bank_account_id: r.bank_account_id,
-        transaction_date: r.transaction_date,
-        card_meta: r.card_meta,
-      });
       if (comp.month && wanted.has(comp.month)) {
         const key = `${r.local_account_id}|${comp.month}`;
         estimate.set(key, (estimate.get(key) ?? 0n) + cents);
@@ -211,8 +252,8 @@ async function estimateBills(
     }
     const k = r.card_meta.installment_number;
     const n = r.card_meta.total_installments;
-    if (k && n && n > 1)
-      installmentLines.push({
+    if (k && n && n > 1) {
+      const line: InstallmentLine = {
         id: r.id,
         card: r.local_account_id,
         purchaseDate: r.card_meta.purchase_date ?? null,
@@ -222,7 +263,10 @@ async function estimateBills(
         k,
         n,
         billDueDate: null,
-      });
+      };
+      installmentLines.push(line);
+      observed.push({ ...line, description: r.description, month: comp.month });
+    }
   }
   const fromMonth = months.reduce((a, b) => (a < b ? a : b), months[0]);
   const derived = deriveInstallments(
@@ -235,5 +279,10 @@ async function estimateBills(
     if (wanted.has(dueMonth))
       estimate.set(key, (estimate.get(key) ?? 0n) + cents);
   }
-  return estimate;
+  return {
+    estimate,
+    series: derived.series,
+    lines: observed,
+    derivedByBill: derived.byBill,
+  };
 }

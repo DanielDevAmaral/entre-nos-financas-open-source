@@ -5,6 +5,7 @@ import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
 import { cents } from "../domain/finance.ts";
 import { goalBalance, type ReserveMovement } from "../domain/reserve.ts";
+import { shiftMonth } from "../domain/card-cycle.ts";
 import { UserError } from "./imports.ts";
 
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -17,6 +18,15 @@ const planSchema = z
   })
   .strict();
 const weeklySchema = z.object({ amount: z.string().max(30) }).strict();
+// Mesmo aporte em `months` meses seguidos a partir de `from_month` (0 = pausa).
+const rangeSchema = z
+  .object({
+    goal_id: z.uuid(),
+    from_month: month,
+    months: z.number().int().min(1).max(36),
+    planned: z.string().max(30),
+  })
+  .strict();
 // amount null = voltar ao padrão (meia semana típica).
 const marginSchema = z
   .object({ amount: z.string().max(30).nullable() })
@@ -175,34 +185,70 @@ export async function savePlan(db: Database, user: Identity, raw: unknown) {
   const planned = money(input.planned, true);
   return asUser(db, user.userId, async (tx) => {
     await lockGoal(tx, user.familyId, input.goal_id);
-    const first = input.month + "-01";
-    const old = (
-      await tx.query<{ id: string }>(
-        `SELECT id FROM reserve_plans WHERE household_id=$1 AND goal_id=$2 AND month=$3 AND superseded_by IS NULL`,
-        [user.familyId, input.goal_id, first],
-      )
-    ).rows[0];
-    if (input.version_of && input.version_of !== old?.id)
-      throw new UserError(
-        "O plano mudou no outro aparelho. Atualize antes de salvar.",
-      );
-    const id = randomUUID();
-    if (old)
-      await tx.query(
-        "UPDATE reserve_plans SET superseded_by=$1 WHERE id=$2 AND household_id=$3",
-        [id, old.id, user.familyId],
-      );
-    await tx.query(
-      `INSERT INTO reserve_plans(id,household_id,goal_id,month,planned_cents,plan_date,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
-      [id, user.familyId, input.goal_id, first, planned, today(), user.userId],
-    );
-    await recordAudit(tx, user.familyId, user.userId, "reserve.plan", id, {
+    return savePlanTx(tx, user, {
       goal_id: input.goal_id,
-      month: first,
-      planned_cents: planned.toString(),
-      replaced: old?.id ?? null,
+      month: input.month,
+      planned,
+      version_of: input.version_of,
     });
-    return { id };
+  });
+}
+
+// Grava (substitui o vigente, nunca apaga) o plano de um mês. O objetivo já
+// precisa estar travado pelo chamador (lockGoal).
+export async function savePlanTx(
+  tx: Transaction,
+  user: Identity,
+  input: { goal_id: string; month: string; planned: bigint; version_of?: string },
+) {
+  const first = input.month + "-01";
+  const old = (
+    await tx.query<{ id: string }>(
+      `SELECT id FROM reserve_plans WHERE household_id=$1 AND goal_id=$2 AND month=$3 AND superseded_by IS NULL`,
+      [user.familyId, input.goal_id, first],
+    )
+  ).rows[0];
+  if (input.version_of && input.version_of !== old?.id)
+    throw new UserError(
+      "O plano mudou no outro aparelho. Atualize antes de salvar.",
+    );
+  const id = randomUUID();
+  if (old)
+    await tx.query(
+      "UPDATE reserve_plans SET superseded_by=$1 WHERE id=$2 AND household_id=$3",
+      [id, old.id, user.familyId],
+    );
+  await tx.query(
+    `INSERT INTO reserve_plans(id,household_id,goal_id,month,planned_cents,plan_date,created_by) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+    [id, user.familyId, input.goal_id, first, input.planned, today(), user.userId],
+  );
+  await recordAudit(tx, user.familyId, user.userId, "reserve.plan", id, {
+    goal_id: input.goal_id,
+    month: first,
+    planned_cents: input.planned.toString(),
+    replaced: old?.id ?? null,
+  });
+  return { id };
+}
+
+// "Salvar como plano" do Copiloto Futuro: o mesmo aporte em vários meses
+// seguidos, tudo numa transação. Cada mês substitui o plano vigente dele.
+export async function savePlanRange(db: Database, user: Identity, raw: unknown) {
+  canWrite(user);
+  const input = rangeSchema.parse(raw);
+  const planned = money(input.planned, true);
+  return asUser(db, user.userId, async (tx) => {
+    await lockGoal(tx, user.familyId, input.goal_id);
+    const ids: string[] = [];
+    for (let i = 0; i < input.months; i++) {
+      const { id } = await savePlanTx(tx, user, {
+        goal_id: input.goal_id,
+        month: shiftMonth(input.from_month, i),
+        planned,
+      });
+      ids.push(id);
+    }
+    return { ids };
   });
 }
 
