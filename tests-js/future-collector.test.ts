@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { asUser, openDatabase } from "../src/server/db.ts";
 import { readFuture, toFutureWire } from "../src/server/future-plan.ts";
+import { decodeFutureInput, decodeFutureResult } from "../app/future/decode.ts";
 import { createRecurrence } from "../src/server/recurrence-series.ts";
 import { savePlanRange } from "../src/server/reserves.ts";
 import { readUsualWeekly } from "../src/server/projection-reads-everyday.ts";
@@ -257,6 +258,24 @@ test("objetivo sem local conhecido vira premissa", async () => {
     const { input } = await future(w, 3);
     assert.ok(input.premises!.some((p) => p.includes("Não sabemos onde está")));
     assert.equal(input.startBalance, 500000n);
+  } finally {
+    await db.close();
+  }
+});
+
+test("o fio do servidor decodifica de volta para o mesmo input e resultado (contrato com a tela)", async () => {
+  const db = await openDatabase();
+  try {
+    const w = await bankWorld(db, "fc-fio");
+    await salary(w);
+    await fixedBill(w, { label: "Aluguel", cents: 100000, start: "2026-11-20", today: TODAY });
+    const goal = randomUUID();
+    await db.query("INSERT INTO goals(id,household_id,name,target_cents,created_by) VALUES($1,$2,'Viagem',400000,$3)", [goal, w.user.familyId, w.user.userId]);
+    await savePlanRange(w.db, w.user, { goal_id: goal, from_month: "2026-11", months: 3, planned: "100,00" });
+    const read = await future(w, 12);
+    const wire = JSON.parse(JSON.stringify(toFutureWire(read)));
+    assert.deepEqual(decodeFutureInput(wire.input), read.input);
+    assert.deepEqual(decodeFutureResult(wire.result), read.result);
   } finally {
     await db.close();
   }
