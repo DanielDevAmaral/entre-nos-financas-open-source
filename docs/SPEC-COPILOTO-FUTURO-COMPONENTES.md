@@ -94,7 +94,8 @@ Releia esta lista antes de cada tarefa.
 
 **Cor e tema**
 
-1. Só use tokens `--family-*` (lista na seção 5.1) e `var(--tone)` / `var(--tone-bg)`. **Zero hex, rgb ou
+1. Só use tokens `--family-*` (lista na seção 5.1), os tokens de movimento `--ds-ease*`/`--ds-dur-*`
+   (seção 5.5) e `var(--tone)` / `var(--tone-bg)`. **Zero hex, rgb ou
    hsl no código ou no CSS.** A única exceção é cor de **dado** passada por prop (`color: string`) e
    aplicada via `style` — mesma regra de `app/ds/segmented-bar.tsx`.
 2. Tom semântico é sempre o tipo `Tone` de `app/ds/shared.ts` aplicado com `toneAttr(tone)`. Não crie
@@ -103,8 +104,10 @@ Releia esta lista antes de cada tarefa.
    `--family-*` equivalente da tabela da seção 5.2.
 4. Tudo deve funcionar no tema claro e no escuro. O tema escuro vem de `[data-theme="dark"]` no
    `<html>` (os tokens já mudam sozinhos — não escreva regras de tema nos seus arquivos).
-5. Não use as fontes do protótipo (Instrument Sans, Manrope). Texto: `var(--family-font-sans)`. Números e
-   valores: `var(--family-font-numeric)` com `font-variant-numeric: tabular-nums`.
+5. Nas peças, **nunca** escreva nome de fonte em `font-family`. Texto: `var(--family-font-sans)`. Números
+   e valores: `var(--family-font-numeric)` com `font-variant-numeric: tabular-nums`. A nova tela usa
+   **Instrument Sans**, mas ela entra só pela T19 (`FutureScope`), que redefine `--family-font-sans`
+   dentro da tela nova. Fora dela, as mesmas peças continuam em DM Sans sozinhas. Não use Manrope.
 
 **Dinheiro**
 
@@ -252,11 +255,93 @@ colocam `ds-reset` junto da classe raiz (`className={cx("ds-reset", "ds-xxx")}`)
 ```
 (Também faz parte de `.ds-reset`.)
 
-### 5.5 Motion
+### 5.5 Movimento
 
-- Duração: 320 ms para números, 420 ms para formas/barras, 380 ms para cursor. Curva: `easeOutQuart`
-  (`1 - (1 - t)^4`). Nada de "bounce"/"elastic".
-- Valores que mudam piscam um realce por ~1,1 s (atributo `data-changed`, ver T02/T05).
+O movimento aqui tem uma função: **mostrar o que mudou e para onde foi**. Quando uma simulação muda um
+número, ele vai até o valor novo e fica marcado por um instante; barras e trilhos crescem ou encolhem em
+vez de trocar de repente. Nada se mexe sozinho, sem uma ação de quem usa.
+
+#### 5.5.1 Tokens (criados na T01, em `app/ds/ds-extra.css`)
+
+```css
+:root {
+  --ds-ease: cubic-bezier(0.16, 1, 0.3, 1);       /* entradas, cor, realce */
+  --ds-ease-move: cubic-bezier(0.22, 1, 0.36, 1); /* coisas que se deslocam */
+  --ds-dur-press: 120ms;
+  --ds-dur-fast: 200ms;
+  --ds-dur: 280ms;
+  --ds-dur-move: 380ms;
+  --ds-dur-shape: 420ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-dur-press: 0ms; --ds-dur-fast: 0ms; --ds-dur: 0ms; --ds-dur-move: 0ms; --ds-dur-shape: 0ms;
+  }
+}
+```
+
+Keyframes (também na T01, definidos **uma vez**; a camada 2 reutiliza, não redefine):
+
+```css
+@keyframes ds-rise    { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes ds-fade    { from { opacity: 0; } }
+@keyframes ds-sheet-in { from { opacity: 0; transform: translateX(40px); } }
+@keyframes ds-sheet-up { from { transform: translateY(100%); } }
+@keyframes ds-dock-in { from { opacity: 0; transform: translateY(24px); } }
+@keyframes ds-reach   { 0% { transform: scale(0.7); } 60% { transform: scale(1.18); } }
+```
+
+#### 5.5.2 Regras
+
+1. Toda declaração `animation:` fica **dentro** de `@media (prefers-reduced-motion: no-preference) { … }`.
+   Toda `transition:` usa os tokens `--ds-dur-*` (que viram 0 com movimento reduzido). Nunca escreva
+   duração em ms solta no CSS.
+2. Em JS (tweens), use `useReducedMotion()`: com movimento reduzido, o valor final aparece na hora.
+   `scrollIntoView` usa `behavior: reduced ? "auto" : "smooth"`.
+3. Em CSS, anime só `transform`, `opacity`, `color`, `background-color`, `border-color` e `box-shadow`.
+   Tamanho e posição de forma (alturas das barras, largura do trilho, posição do cursor) mudam **só pelo
+   tween em JS** (`useTween`), nunca por `transition` de `width`/`height`/`left`/`top`.
+4. Saídas são instantâneas (o que some, some na hora). Só entradas animam. Isso evita estados
+   intermediários difíceis de acertar.
+5. Nada de animação em loop, `infinite`, "bounce" ou "elastic". A única curva com passagem do ponto é
+   `ds-reach` (bandeira alcançada), uma vez só.
+6. Tweens em JS: curva `easeOutQuart` (`1 - (1 - t)^4`), já em `useTween` (T02).
+7. Uma ação = no máximo um movimento por peça. Se um número já está indo até o valor novo, não faça ele
+   também subir/aparecer.
+
+#### 5.5.3 Catálogo (o que anima, em qual tarefa)
+
+| Peça (tarefa) | Gatilho | O que acontece | Duração · curva | Com movimento reduzido |
+| --- | --- | --- | --- | --- |
+| `AnimatedMoney` (T05) | `value` muda | número vai do valor antigo até o novo (tween JS) | 320 ms · easeOutQuart | troca na hora |
+| `AnimatedMoney`, `ChangedText` (T05) | valor/texto muda | fundo `--family-tint` aparece na hora, fica 1100 ms e some com `transition: background-color var(--ds-dur-shape) var(--ds-ease)` (a transição fica só na regra **sem** `[data-changed]`, para entrar seco e sair suave) | sai em `--ds-dur-shape` | realce aparece e some sem transição |
+| Botões (`IconButton`, `Segmented`, itens do `MonthRail`) (T04, T08) | `:active` | `transform: scale(0.96)` | `--ds-dur-press` · `--ds-ease` | sem escala |
+| `Segmented` (T04) | opção muda | pílula desliza até a opção (`transform: translateX`) | `--ds-dur-fast` · `--ds-ease-move` | pula |
+| `Sheet` (T07) | abre | desktop: `ds-sheet-in`; mobile: `ds-sheet-up`; `::backdrop`: `ds-fade` | `--ds-dur-move` (fundo `--ds-dur`) · `--ds-ease` | aparece na hora |
+| `Sheet` (T07) | fecha | instantâneo | — | — |
+| `MonthRail` (T08) | `selected` muda | a fileira rola até o item no centro; o conteúdo do item selecionado entra com `ds-rise` (use `key={selected}` no invólucro do conteúdo para a animação rodar a cada troca) | rolagem nativa; `ds-rise` `--ds-dur` | rolagem `auto`; sem `ds-rise` |
+| `StackedBars` (T09) | valores mudam (simulação) | alturas de cada camada vão até o novo valor (`useTween`) | 420 ms | troca na hora |
+| `StackedBars` (T09) | horizonte muda (mais colunas) | colunas novas **crescem do zero** (`useTween(…, 420, "zero")`) | 420 ms | troca na hora |
+| `StackedBars` (T09) | `selected` muda | faixa de seleção desliza (`transform: translateX`) | `--ds-dur-move` · `--ds-ease-move` | pula |
+| `StackedBars` (T09) | contorno de comparação aparece | `ds-fade` | `--ds-dur` | aparece |
+| `LaneTracks` (T10) | `end` muda | barra cresce/encolhe (tween JS da largura) | 460 ms | troca na hora |
+| `LaneTracks` (T10) | `selected` muda | cursor desliza (tween JS) | 380 ms | pula |
+| `LaneTracks` (T10) | bandeira passa a `data-passed` | `ds-reach` na bandeira | `--ds-dur-shape` · `--ds-ease` | só muda a cor |
+| `CalcList` (T11) | linha nova aparece | `ds-rise` na linha | `--ds-dur` | aparece |
+| `DiffList` (T12) | lista aparece | `ds-rise` por linha, com atraso `calc(var(--i) * 40ms)` (`style={{ "--i": idx }}`, máximo 6 linhas com atraso; da 7ª em diante, atraso da 6ª) | `--ds-dur` | aparece |
+| `DraftBar` (T13) | `open` passa a true | `ds-dock-in` | `--ds-dur-move` · `--ds-ease` | aparece |
+| `DraftBar` (T13) | entra/sai da confirmação | conteúdo novo com `ds-fade` | `--ds-dur-fast` | troca |
+| `Headline` (T24) | frase muda | só o realce do `ChangedText` (a frase não desliza) | — | — |
+| `StationCard`, `CardMonthPanel` (T26, T27) | mês muda | valores via `AnimatedMoney`; lista de itens com `ds-rise` (`key` = mês) | `--ds-dur` | troca |
+| `PurchaseSimulator` (T28) | compra aplicada/retirada | nada próprio: quem anima são as barras e números que mudam | — | — |
+
+#### 5.5.4 Como conferir (na vitrine, T30)
+
+- Mude o aporte da reserva de R$ 500 para R$ 700: os números vão até o valor novo e ficam marcados, o
+  trilho da reserva encolhe, a bandeira anda para a esquerda, a barra de simulação entra por baixo.
+- Troque o horizonte de 1 ano para 3 anos: as colunas novas crescem do zero; as antigas não piscam.
+- Ative movimento reduzido no DevTools e repita: tudo troca na hora, os realces de mudança continuam.
+- No painel de desempenho do DevTools, mexer no aporte não deve gerar "Layout" contínuo (só o tween).
 
 ---
 
@@ -289,7 +374,8 @@ export function formatSignedReais(reais: number, hidden?: boolean): string;
 - O sinal de menos é o caractere `−` (U+2212), como no protótipo.
 - `toReais(15050n)` → `151`; `toReais(15049n)` → `150`; `toReais(-15050n)` → `-151` (simétrico).
 
-**CSS (`app/ds/ds-extra.css`):** cabeçalho de comentário + `.ds-reset` (5.3 + 5.4).
+**CSS (`app/ds/ds-extra.css`):** cabeçalho de comentário + `.ds-reset` (5.3 + 5.4) + tokens e keyframes
+de movimento (5.5.1).
 
 **`app/layout.tsx`:** adicionar, logo após `import "./family.css";`:
 ```ts
@@ -314,8 +400,9 @@ Atenção: `Intl` usa espaço não separável entre `R$` e o número; normalize 
 
 ```ts
 export function useReducedMotion(): boolean;
-/** Interpola cada posição do vetor até o novo alvo. Vetor de tamanho diferente: completa com o último valor. */
-export function useTween(target: number[], ms?: number): number[]; // ms padrão 420
+/** Interpola cada posição do vetor até o novo alvo. Se o vetor crescer, as posições novas partem do
+ *  último valor (pad "last", padrão) ou de zero (pad "zero" — usado pelas barras, ver 5.5.3). */
+export function useTween(target: number[], ms?: number, pad?: "last" | "zero"): number[]; // ms padrão 420
 export function useTweenNumber(value: number, ms?: number): number; // ms padrão 320
 /** true por 1100 ms depois que `value` muda (comparação por JSON.stringify). false no primeiro render. */
 export function useChanged(value: unknown): boolean;
@@ -419,7 +506,7 @@ export function ChangedText(props: { value: string; className?: string }): JSX.E
 - `AnimatedMoney` usa `useTweenNumber` e `formatReais`/`formatSignedReais`, com as classes de
   `MoneyText` (`ds-money`, `is-neg` quando negativo) mais `ds-amoney`. Com `hidden`, mostra `••••` e não anima.
 - Os dois põem `data-changed` quando `useChanged` for true.
-- CSS: `[data-changed]` ganha `background: var(--family-tint)` com transição de 600 ms para sair;
+- CSS: `[data-changed]` ganha `background: var(--family-tint)`; a saída segue o catálogo 5.5.3;
   `border-radius: var(--family-radius-sm)`; sem mudança de tamanho (não pode empurrar o layout).
 - O número precisa de `aria-live` **não**: quem decide região viva é o componente pai.
 
@@ -776,6 +863,45 @@ Base: tipos e funções de `src/domain/future-months.ts` (`FutureInput`, `Scenar
 inteiro antes da T20.** Se uma função de que você precisa não existir lá, **não a crie no domínio**:
 pergunte.
 
+### T19 · `FutureScope` (Instrument Sans só na nova tela)
+
+A nova tela usa Instrument Sans no texto; o resto do app continua em DM Sans. Isso é feito redefinindo
+o token `--family-font-sans` **dentro** de um invólucro. Assim nenhuma peça precisa saber qual fonte usar.
+
+**Arquivos:** `app/future/future-scope.tsx`, CSS em `app/future/future.css`.
+
+```tsx
+// SEM "use client": é um componente sem estado (exceção à convenção da seção 2).
+import { Instrument_Sans } from "next/font/google";
+import type { ReactNode } from "react";
+
+const instrument = Instrument_Sans({ subsets: ["latin"], display: "swap", variable: "--family-font-future" });
+
+/** Invólucro da nova tela: troca a fonte de texto para Instrument Sans só aqui dentro.
+ *  Números continuam em Space Grotesk. Use uma vez por página, nunca aninhado. */
+export function FutureScope({ children }: { children: ReactNode }) {
+  return <div className={`${instrument.variable} fut-scope`}>{children}</div>;
+}
+```
+
+```css
+.fut-scope {
+  --family-font-sans: var(--family-font-future), system-ui, sans-serif;
+  font-family: var(--family-font-sans);
+}
+.fut-scope :where(h1, h2) { letter-spacing: -0.02em; }
+```
+
+- Não mude `app/layout.tsx` para isso; a fonte é carregada só onde `FutureScope` é usado.
+- Não troque `--family-font-numeric`.
+- Peças da camada 1 e 2 usadas **fora** do `FutureScope` (em telas antigas) ficam em DM Sans — é o
+  comportamento esperado.
+
+**Pronto quando:** na vitrine, o DevTools mostra Instrument Sans como fonte calculada do título do
+`Headline` (dentro do escopo) e DM Sans num `Segmented` fora do escopo; valores em Space Grotesk nos dois.
+
+---
+
 ### T20 · Fixtures e cores
 
 **Arquivos:** `app/future/fixtures.ts`, `app/future/colors.ts`, `tests-js/future-fixtures.test.ts`.
@@ -1124,6 +1250,8 @@ de `app/preview-copiloto/layout.tsx` **sem** as fontes).
   com dados de exemplo e **cada** peça da camada 2 dentro de um `FutureProvider` alimentado pela fixture
   (crie um `useFixtureFuture(input)` local na própria página que imita `useFuture` sem rede; `save()` só
   faz `console.info`).
+- As seções da camada 2 ficam dentro de um `FutureScope`; as da camada 1 ficam fora, com um controle
+  "fonte da nova tela" que as envolve num `FutureScope` para comparar as duas fontes.
 - Controles no topo: tema claro/escuro (alterna `document.documentElement.dataset.theme`), "ocultar
   valores", "modo leitura" e fixture (`briefing` / `vazio`).
 - Faça a T30 **logo depois da T13** com as peças da camada 1, e vá acrescentando cada peça da camada 2 na
@@ -1135,7 +1263,9 @@ de `app/preview-copiloto/layout.tsx` **sem** as fontes).
 - [ ] Tema escuro: contraste legível, nenhuma cor "presa" do claro.
 - [ ] Teclado: Tab chega em todos os controles na ordem visual; foco visível; Esc fecha o `Sheet`.
 - [ ] "Ocultar valores": nenhum número de dinheiro aparece.
+- [ ] Movimento: a peça faz exatamente o que o catálogo 5.5.3 diz, e nada além (roteiro em 5.5.4).
 - [ ] Movimento reduzido (DevTools → Rendering → `prefers-reduced-motion: reduce`): nada desliza.
+- [ ] Fonte: dentro do `FutureScope`, Instrument Sans; fora, DM Sans; números sempre Space Grotesk.
 - [ ] Fixture vazia: nenhuma peça quebra; mensagens de vazio aparecem.
 - [ ] Os números da fixture `briefing` batem com `/preview-copiloto?v=ab` (fatura dez R$ 1.300, jan
       R$ 1.850; folga jan −R$ 150; reserva completa mar/28).
@@ -1160,11 +1290,12 @@ de `app/preview-copiloto/layout.tsx` **sem** as fontes).
 | 12 | T12 DiffList | T01 |
 | 13 | T13 DraftBar | T01 |
 | 14 | T30 vitrine (camada 1) | T01–T13 |
-| 15 | T20 fixtures e cores | backend: `future-months.ts` existente |
-| 16 | T21 decode | T20 |
-| 17 | T22 estado | T21 |
-| 18 | T23 modelos | T20, T22 |
-| 19–24 | T24 → T29 (um commit cada) | T23 |
+| 15 | T19 FutureScope (fonte) | T01 |
+| 16 | T20 fixtures e cores | backend: `future-months.ts` existente |
+| 17 | T21 decode | T20 |
+| 18 | T22 estado | T21 |
+| 19 | T23 modelos | T20, T22 |
+| 20–25 | T24 → T29 (um commit cada) | T19, T23 |
 
 T01–T14 **não dependem do backend** e podem começar já. T22 (`useFuture`) só funciona de verdade quando a
 rota `GET family/future` existir; até lá, a vitrine usa a fixture e o hook mostra o erro amigável.
@@ -1197,8 +1328,8 @@ rota `GET family/future` existir; até lá, a vitrine usa a fixture e o hook mos
 
 ## 12. Perguntas em aberto (o agente não decide; seguir o padrão indicado)
 
-1. **Fontes do cabeçalho.** O protótipo usa Instrument Sans no título; aqui usamos DM Sans (fonte do app).
-   Padrão: DM Sans. Trocar só se a dona do produto pedir.
+1. **Fonte (decidido).** Instrument Sans só na nova tela, via `FutureScope` (T19). Levar para o app
+   inteiro é uma decisão futura; quando vier, basta trocar a fonte em `app/layout.tsx` e remover o escopo.
 2. **"Salvar como plano" com outras mudanças.** Hoje só aportes viram plano. Compra simulada e dia a dia
    ficam como simulação. Padrão: como descrito na T22.
 3. **Horizonte de 3 anos.** Incluído no `HorizonSwitch` porque o backend aceita até 36 meses. Se o backend
