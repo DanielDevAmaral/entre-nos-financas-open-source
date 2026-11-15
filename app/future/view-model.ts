@@ -302,3 +302,58 @@ export function cardShare(result: FutureResult, index: number, hidden = false): 
   if (!row) return "";
   return `Depois de essenciais e contas fixas sobram ${formatCents(row.preCard, hidden)}. A fatura leva ${formatCents(row.card, hidden)}, ficam ${formatCents(row.budget, hidden)} para objetivos e folga.`;
 }
+
+// ------------------------------------------------------------------ simuladores (T28)
+
+/** Rótulo (e, portanto, chave em `Scenario.purchases`) da compra que o simulador aplica. */
+export const SIMULATED_PURCHASE = "Compra simulada";
+
+/** Número de parcelas oferecidas no simulador. */
+export const INSTALLMENT_CHOICES = [1, 2, 3, 4, 5, 6, 8, 10, 12] as const;
+
+/** Média mensal → semanal, em centavos: semanal = mensal × 7 / 30 (arredonda para o centavo mais próximo). */
+export function weeklyFromMonthly(monthly: bigint): bigint {
+  return (monthly * 14n + 30n) / 60n;
+}
+
+/** Média semanal → mensal, em centavos: mensal = semanal × 30 / 7 (arredonda para o centavo mais próximo). */
+export function monthlyFromWeekly(weekly: bigint): bigint {
+  return (weekly * 60n + 7n) / 14n;
+}
+
+/**
+ * Valor que `Scenario.everydayWeekly` deve ter para a média mensal pedida (em reais),
+ * ou undefined quando ela é a do plano salvo (aí o rascunho não muda nada).
+ */
+export function everydayPatch(baseWeekly: bigint | null, monthlyReais: number): bigint | undefined {
+  const weekly = weeklyFromMonthly(BigInt(Math.round(monthlyReais)) * 100n);
+  if (baseWeekly !== null && toReais(monthlyFromWeekly(baseWeekly)) === Math.round(monthlyReais)) return undefined;
+  return weekly;
+}
+
+/** "6× de R$ 300": a parcela arredonda para cima, como o motor. */
+export function installmentLabel(totalReais: number, installments: number, hidden = false): string {
+  return `${installments}× de ${formatReais(Math.ceil(totalReais / installments), hidden)}`;
+}
+
+function addMonth(month: string, n: number): string {
+  const t = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+}
+
+/** Dias possíveis da compra: hoje e o dia 1 de cada um dos 11 meses seguintes. */
+export function purchaseDayOptions(input: FutureInput): { value: string; label: string }[] {
+  return [
+    { value: input.today, label: "Hoje" },
+    ...Array.from({ length: 11 }, (_, i) => {
+      const m = addMonth(input.startMonth, i + 1);
+      return { value: `${m}-01`, label: monthShort(m) };
+    }),
+  ];
+}
+
+/** Menor folga mensal nos primeiros `months` meses (0n se não há linhas). */
+export function minFree(result: FutureResult, months: number): bigint {
+  const rows = result.rows.slice(0, months);
+  return rows.reduce((m, r) => (r.free < m ? r.free : m), rows[0]?.free ?? 0n);
+}

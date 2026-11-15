@@ -102,3 +102,37 @@
 }
 .fut-card-month-big small { font-size: 0.8125rem; font-weight: 500; color: var(--family-muted); }
 .fut-card-month-share { font-size: 0.875rem; line-height: 1.45; color: var(--family-muted); }
+
+/* T28 · PurchaseSimulator e EverydayControl. */
+.fut-purchase { display: grid; gap: 14px; min-width: 0; }
+.fut-purchase-title { font-size: 1rem; font-weight: 600; color: var(--family-text); }
+.fut-purchase-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+.fut-field { display: grid; gap: 6px; min-width: 0; }
+.fut-field > label { font-size: 0.8125rem; color: var(--family-muted); }
+.fut-field > select {
+  min-height: 44px;
+  padding: 0 32px 0 12px;
+  border: 1px solid var(--family-line);
+  border-radius: var(--family-radius-md);
+  background: var(--family-surface);
+  color: var(--family-text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
+}
+.fut-purchase-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.fut-purchase-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: 1 1 260px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--family-text);
+}
+.fut-purchase-result > svg { flex: none; margin-top: 2px; color: var(--family-muted); }
+.fut-everyday { min-width: 0; }
+.fut-everyday-empty { font-size: 0.9375rem; color: var(--family-muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .fut-purchase-result { animation: ds-rise var(--ds-dur) var(--ds-ease) both; }
+}

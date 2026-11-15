@@ -28,10 +28,12 @@ import {
   FutureScope,
   futureReducer,
   CardBillChart,
+  EverydayControl,
   GoalLanes,
   Headline,
   HorizonSwitch,
   MonthStations,
+  PurchaseSimulator,
   initialState,
   planWrites,
   useFutureContext,
@@ -46,7 +48,7 @@ import css from "./showcase.module.css";
  * ver os movimentos; as da camada 2 vivem num FutureProvider sem rede.
  */
 
-type Fixture = "briefing" | "vazio";
+type Fixture = "briefing" | "dia a dia" | "vazio";
 
 /** Imita useFuture sem rede: o mesmo tipo de retorno, alimentado pela fixture. */
 function useFixtureFuture(input: FutureInput): FutureStore {
@@ -60,6 +62,13 @@ function useFixtureFuture(input: FutureInput): FutureStore {
   }, [state.input, state.scenario]);
   const reload = useCallback(async () => {}, []);
   return { state, dispatch, status: "ready", error: "", saving: false, reload, save };
+}
+
+/** "dia a dia" = briefing com média declarada, para mostrar o EverydayControl ativo. */
+function inputFor(fixture: Fixture): FutureInput {
+  if (fixture === "vazio") return emptyInput();
+  const base = briefingInput();
+  return fixture === "dia a dia" ? { ...base, everyday: { weekly: 35000n, source: "declarado" } } : base;
 }
 
 // ---------- camada 1: dados de exemplo ----------
@@ -408,7 +417,15 @@ function Layer2() {
         <h2>CardBillChart e CardMonthPanel</h2>
         <CardBillChart />
       </section>
-      {/* T28 em diante entram aqui. */}
+      <section className={css.section}>
+        <h2>PurchaseSimulator</h2>
+        <PurchaseSimulator />
+      </section>
+      <section className={css.section}>
+        <h2>EverydayControl</h2>
+        <EverydayControl />
+      </section>
+      {/* T29 em diante entram aqui. */}
     </>
   );
 }
@@ -416,7 +433,7 @@ function Layer2() {
 // ---------- página ----------
 
 function Showcase({ fixture, hidden, reader, newFont }: { fixture: Fixture; hidden: boolean; reader: boolean; newFont: boolean }) {
-  const input = useMemo(() => (fixture === "briefing" ? briefingInput() : emptyInput()), [fixture]);
+  const input = useMemo(() => inputFor(fixture), [fixture]);
   const store = useFixtureFuture(input);
   const demo = useLayer1Demo();
   const layer1 = <Layer1 d={demo} hidden={hidden} reader={reader} />;
@@ -473,6 +490,7 @@ export default function FuturoShowcasePage() {
           onChange={setFixture}
           options={[
             { value: "briefing", label: "Briefing" },
+            { value: "dia a dia", label: "Com dia a dia" },
             { value: "vazio", label: "Vazio" },
           ]}
         />

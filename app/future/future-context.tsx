@@ -20,6 +20,8 @@ export type FutureView = {
   reader: boolean;
   months: number;
   selected: number;
+  /** Dados do plano salvo (sem rascunho); null enquanto carrega. */
+  input: FutureInput | null;
   /** Plano salvo: projectFuture(input). */
   base: FutureResult | null;
   /** Rascunho: projectFuture(applyScenario(input, scenario)); é o próprio `base` se nada mudou. */
@@ -90,6 +92,7 @@ export function FutureProvider({
       reader,
       months: state.months,
       selected: state.selected,
+      input: state.input,
       base: computed?.base ?? null,
       draft: computed?.draft ?? null,
       draftInput: computed?.draftInput ?? null,

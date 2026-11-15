@@ -9,7 +9,13 @@ import {
   cardShare,
   cardSummary,
   diffRows,
+  everydayPatch,
   ghostTotals,
+  installmentLabel,
+  minFree,
+  monthlyFromWeekly,
+  purchaseDayOptions,
+  weeklyFromMonthly,
   goalLanes,
   headline,
   milestonesByMonth,
@@ -209,4 +215,42 @@ test("ghostTotals: só as colunas em que o rascunho difere do plano salvo", () =
   assert.ok(changed.length >= 6, "a compra muda pelo menos seis faturas");
   changed.forEach((i) => assert.equal(ghost[i], Math.round(Number(result.rows[i].card) / 100)));
   assert.ok(ghost.some((g) => g === null), "colunas iguais ficam null");
+});
+
+test("dia a dia: mensal ↔ semanal em centavos (× 7 / 30) e volta ao mesmo real", () => {
+  assert.equal(weeklyFromMonthly(150000n), 35000n);
+  assert.equal(monthlyFromWeekly(35000n), 150000n);
+  assert.equal(weeklyFromMonthly(100000n), 23333n);
+  assert.equal(weeklyFromMonthly(0n), 0n);
+  for (let reais = 0; reais <= 20000; reais += 50) {
+    const back = monthlyFromWeekly(weeklyFromMonthly(BigInt(reais) * 100n));
+    assert.equal(Math.round(Number(back) / 100), reais, `R$ ${reais}`);
+  }
+});
+
+test("everydayPatch: igual ao plano salvo não muda nada; senão, o semanal novo", () => {
+  assert.equal(everydayPatch(35000n, 1500), undefined);
+  assert.equal(everydayPatch(35000n, 1450), weeklyFromMonthly(145000n));
+  assert.equal(everydayPatch(null, 1500), 35000n);
+});
+
+test("installmentLabel e purchaseDayOptions", () => {
+  assert.equal(installmentLabel(1800, 6), "6× de R$ 300");
+  assert.equal(installmentLabel(1000, 3), "3× de R$ 334");
+  assert.equal(installmentLabel(1800, 6, true), "6× de ••••");
+  const days = purchaseDayOptions(input);
+  assert.equal(days.length, 12);
+  assert.deepEqual(days[0], { value: "2026-12-01", label: "Hoje" });
+  assert.deepEqual(days[1], { value: "2027-01-01", label: "jan/27" });
+  assert.deepEqual(days[11], { value: "2027-11-01", label: "nov/27" });
+});
+
+test("minFree: folga mínima no horizonte, e a compra simulada a reduz", () => {
+  assert.equal(minFree(result, 12), -15000n);
+  assert.equal(minFree(result, 1), result.rows[0].free);
+  assert.equal(minFree(projectFuture(emptyInput()), 0), 0n);
+  const draft = projectFuture(
+    applyScenario(input, { purchases: [{ card: "cartao", cents: 180000n, installments: 6, day: "2026-12-15", label: "Compra simulada" }] }),
+  );
+  assert.ok(minFree(draft, 12) < minFree(result, 12));
 });
