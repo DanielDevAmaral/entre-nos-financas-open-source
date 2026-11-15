@@ -30,6 +30,7 @@ import {
   GoalLanes,
   Headline,
   HorizonSwitch,
+  MonthStations,
   initialState,
   planWrites,
   useFutureContext,
@@ -398,7 +399,11 @@ function Layer2() {
         <h2>GoalLanes</h2>
         <GoalLanes />
       </section>
-      {/* T26 em diante entram aqui. */}
+      <section className={css.section}>
+        <h2>MonthStations e StationCard</h2>
+        <MonthStations />
+      </section>
+      {/* T27 em diante entram aqui. */}
     </>
   );
 }
