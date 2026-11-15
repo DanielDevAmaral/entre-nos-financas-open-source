@@ -1,0 +1,89 @@
+"use client";
+import { useEffect, useId, useState } from "react";
+import type { ReactNode } from "react";
+import { formatReais } from "../lib/cents.ts";
+import { Icon } from "./icon.tsx";
+import { cx } from "./shared";
+
+/**
+ * Campo de valor em reais inteiros com botões − e +. Aceita só dígitos, limita
+ * a [min, max] e usa ↑/↓ para somar o passo. Não grava nada: devolve o valor
+ * por `onChange`.
+ */
+export function AmountStepper({
+  label,
+  value,
+  onChange,
+  step = 50,
+  min = 0,
+  max = 999_999,
+  hint,
+  compact,
+  disabled,
+}: {
+  label: string;
+  value: number;
+  onChange: (v: number) => void;
+  step?: number;
+  min?: number;
+  max?: number;
+  hint?: ReactNode;
+  compact?: boolean;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+  const clamp = (v: number) => Math.max(min, Math.min(max, v));
+  const stepText = formatReais(step);
+  return (
+    <div className={cx("ds-reset", "ds-amount", compact && "is-compact")}>
+      <label htmlFor={id}>{label}</label>
+      <div className="ds-amount-row">
+        <button
+          type="button"
+          aria-label={`Diminuir ${label} em ${stepText}`}
+          onClick={() => onChange(clamp(value - step))}
+          disabled={disabled || value <= min}
+        >
+          <Icon name="minus" />
+        </button>
+        <span className="ds-amount-field">
+          <span aria-hidden>R$</span>
+          <input
+            id={id}
+            inputMode="numeric"
+            autoComplete="off"
+            value={text}
+            disabled={disabled}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/\D/g, "").slice(0, 9);
+              const next = raw === "" ? "" : String(clamp(Number(raw)));
+              setText(next);
+              if (next !== "") onChange(Number(next));
+            }}
+            onBlur={() => setText(String(clamp(value)))}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowUp") {
+                e.preventDefault();
+                onChange(clamp(value + step));
+              } else if (e.key === "ArrowDown") {
+                e.preventDefault();
+                onChange(clamp(value - step));
+              }
+            }}
+          />
+        </span>
+        <button
+          type="button"
+          aria-label={`Aumentar ${label} em ${stepText}`}
+          onClick={() => onChange(clamp(value + step))}
+          disabled={disabled || value >= max}
+        >
+          <Icon name="plus" />
+        </button>
+      </div>
+      {hint ? <p className="ds-amount-hint">{hint}</p> : null}
+    </div>
+  );
+}

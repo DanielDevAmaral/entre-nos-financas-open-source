@@ -134,3 +134,72 @@
   background: var(--family-tint);
   transition: none;
 }
+
+/* ---------------------------------------------------------- AmountStepper */
+.ds-amount {
+  display: grid;
+  gap: 6px;
+  font-family: var(--family-font-sans);
+}
+.ds-amount > label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--family-text);
+}
+.ds-amount-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  border: 1px solid var(--family-line);
+  border-radius: var(--family-radius-pill);
+  background: var(--family-surface);
+  transition: border-color var(--ds-dur-fast) var(--ds-ease);
+}
+.ds-amount-row:focus-within { border-color: var(--family-accent); }
+.ds-amount-row > button {
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  border-radius: var(--family-radius-pill);
+  color: var(--family-muted);
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease),
+    background-color var(--ds-dur-fast) var(--ds-ease),
+    transform var(--ds-dur-press) var(--ds-ease);
+}
+.ds-reset.ds-amount .ds-amount-row > button:hover:not(:disabled) {
+  color: var(--family-text);
+  background: var(--family-surface-2);
+}
+.ds-amount-row > button:active:not(:disabled) { transform: scale(0.96); }
+.ds-amount-field {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  font-family: var(--family-font-numeric);
+  font-variant-numeric: tabular-nums;
+  color: var(--family-muted);
+}
+.ds-amount-field input {
+  width: 100%;
+  min-width: 0;
+  max-width: 8ch;
+  min-height: 42px;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: center;
+  font-family: var(--family-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--family-text);
+}
+.ds-reset .ds-amount-field input:focus-visible { outline: none; }
+.ds-amount.is-compact .ds-amount-field input { font-size: 15px; }
+.ds-amount-hint {
+  font-size: 12px;
+  color: var(--family-muted);
+}
