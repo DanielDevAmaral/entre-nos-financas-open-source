@@ -22,6 +22,21 @@ export type InstallmentLine = {
   billDueDate: string | null;
 };
 
+/**
+ * Tira da descrição o marcador de parcela que o banco cola no nome
+ * ("LOJA01/10", "LOJA 01/10", "LOJA PARC 1/10", "LOJA 1 DE 10"), para que todas
+ * as parcelas da mesma compra caiam na mesma série. Só remove o marcador que
+ * bate com k e n; o resto da descrição fica como veio.
+ */
+export function stripInstallmentMarker(description: string, k: number, n: number): string {
+  const marker = new RegExp(
+    `\\s*[-(]?\\s*(?:parc(?:ela)?\\.?\\s*)?0*${k}\\s*(?:/|de)\\s*0*${n}\\s*\\)?\\s*$`,
+    "i",
+  );
+  const stripped = description.replace(marker, "").trim();
+  return stripped || description.trim();
+}
+
 export type DerivedInstallment = { k: number; dueMonth: string; cents: bigint };
 
 export type InstallmentSeries = {

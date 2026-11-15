@@ -6,6 +6,7 @@ import {
   deriveInstallments,
   type InstallmentLine,
   type InstallmentSeries,
+  stripInstallmentMarker,
 } from "../domain/projection-installments.ts";
 import type { BillInput, BillPayment } from "../domain/projection-bills.ts";
 import {
@@ -258,14 +259,15 @@ async function estimateBills(
         card: r.local_account_id,
         purchaseDate: r.card_meta.purchase_date ?? null,
         transactionDate: r.transaction_date,
-        merchant: normalize(r.description),
+        // Sem o "01/10" colado no nome: senão cada parcela vira uma compra.
+        merchant: normalize(stripInstallmentMarker(r.description, k, n)),
         cents,
         k,
         n,
         billDueDate: null,
       };
       installmentLines.push(line);
-      observed.push({ ...line, description: r.description, month: comp.month });
+      observed.push({ ...line, description: stripInstallmentMarker(r.description, k, n), month: comp.month });
     }
   }
   const fromMonth = months.reduce((a, b) => (a < b ? a : b), months[0]);

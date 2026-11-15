@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   deriveInstallments,
+  stripInstallmentMarker,
   type InstallmentLine,
 } from "../src/domain/projection-installments.ts";
 import type { CycleVersion } from "../src/domain/card-competence.ts";
@@ -207,4 +208,25 @@ test("parcela 2/3 que atravessa troca de versão de ciclo usa a versão nova", (
     s.derived.map((d) => [d.k, d.dueMonth, d.cents]),
     [[3, "2027-01", 5000n]],
   );
+});
+
+test("stripInstallmentMarker tira o marcador colado no nome e preserva o resto", () => {
+  assert.equal(stripInstallmentMarker("JIM.COM* ANNA PAUL01/10", 1, 10), "JIM.COM* ANNA PAUL");
+  assert.equal(stripInstallmentMarker("LOJA X 02/10", 2, 10), "LOJA X");
+  assert.equal(stripInstallmentMarker("LOJA X PARC 3/10", 3, 10), "LOJA X");
+  assert.equal(stripInstallmentMarker("Loja X parcela 4 de 10", 4, 10), "Loja X");
+  assert.equal(stripInstallmentMarker("LOJA X (05/10)", 5, 10), "LOJA X");
+  // Só o marcador que bate com k/n sai; sem marcador, nada muda.
+  assert.equal(stripInstallmentMarker("LOJA 2025", 1, 3), "LOJA 2025");
+  assert.equal(stripInstallmentMarker("LOJA X 02/10", 3, 10), "LOJA X 02/10");
+});
+
+test("parcelas da mesma compra com o marcador no nome viram uma série só", () => {
+  const lines = [1, 2, 3].map((k) =>
+    line({ id: "P" + k, k, merchant: stripInstallmentMarker(`LOJA X0${k}/10`, k, 10) }),
+  );
+  const { series } = deriveInstallments(lines, cycles, "2026-09");
+  assert.equal(series.length, 1);
+  assert.deepEqual(series[0]!.observed, [1, 2, 3]);
+  assert.equal(series[0]!.derived.length, 7);
 });
