@@ -67,7 +67,7 @@ app/ds/                          ← camada 1: primitivos genéricos (sem domín
 
 | Arquivo em…        | Pode importar de…                                                     | Não pode importar de…                 |
 | ------------------ | --------------------------------------------------------------------- | ------------------------------------- |
-| `app/ds/`          | `react`, outros arquivos de `app/ds/`                                 | `src/**`, `app/future/`, `app/copilot/`, `app/lib/` |
+| `app/ds/`          | `react`, outros arquivos de `app/ds/`, `app/lib/cents.ts`, `app/button.tsx` | `src/**`, `app/future/`, `app/copilot/`, demais arquivos de `app/lib/` |
 | `app/future/`      | `react`, `app/ds/`, `app/lib/`, `src/domain/future-months.ts`, `src/domain/format.ts` | `src/server/**`, `app/copilot/`, `app/preview-copiloto/` |
 | páginas (`app/(app)/…`, vitrine) | `app/future/`, `app/ds/`, `app/session/`, `app/lib/`     | `app/preview-copiloto/`               |
 
