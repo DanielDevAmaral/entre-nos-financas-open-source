@@ -554,3 +554,48 @@
 @media (prefers-reduced-motion: no-preference) {
   .ds-calc-line { animation: ds-rise var(--ds-dur) var(--ds-ease); }
 }
+
+/* ---------------------------------------------------------- DiffList */
+.ds-diff {
+  display: grid;
+  font-family: var(--family-font-sans);
+  font-size: 14px;
+}
+.ds-diff-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label delta" "values values";
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--family-line);
+}
+.ds-diff-row:first-child { border-top: 0; }
+.ds-diff-label { grid-area: label; font-weight: 600; }
+.ds-diff-values {
+  grid-area: values;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--family-font-numeric);
+  font-variant-numeric: tabular-nums;
+}
+.ds-diff-before { color: var(--family-muted); text-decoration: line-through; }
+.ds-diff-values .ds-icon { color: var(--family-muted); }
+.ds-diff-after { font-weight: 700; }
+.ds-diff-delta { grid-area: delta; justify-self: end; }
+.ds-diff-empty { font-size: 14px; color: var(--family-muted); }
+@media (min-width: 600px) {
+  .ds-diff-row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "label values delta";
+    gap: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-diff-row {
+    animation: ds-rise var(--ds-dur) var(--ds-ease) backwards;
+    animation-delay: calc(var(--i, 0) * 40ms);
+  }
+}

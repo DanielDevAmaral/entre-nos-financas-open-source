@@ -14,3 +14,5 @@ export { LaneTracks } from "./lane-tracks.tsx";
 export type { Lane } from "./lane-tracks.tsx";
 export { CalcList } from "./calc-list.tsx";
 export type { CalcLine } from "./calc-list.tsx";
+export { DiffList } from "./diff-list.tsx";
+export type { DiffRow } from "./diff-list.tsx";
