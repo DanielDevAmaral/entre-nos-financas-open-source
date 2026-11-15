@@ -5,6 +5,7 @@ import {
   type DiffItem,
   type FutureInput,
   type FutureResult,
+  type FutureRow,
   type Milestone,
 } from "../../src/domain/future-months.ts";
 import { formatCents, formatReais, formatSignedReais, toReais, maskMoney } from "../lib/cents.ts";
@@ -71,7 +72,7 @@ export function railItems(input: FutureInput, result: FutureResult, months: numb
       label: monthShort(row.month),
       caption: row.free < 0n ? `faltam ${formatCents(-row.free, hidden)}` : `${formatCents(row.free, hidden)} de folga`,
       marks: list.length,
-      tone: row.free < 0n ? "danger" : list.some((m) => m.kind === "goal-reached") ? "ok" : undefined,
+      tone: row.free < 0n || row.cash.low.cents < 0n ? "danger" : list.some((m) => m.kind === "goal-reached") ? "ok" : undefined,
     };
   });
 }
@@ -252,6 +253,13 @@ export function headline(
   hidden = false,
 ): { lead: string; detail: string } {
   const rows = result.rows.slice(0, months);
+  // Regra 0: o saldo fica negativo em algum dia (mesmo que o mês feche no azul).
+  const dip = rows.find((r) => r.cash.low.cents < 0n && r.free >= 0n);
+  if (dip && !rows.some((r) => r.free < 0n && r.month <= dip.month))
+    return {
+      lead: `Em ${ddmm(dip.cash.low.date)} o saldo fica em ${formatCents(dip.cash.low.cents, hidden)}.`,
+      detail: "O mês fecha no azul, mas as contas vencem antes do dinheiro entrar. Veja o mês dia a dia.",
+    };
   const tight = rows.find((r) => r.free < 0n);
   if (tight)
     return {
@@ -449,4 +457,55 @@ export function reachText(result: FutureResult, goalId: string): string {
 export function draftSummary(changes: number, describe: string[], hidden = false): string {
   const count = `${changes} ${changes === 1 ? "mudança" : "mudanças"}`;
   return describe[0] ? `${count}: ${maskMoney(describe[0], hidden)}` : count;
+}
+
+// ------------------------------------------------------------------ dia a dia do mês
+
+const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+
+export type CashRow = { key: string; date: string; label: string; amount: string; balance: string; tone: "in" | "out" };
+
+/**
+ * O mês na ordem em que o dinheiro se move: a frase do ponto mais baixo e cada
+ * movimento datado com o saldo logo depois. O ponto mais baixo é o fim do dia
+ * (já com o dia a dia), por isso fica numa frase e não colado a um movimento.
+ */
+export function cashTimeline(
+  row: FutureRow,
+  hidden = false,
+): { summary: string; everyday: string | null; rows: CashRow[]; negative: boolean } {
+  const c = row.cash;
+  const before = c.events.find((e) => e.kind === "entrada" && e.date > c.low.date);
+  const summary =
+    c.low.cents < 0n
+      ? `Em ${ddmm(c.low.date)} o saldo fica em ${formatCents(c.low.cents, hidden)}${before ? `, antes de ${before.label.toLowerCase() === "salário" ? "o salário" : before.label} entrar` : ""}.`
+      : `O ponto mais baixo é ${ddmm(c.low.date)}, com ${formatCents(c.low.cents, hidden)} em conta${before ? `, antes de ${before.label.toLowerCase() === "salário" ? "o salário" : before.label} entrar` : ""}.`;
+  return {
+    summary,
+    everyday:
+      c.everydayPerDay > 0n || c.everydayOnCard > 0n
+        ? [
+            c.everydayPerDay > 0n ? `Dia a dia na conta (Pix, débito): cerca de ${formatCents(c.everydayPerDay, hidden)} por dia.` : "",
+            c.everydayOnCard > 0n
+              ? `No cartão: ${formatCents(c.everydayOnCard, hidden)} neste mês, que saem da conta com a fatura do mês seguinte.`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : null,
+    negative: c.low.cents < 0n,
+    rows: c.events.map((e, i) => ({
+      key: `${e.date}:${i}`,
+      date: ddmm(e.date),
+      label: e.label,
+      amount: formatSignedReais(toReais(e.cents), hidden),
+      balance: formatCents(e.balance, hidden),
+      tone: e.cents >= 0n ? "in" : "out",
+    })),
+  };
+}
+
+/** Primeiro mês do horizonte em que o saldo fica negativo em algum dia. */
+export function firstCashDip(result: FutureResult, months: number): FutureRow | null {
+  return result.rows.slice(0, months).find((r) => r.cash.low.cents < 0n) ?? null;
 }

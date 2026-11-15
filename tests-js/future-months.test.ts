@@ -263,3 +263,53 @@ test("cobertura da reserva fala em porcentagem de um mês, nunca em 0,00 mês", 
   const cover = r.decisions.find((d) => d.id === "cover");
   if (cover) assert.doesNotMatch(cover.calc, /0,00/);
 });
+
+test("dia a dia do mês: fecha em opening + folga, entradas e contas no dia certo e o ponto mais baixo", () => {
+  const base = input();
+  const dated: FutureInput = {
+    ...base,
+    income: base.income.map((m) => ({ ...m, items: m.items.map((l) => ({ ...l, date: `${m.month}-25` })) })),
+    fixed: [{ month: START, cents: 120000n, items: [{ key: "aluguel", label: "Aluguel", cents: 120000n, source: "recorrencia", date: `${START}-01` }] }],
+  };
+  const r = projectFuture(dated);
+  for (const row of r.rows) assert.equal(row.cash.closing, row.cash.opening + row.free, row.month);
+  const dez = r.rows[0].cash;
+  // Hoje é 2026-12-?: o aluguel do dia 1 não fica antes de hoje; o salário entra no 25.
+  const salary = dez.events.find((e) => e.kind === "entrada")!;
+  assert.equal(salary.date, `${START}-25`);
+  const rent = dez.events.find((e) => e.label === "Aluguel")!;
+  assert.ok(rent.date >= dez.from);
+  // O ponto mais baixo é antes do salário (as saídas vêm antes, o salário só no 25).
+  assert.ok(dez.low.date < `${START}-25`);
+  assert.ok(dez.low.cents <= dez.opening);
+});
+
+test("dia a dia do mês: sem data, entrada e conta caem no primeiro dia (sem aperto inventado)", () => {
+  const r = projectFuture(input());
+  const jan = r.rows[1].cash;
+  assert.equal(jan.from, "2027-01-01");
+  assert.equal(jan.events.find((e) => e.kind === "entrada")!.date, "2027-01-01");
+});
+
+test("dia a dia do mês: o que sobra num mês abre o seguinte", () => {
+  const r = projectFuture(input());
+  for (let i = 1; i < r.rows.length; i++) assert.equal(r.rows[i].cash.opening, r.rows[i - 1].cash.closing, r.rows[i].month);
+  assert.equal(r.rows[0].cash.opening, input().startBalance);
+});
+
+test("dia a dia no cartão: sai da conta no vencimento da fatura do mês seguinte, não no dia da compra", () => {
+  const base = input({ everyday: { weekly: 70000n, source: "medido", cardShareBp: 6000 } });
+  const r = projectFuture(base);
+  const [dez, jan] = [r.rows[0].cash, r.rows[1].cash];
+  assert.ok(dez.everydayOnCard > 0n);
+  assert.equal(dez.events.some((e) => e.label.startsWith("Compras do dia a dia no cartão")), false);
+  const paid = jan.events.find((e) => e.label.startsWith("Compras do dia a dia no cartão"))!;
+  assert.equal(paid.cents, -dez.everydayOnCard);
+  assert.equal(paid.date, "2027-01-20"); // vencimento do ciclo (dia 20)
+  // A folga do mês não muda: a compra conta no mês em que é feita.
+  assert.equal(r.rows[0].free, projectFuture(input({ everyday: { weekly: 70000n, source: "medido" } })).rows[0].free);
+  for (let i = 0; i < r.rows.length; i++) {
+    const prev = i ? r.rows[i - 1].cash.everydayOnCard : 0n;
+    assert.equal(r.rows[i].cash.closing, r.rows[i].cash.opening + r.rows[i].free + r.rows[i].cash.everydayOnCard - prev);
+  }
+});

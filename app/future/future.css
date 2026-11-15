@@ -253,3 +253,31 @@
   bottom: calc(78px + env(safe-area-inset-bottom));
   padding-bottom: 12px;
 }
+
+/* Mês dia a dia: frase do ponto mais baixo e os movimentos com o saldo depois. */
+:root .fut-cash { display: grid; gap: 10px; min-width: 0; }
+:root .fut-cash-summary {
+  display: flex; align-items: flex-start; gap: 8px;
+  font-size: 0.9375rem; line-height: 1.45; font-weight: 600; color: var(--family-text);
+}
+:root .fut-cash-summary.is-negative { color: var(--family-danger); }
+:root .fut-cash-summary svg { flex: none; margin-top: 3px; }
+:root .fut-cash-list { display: grid; }
+:root .fut-cash-row {
+  display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto; grid-template-areas: "date label amount" ". balance balance";
+  column-gap: 10px; padding: 8px 0; border-top: 1px solid var(--family-line); font-size: 0.875rem;
+}
+:root .fut-cash-row:first-child { border-top: 0; }
+:root .fut-cash-date { grid-area: date; font-family: var(--family-font-numeric); font-variant-numeric: tabular-nums; color: var(--family-muted); }
+:root .fut-cash-label { grid-area: label; min-width: 0; overflow-wrap: anywhere; color: var(--family-text); }
+:root .fut-cash-amount { grid-area: amount; font-family: var(--family-font-numeric); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--family-text); }
+:root .fut-cash-row[data-tone="in"] .fut-cash-amount { color: var(--family-success); font-weight: 600; }
+:root .fut-cash-balance { grid-area: balance; font-size: 0.75rem; color: var(--family-muted); font-family: var(--family-font-numeric); font-variant-numeric: tabular-nums; }
+:root .fut-cash-balance::before { content: "saldo "; font-family: var(--family-font-sans); }
+:root .fut-cash-note { font-size: 0.8125rem; color: var(--family-muted); }
+@media (min-width: 640px) {
+  :root .fut-cash-row { grid-template-columns: 3.25rem minmax(0, 1fr) auto 7.5rem; grid-template-areas: "date label amount balance"; }
+  :root .fut-cash-balance { font-size: 0.8125rem; text-align: right; }
+}
+/* O mês selecionado carrega a lista dia a dia: mais largo para os nomes não quebrarem em várias linhas. */
+:root .fut-stations .ds-mrail-item.is-selected { width: min(600px, calc(100vw - 48px)); }

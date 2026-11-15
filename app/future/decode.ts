@@ -153,6 +153,24 @@ function row(o: Obj, at: string): FutureRow {
       card: c.card as string,
       parts: each(c.parts, `${p}.parts`, part),
     })),
+    cash: monthCash(o.cash as Obj, `${at}.cash`),
+  };
+}
+function monthCash(o: Obj, at: string): FutureRow["cash"] {
+  const low = o.low as Obj;
+  return {
+    from: o.from as string,
+    to: o.to as string,
+    opening: big(o.opening, `${at}.opening`),
+    closing: big(o.closing, `${at}.closing`),
+    everydayPerDay: big(o.everydayPerDay, `${at}.everydayPerDay`),
+    everydayOnCard: big(o.everydayOnCard, `${at}.everydayOnCard`),
+    events: each(o.events, `${at}.events`, (e, p) => ({
+      ...(e as unknown as FutureRow["cash"]["events"][number]),
+      cents: big(e.cents, `${p}.cents`),
+      balance: big(e.balance, `${p}.balance`),
+    })),
+    low: { date: low.date as string, cents: big(low.cents, `${at}.low.cents`) },
   };
 }
 function decision(o: Obj, at: string): Decision {

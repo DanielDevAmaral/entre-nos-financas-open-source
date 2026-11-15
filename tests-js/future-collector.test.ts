@@ -157,7 +157,7 @@ test("dia a dia: a parcela de compra parcelada fica fora do ritmo do Futuro, mas
     assert.equal(await weekly(false), 6000n);
     assert.equal(await weekly(true), 1000n);
     const { input } = await future(w, 3);
-    assert.deepEqual(input.everyday, { weekly: 1000n, source: "medido" });
+    assert.deepEqual(input.everyday, { weekly: 1000n, source: "medido", cardShareBp: 0 });
   } finally {
     await db.close();
   }

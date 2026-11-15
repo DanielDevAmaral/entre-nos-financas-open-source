@@ -3,13 +3,14 @@
 // em centavos (bigint), meses 'YYYY-MM', dias 'YYYY-MM-DD'. O motor de caixa do
 // Copiloto atual (projection*.ts) não muda: aqui só se organiza o que ele e os
 // leitores já calculam, mês a mês.
-import type { CycleVersion } from "./card-competence.ts";
+import { billForDueMonth, type CycleVersion } from "./card-competence.ts";
 import { shiftMonth } from "./card-cycle.ts";
 import { cardPurchaseSchedule } from "./projection-simulate.ts";
 import type { Quality } from "./projection-reconcile-shared.ts";
 
 export type Source = "banco" | "manual" | "plano" | "recorrencia" | "estimado";
-export type Line = { key: string; label: string; cents: bigint; source: Source };
+/** `date` = dia em que o dinheiro entra ou sai ('YYYY-MM-DD'), quando se sabe. */
+export type Line = { key: string; label: string; cents: bigint; source: Source; date?: string };
 export type MonthAmount = { month: string; cents: bigint; items: Line[] };
 
 /** Total que vence no mês, já com parcelas e recorrentes (o coletor decide a regra). */
@@ -64,7 +65,12 @@ export type FutureInput = {
   snapshotDate: string | null;
   income: MonthAmount[];
   fixed: MonthAmount[];
-  everyday: { weekly: bigint | null; source: "medido" | "declarado" | "ausente" };
+  /**
+   * `cardShareBp`: quanto do dia a dia vai no cartão (0 a 10.000). Na folga do
+   * mês a compra conta no dia; no saldo dia a dia, essa parte sai da conta no
+   * vencimento da fatura do mês seguinte.
+   */
+  everyday: { weekly: bigint | null; source: "medido" | "declarado" | "ausente"; cardShareBp?: number };
   cards: CardFuture[];
   goals: GoalFuture[];
   essentialsMonthly: bigint;
@@ -114,6 +120,30 @@ export type FutureRow = {
   committed: bigint;
   netWorth: bigint;
   cardParts: { card: string; parts: CardPart[] }[];
+  /** O mês dia a dia: movimentos datados, o saldo depois de cada um e o ponto mais baixo. */
+  cash: MonthCash;
+};
+/** Um movimento datado do mês. `cents` com sinal; `balance` = saldo livre logo depois. */
+export type CashEvent = {
+  date: string;
+  label: string;
+  kind: "entrada" | "conta" | "fatura" | "aporte" | "imprevisto";
+  cents: bigint;
+  balance: bigint;
+};
+export type MonthCash = {
+  /** Primeiro dia contado (hoje, no mês atual) e último dia do mês. */
+  from: string;
+  to: string;
+  opening: bigint;
+  closing: bigint;
+  /** Dia a dia que sai da conta por dia (a parte fora do cartão). */
+  everydayPerDay: bigint;
+  /** Dia a dia no cartão deste mês: sai da conta com a fatura do mês seguinte. */
+  everydayOnCard: bigint;
+  events: CashEvent[];
+  /** Menor saldo do mês e o dia (o fim do dia, já com o dia a dia daquele dia). */
+  low: { date: string; cents: bigint };
 };
 export type Milestone = {
   id: string;
@@ -248,6 +278,93 @@ function reserveGoal(goals: readonly GoalFuture[]): GoalFuture | null {
   return [...goals].filter((g) => g.status !== "paused").sort((a, b) => a.priority - b.priority)[0] ?? null;
 }
 
+
+// ------------------------------------------------------------------ dia a dia
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const dayOf = (month: string, d: number) => `${month}-${pad2(Math.min(d, daysIn(month)))}`;
+
+/**
+ * Caminho do saldo livre dentro do mês: entradas e contas no dia em que caem,
+ * fatura no vencimento, aportes no dia do salário e o dia a dia repartido igual
+ * entre os dias. Sem data conhecida, entra no primeiro dia (como a conta mensal:
+ * não inventa um aperto que os dados não mostram). No mesmo dia, a entrada vem
+ * antes das saídas.
+ * A parte do dia a dia no cartão sai no vencimento da fatura do mês seguinte,
+ * então fecha em opening + free + (cartão deste mês) − (cartão do mês passado).
+ */
+function monthCash(p: {
+  input: FutureInput;
+  month: string;
+  first: boolean;
+  opening: bigint;
+  everyday: bigint;
+  /** Parte do dia a dia deste mês que vai no cartão (sai no mês seguinte). */
+  everydayOnCard: bigint;
+  /** Dia a dia no cartão do mês anterior: sai agora, no vencimento da fatura. */
+  prevEverydayOnCard: bigint;
+  cards: { card: CardFuture; total: bigint }[];
+  shocks: { label: string; cents: bigint }[];
+  toGoals: bigint;
+}): MonthCash {
+  const { input, month } = p;
+  const startDay = p.first ? Number(input.today.slice(8, 10)) : 1;
+  const from = dayOf(month, startDay);
+  const to = dayOf(month, daysIn(month));
+  const clamp = (date: string | undefined, fallback: string) => {
+    if (!date || date.slice(0, 7) !== month) return fallback;
+    return date < from ? from : date > to ? to : date;
+  };
+  type Raw = Omit<CashEvent, "balance">;
+  const raw: Raw[] = [];
+  for (const a of input.income.filter((x) => x.month === month))
+    for (const l of a.items) raw.push({ date: clamp(l.date, from), label: l.label, kind: "entrada", cents: l.cents });
+  // Itens sem detalhe (só o total do mês) entram como uma linha só.
+  for (const a of input.income.filter((x) => x.month === month && x.items.length === 0))
+    raw.push({ date: from, label: "Entradas", kind: "entrada", cents: a.cents });
+  for (const a of input.fixed.filter((x) => x.month === month))
+    for (const l of a.items) raw.push({ date: clamp(l.date, from), label: l.label, kind: "conta", cents: -l.cents });
+  for (const a of input.fixed.filter((x) => x.month === month && x.items.length === 0))
+    raw.push({ date: from, label: "Contas fixas", kind: "conta", cents: -a.cents });
+  for (const c of p.cards) {
+    if (c.total === 0n) continue;
+    const due = billForDueMonth(c.card.cycles, month)?.dueDate;
+    raw.push({ date: clamp(due, from), label: `Fatura ${c.card.name}`, kind: "fatura", cents: -c.total });
+  }
+  if (p.prevEverydayOnCard > 0n) {
+    // Vai com a fatura do cartão de maior valor (a que vence com as compras do dia a dia).
+    const main = [...p.cards].sort((a, b) => (a.total === b.total ? 0 : a.total > b.total ? -1 : 1))[0];
+    const due = main ? billForDueMonth(main.card.cycles, month)?.dueDate : undefined;
+    raw.push({ date: clamp(due, from), label: "Compras do dia a dia no cartão (mês passado)", kind: "fatura", cents: -p.prevEverydayOnCard });
+  }
+  for (const sh of p.shocks) raw.push({ date: from, label: sh.label, kind: "imprevisto", cents: -sh.cents });
+  if (p.toGoals > 0n) {
+    const payday = raw.filter((e) => e.kind === "entrada").sort((a, b) => (a.cents > b.cents ? -1 : 1))[0]?.date ?? to;
+    raw.push({ date: payday, label: "Aportes nos objetivos", kind: "aporte", cents: -p.toGoals });
+  }
+  const order = { entrada: 0, conta: 1, fatura: 2, imprevisto: 3, aporte: 4 } as const;
+  raw.sort((a, b) => a.date.localeCompare(b.date) || order[a.kind] - order[b.kind]);
+
+  const days = daysIn(month) - startDay + 1;
+  const inCash = p.everyday - p.everydayOnCard;
+  const perDay = days > 0 ? inCash / BigInt(days) : 0n;
+  const rest = inCash - perDay * BigInt(days); // centavos que sobram da divisão: no último dia
+  let balance = p.opening;
+  let low = { date: from, cents: p.opening };
+  const events: CashEvent[] = [];
+  let k = 0;
+  for (let d = startDay; d <= daysIn(month); d++) {
+    const date = dayOf(month, d);
+    for (; k < raw.length && raw[k].date === date; k++) {
+      balance += raw[k].cents;
+      events.push({ ...raw[k], balance });
+    }
+    balance -= perDay + (d === daysIn(month) ? rest : 0n);
+    if (balance < low.cents) low = { date, cents: balance };
+  }
+  return { from, to, opening: p.opening, closing: balance, everydayPerDay: perDay, everydayOnCard: p.everydayOnCard, events, low };
+}
+
 // ------------------------------------------------------------------ projeção
 
 export function projectFuture(input: FutureInput): FutureResult {
@@ -267,6 +384,11 @@ export function projectFuture(input: FutureInput): FutureResult {
   const rows: FutureRow[] = [];
   const conflicts: FutureResult["conflicts"] = [];
   let bank = input.startBalance;
+  // Saldo do caminho dia a dia: o que sobra fica na conta e abre o mês seguinte
+  // (o dia a dia já conta todo o gasto). `bank` segue a regra antiga (só déficits).
+  let cashCarry = input.startBalance;
+  let prevOnCard = 0n;
+  const shareBp = BigInt(Math.max(0, Math.min(10000, input.everyday.cardShareBp ?? 0)));
   let regularOver = 0n;
   // Verba típica: a mediana da verba dos meses (um mês de fatura alta ou o mês 0,
   // que só tem os dias que restam, não deve decidir sozinho).
@@ -288,6 +410,7 @@ export function projectFuture(input: FutureInput): FutureResult {
   };
 
   months.forEach((month, i) => {
+    const opening = cashCarry;
     const preCard = (incomeBy.get(month) ?? 0n) - (fixedBy.get(month) ?? 0n) - everydayFor(input, month, i === 0);
     const cards = input.cards.map((c) => ({ card: c, shown: cardParts(c, month) }));
     const card = cards.reduce((s, c) => s + (c.shown?.total ?? 0n), 0n);
@@ -355,7 +478,23 @@ export function projectFuture(input: FutureInput): FutureResult {
       free, bank, reserves, committed,
       netWorth: bank + reserves - committed,
       cardParts: cards.flatMap((c) => (c.shown ? [{ card: c.card.card, parts: c.shown.parts }] : [])),
+      cash: monthCash({
+        input,
+        month,
+        first: i === 0,
+        opening,
+        everyday: everydayFor(input, month, i === 0),
+        everydayOnCard: (everydayFor(input, month, i === 0) * shareBp) / 10000n,
+        prevEverydayOnCard: prevOnCard,
+        cards: cards.map((c) => ({ card: c.card, total: c.shown?.total ?? 0n })),
+        shocks: shocks
+          .filter((x) => month >= x.month && monthsBetween(x.month, month) < x.months)
+          .map((x) => ({ label: x.label, cents: x.cents })),
+        toGoals,
+      }),
     });
+    cashCarry = rows[rows.length - 1].cash.closing;
+    prevOnCard = rows[rows.length - 1].cash.everydayOnCard;
   });
 
   const milestones = milestonesFor(input, goals, rows, reach, firstContribution, aportes);

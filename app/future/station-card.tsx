@@ -5,7 +5,7 @@ import { CalcList, Icon } from "../ds/index.ts";
 import { Callout } from "../ds/callout.tsx";
 import { cx } from "../ds/shared.ts";
 import { useFutureContext } from "./future-context.tsx";
-import { milestonesByMonth, monthCalc } from "./view-model.ts";
+import { cashTimeline, milestonesByMonth, monthCalc } from "./view-model.ts";
 
 const ahead = (n: number) => (n === 0 ? "este mês" : n === 1 ? "daqui a 1 mês" : `daqui a ${n} meses`);
 
@@ -23,6 +23,7 @@ export function StationCard({ index }: { index: number }) {
   const calc = monthCalc(input, result, index);
   const marks = milestonesByMonth(input, result, Math.min(f.months, result.rows.length)).get(index) ?? [];
   const baseRow = f.dirty ? f.base?.rows[index] : undefined;
+  const timeline = cashTimeline(row, f.hidden);
   return (
     <div className={cx("ds-reset", "fut-station")}>
       <header className="fut-station-head">
@@ -49,6 +50,25 @@ export function StationCard({ index }: { index: number }) {
           ))}
         </ul>
       ) : null}
+      <section className="fut-cash" aria-label="O mês dia a dia">
+        <p className={cx("fut-cash-summary", timeline.negative && "is-negative")}>
+          {timeline.negative ? <Icon name="alert" size={16} /> : null}
+          <span>{timeline.summary}</span>
+        </p>
+        {timeline.rows.length > 0 ? (
+          <ol className="ds-reset fut-cash-list">
+            {timeline.rows.map((r) => (
+              <li key={r.key} className="fut-cash-row" data-tone={r.tone}>
+                <span className="fut-cash-date">{r.date}</span>
+                <span className="fut-cash-label">{r.label}</span>
+                <span className="fut-cash-amount">{r.amount}</span>
+                <span className="fut-cash-balance">{r.balance}</span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {timeline.everyday ? <p className="fut-cash-note">{timeline.everyday}</p> : null}
+      </section>
       <CalcList
         lines={calc.lines}
         total={calc.total}
@@ -56,11 +76,11 @@ export function StationCard({ index }: { index: number }) {
         compareTotal={baseRow ? toReais(baseRow.free) : undefined}
       />
       {row.free < 0n ? (
-        <Callout tone="danger" icon={<Icon name="alert" size={18} />} title="Mês no vermelho">
+        <Callout tone="danger" icon={<Icon name="alert" size={18} />} title="O mês gasta mais do que entra">
           Faltam {formatCents(-row.free, f.hidden)} neste mês.{" "}
-          {row.bank >= 0n
-            ? `Sai do saldo em conta, que termina o mês em ${formatCents(row.bank, f.hidden)}.`
-            : `Nem o saldo em conta cobre: ele termina o mês em ${formatCents(row.bank, f.hidden)}.`}
+          {row.cash.closing >= 0n
+            ? `Sai do que sobrou dos meses anteriores: a conta termina o mês com ${formatCents(row.cash.closing, f.hidden)}.`
+            : `Nem o saldo em conta cobre: ele termina o mês em ${formatCents(row.cash.closing, f.hidden)}.`}
         </Callout>
       ) : null}
     </div>

@@ -23,6 +23,7 @@ import {
   weeklyFromMonthly,
   goalLanes,
   headline,
+  cashTimeline,
   milestonesByMonth,
   monthCalc,
   railItems,
@@ -343,4 +344,31 @@ test("headline: sem aporte planejado em nenhum objetivo, diz isso e mostra a fol
   const h = headline(bare, r, 24);
   assert.equal(h.lead, "Nenhum objetivo tem aporte planejado.");
   assert.match(h.detail, /^O mês mais apertado \(.+\) ainda deixa R\$ [\d.]+ de folga\./);
+});
+
+test("cashTimeline: frase do ponto mais baixo, movimentos com data e saldo, e valores ocultos", () => {
+  const dated = {
+    ...input,
+    income: input.income.map((m) => ({ ...m, items: m.items.map((l) => ({ ...l, date: `${m.month}-25` })) })),
+  };
+  const r = projectFuture(dated);
+  const t = cashTimeline(r.rows[2]);
+  assert.match(t.summary, /antes de o salário entrar\.$/);
+  const salary = t.rows.find((x) => x.tone === "in")!;
+  assert.equal(salary.date.slice(0, 2), "25");
+  assert.match(salary.amount, /^\+R\$/);
+  const hidden = cashTimeline(r.rows[2], true);
+  assert.ok(hidden.rows.every((x) => !/\d{3}/.test(x.amount + x.balance)));
+});
+
+test("headline: saldo negativo antes do salário avisa o dia, mesmo com o mês fechando no azul", () => {
+  const dated = {
+    ...input,
+    startBalance: 0n,
+    income: input.income.map((m) => ({ ...m, cents: m.cents + 100000n, items: m.items.map((l) => ({ ...l, cents: l.cents + 100000n, date: `${m.month}-28` })) })),
+  };
+  const r = projectFuture(dated);
+  assert.ok(r.rows.every((row) => row.free >= 0n));
+  const h = headline(dated, r, 24);
+  assert.match(h.lead, /^Em \d\d\/\d\d o saldo fica em −R\$/);
 });

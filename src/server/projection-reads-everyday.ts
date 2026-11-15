@@ -115,6 +115,21 @@ const median = (rows: readonly Classified[], from: string) =>
     weeklyTotals({ rows: rows.map((r) => ({ date: r.date, cents: r.cents })), windowStart: from }),
   )?.nom ?? null;
 
+/**
+ * Quanto do dia a dia passa pelo cartão, em pontos-base (0 a 10.000), pelos
+ * mesmos gastos que entram no ritmo. O Futuro usa para tirar da conta a parte
+ * do cartão só no vencimento da fatura, não no dia da compra.
+ */
+export async function readUsualCardShare(tx: Transaction, p: Input): Promise<number> {
+  const { rows } = await classifySpend(tx, p);
+  const included = rows.filter((r) => r.excluded === null);
+  const total = included.reduce((s, r) => s + r.cents, 0n);
+  if (total <= 0n) return 0;
+  const card = included.filter((r) => r.scope !== "cash").reduce((s, r) => s + r.cents, 0n);
+  const bp = Number((card * 10000n) / total);
+  return Math.max(0, Math.min(10000, bp));
+}
+
 export async function readUsualWeekly(tx: Transaction, p: Input): Promise<bigint | null> {
   const { from, rows } = await classifySpend(tx, p);
   return median(rows.filter((r) => r.excluded === null), from) ?? p.declaredWeekly ?? null;

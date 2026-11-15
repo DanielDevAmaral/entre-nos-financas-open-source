@@ -21,7 +21,7 @@ import { loadCardCompetence } from "./card-competence.ts";
 import { readToday } from "./projection.ts";
 import { readCashSnapshot, readFinanceSettings } from "./projection-reads-cash.ts";
 import { readBillsDetailed } from "./projection-reads-bills.ts";
-import { readUsualWeekly } from "./projection-reads-everyday.ts";
+import { readUsualCardShare, readUsualWeekly } from "./projection-reads-everyday.ts";
 import {
   RECURRENCE_COLUMNS,
   generatedItem,
@@ -128,14 +128,15 @@ async function readSeriesAndItems(
       // que o dinheiro entra ou sai (data esperada), não no mês de planejamento
       // (o salário do dia 25 que a aba Mês planeja para o mês seguinte entra
       // aqui no próprio mês). Recorrente no cartão segue a competência da fatura.
-      if (r.purpose === "income" || !(dates && r.account_id)) month = expectedDate(toRule(r), date).slice(0, 7);
+      const cashDate = expectedDate(toRule(r), date);
+      if (r.purpose === "income" || !(dates && r.account_id)) month = cashDate.slice(0, 7);
       if (!horizon.has(month) || cents <= 0n) continue;
       if (r.purpose === "income") {
-        bucket(income, month, { key, label: r.label, cents, source: "recorrencia" });
+        bucket(income, month, { key, label: r.label, cents, source: "recorrencia", date: cashDate });
       } else if (dates && r.account_id) {
         cardRecurring.push({ card: r.account_id, month, key, label: r.label, cents });
       } else {
-        bucket(fixed, month, { key, label: r.label, cents, source: "recorrencia" });
+        bucket(fixed, month, { key, label: r.label, cents, source: "recorrencia", date: cashDate });
       }
     }
   }
@@ -149,8 +150,9 @@ async function readSeriesAndItems(
       month: string;
       planned_cents: string;
       paid_cents: string | null;
+      due_date: string | null;
     }>(
-      `SELECT i.id,i.label,i.purpose,i.month::text,i.planned_cents::text,i.paid_cents::text
+      `SELECT i.id,i.label,i.purpose,i.month::text,i.planned_cents::text,i.paid_cents::text,i.due_date::text
        FROM monthly_items i
        WHERE i.household_id=$1 AND NOT i.archived AND NOT i.derived AND i.currency='BRL'
          AND i.purpose IN ('expense','income') AND i.status<>'done' AND i.event_id IS NULL
@@ -163,7 +165,7 @@ async function readSeriesAndItems(
     const month = monthKey(i.month);
     const cents = i.purpose === "income" ? BigInt(i.planned_cents) : left(i.planned_cents, i.paid_cents);
     if (!horizon.has(month) || cents <= 0n) continue;
-    bucket(i.purpose === "income" ? income : fixed, month, { key: `item:${i.id}`, label: i.label, cents, source: "plano" });
+    bucket(i.purpose === "income" ? income : fixed, month, { key: `item:${i.id}`, label: i.label, cents, source: "plano", ...(i.due_date ? { date: i.due_date } : {}) });
   }
   return { income: toAmounts(income, months), fixed: toAmounts(fixed, months), cardRecurring };
 }
@@ -349,9 +351,13 @@ export async function readFuture(
       declaredWeekly: null,
       excludeInstallments: true,
     });
+    const cardShareBp =
+      measured !== null
+        ? await readUsualCardShare(tx, { familyId: user.familyId, today, declaredWeekly: null, excludeInstallments: true })
+        : 0;
     const everyday =
       measured !== null
-        ? { weekly: measured, source: "medido" as const }
+        ? { weekly: measured, source: "medido" as const, cardShareBp }
         : settings.everydayWeekly !== null
           ? { weekly: settings.everydayWeekly, source: "declarado" as const }
           : { weekly: null, source: "ausente" as const };
