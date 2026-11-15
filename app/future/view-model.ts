@@ -87,7 +87,6 @@ export function monthCalc(
   input: FutureInput,
   result: FutureResult,
   index: number,
-  hidden = false,
 ): { lines: CalcLine[]; total: { label: string; value: number } } {
   const row = result.rows[index];
   if (!row) throw new RangeError(`Mês ${index} fora da projeção.`);
@@ -97,29 +96,18 @@ export function monthCalc(
   const names = new Map(input.goals.map((g) => [g.id, g.name]));
   const goals = Object.entries(row.goalIn).filter(([, c]) => c > 0n);
 
-  // As já pagas aparecem para o mês mostrar todas as contas fixas, e voltam numa
-  // linha própria: o saldo de partida já desconta esse dinheiro.
+  // Contas fixas mostra o mês inteiro e abre em já pagas / pendentes. A folga
+  // só desconta as pendentes: o saldo de partida já desconta as pagas.
   const paid = sumBy((input.paidFixed ?? []).filter((a) => a.month === row.month), (a) => a.cents);
   const lines: CalcLine[] = [
     { key: "income", label: "Entrada", value: toReais(income), op: "+" },
-    paid > 0n
-      ? {
-          key: "fixed",
-          label: "Contas fixas",
-          note: `${formatCents(fixed, hidden)} a pagar`,
-          value: -toReais(fixed + paid),
-          op: "−",
-        }
-      : { key: "fixed", label: "Contas fixas", value: -toReais(fixed), op: "−" },
+    { key: "fixed", label: "Contas fixas", value: -toReais(fixed + paid), op: "−" },
   ];
   if (paid > 0n)
-    lines.push({
-      key: "paid",
-      label: "Já pagas",
-      note: "Já saíram da conta, o saldo de hoje desconta",
-      value: toReais(paid),
-      op: "+",
-    });
+    lines.push(
+      { key: "fixed-paid", label: "Já pagas", note: "Já saíram do saldo de hoje", value: toReais(paid), nested: true },
+      { key: "fixed-open", label: "Pendentes", value: toReais(fixed), nested: true },
+    );
   if (everyday > 0n)
     lines.push({ key: "everyday", label: "Dia a dia (média)", value: -toReais(everyday), op: "−", estimate: true });
   lines.push({ key: "card", label: "Fatura do cartão", value: -toReais(row.card), op: "−" });
@@ -127,7 +115,7 @@ export function monthCalc(
   for (const [id, cents] of goals)
     lines.push({ key: `goal:${id}`, label: `Para ${names.get(id) ?? "objetivo"}`, value: -toReais(cents), op: "−" });
 
-  const sum = income - (fixed + paid) + paid - everyday - row.card - row.shocks - goals.reduce((s, [, c]) => s + c, 0n);
+  const sum = income - fixed - everyday - row.card - row.shocks - goals.reduce((s, [, c]) => s + c, 0n);
   if (sum !== row.free)
     throw new Error(
       `A conta de ${row.month} não fecha: linhas somam ${sum} centavos e a folga é ${row.free} (diferença de ${row.free - sum}).`,

@@ -11,7 +11,8 @@ export type { CalcLine } from "./types.ts";
  * mostra o valor sem sinal (o operador já diz se soma ou subtrai); só o total
  * fica vermelho quando é negativo. Linhas marcadas como
  * estimativa ficam em itálico e dizem "estimado" ao leitor de tela. Não calcula
- * nada: os valores e o total chegam prontos.
+ * nada: os valores e o total chegam prontos. Linha `nested` detalha a de cima
+ * (recuada, menor) e não entra na soma.
  */
 export function CalcList({
   lines,
@@ -30,7 +31,7 @@ export function CalcList({
       {lines.map((l) => (
         <div
           key={l.key}
-          className={cx("ds-calc-line", l.estimate && "is-estimate", l.highlight && "is-highlight")}
+          className={cx("ds-calc-line", l.estimate && "is-estimate", l.highlight && "is-highlight", l.nested && "is-nested")}
         >
           <dt>
             {l.op ? (

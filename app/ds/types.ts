@@ -38,6 +38,7 @@ export type CalcLine = {
   op?: "+" | "−" | "="; // símbolo à esquerda (opcional)
   estimate?: boolean; // marca "estimativa"
   highlight?: boolean; // ex.: item simulado
+  nested?: boolean; // detalhe da linha de cima: recuado, sem operador e fora da soma
 };
 
 /** Linha da DiffList (antes -> depois). */

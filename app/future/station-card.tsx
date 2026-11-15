@@ -20,7 +20,7 @@ export function StationCard({ index }: { index: number }) {
   const input = f.draftInput;
   const row = result?.rows[index];
   if (!result || !input || !row) return null;
-  const calc = monthCalc(input, result, index, f.hidden);
+  const calc = monthCalc(input, result, index);
   const marks = milestonesByMonth(input, result, Math.min(f.months, result.rows.length)).get(index) ?? [];
   const baseRow = f.dirty ? f.base?.rows[index] : undefined;
   const paid = (input.paidFixed ?? []).filter((a) => a.month === row.month).flatMap((a) => a.items);
