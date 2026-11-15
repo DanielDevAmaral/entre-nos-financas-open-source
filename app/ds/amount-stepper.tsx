@@ -8,7 +8,7 @@ import { cx } from "./shared";
 /**
  * Campo de valor em reais inteiros com botões − e +. Aceita só dígitos, limita
  * a [min, max] e usa ↑/↓ para somar o passo. Não grava nada: devolve o valor
- * por `onChange`.
+ * por `onChange`. Com `hidden`, o número não aparece no campo.
  */
 export function AmountStepper({
   label,
@@ -20,6 +20,7 @@ export function AmountStepper({
   hint,
   compact,
   disabled,
+  hidden,
 }: {
   label: string;
   value: number;
@@ -30,6 +31,8 @@ export function AmountStepper({
   hint?: ReactNode;
   compact?: boolean;
   disabled?: boolean;
+  /** "Ocultar valores": o campo mostra •••• e não aceita digitação; − e + continuam. */
+  hidden?: boolean;
 }) {
   const id = useId();
   const [text, setText] = useState(String(value));
@@ -54,9 +57,11 @@ export function AmountStepper({
             id={id}
             inputMode="numeric"
             autoComplete="off"
-            value={text}
+            value={hidden ? "••••" : text}
+            readOnly={hidden}
             disabled={disabled}
             onChange={(e) => {
+              if (hidden) return;
               const raw = e.target.value.replace(/\D/g, "").slice(0, 9);
               const next = raw === "" ? "" : String(clamp(Number(raw)));
               setText(next);

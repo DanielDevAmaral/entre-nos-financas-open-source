@@ -32,3 +32,11 @@ test("formatCents e formatSignedReais", () => {
   assert.equal(formatSignedReais(0), "R$ 0");
   assert.equal(formatSignedReais(50, true), "••••");
 });
+
+test("maskMoney esconde valores dentro de frases só com hidden", async () => {
+  const { maskMoney } = await import("../app/lib/cents.ts");
+  const s = "R$ 2.300 guardados ÷ R$ 2.400 de essenciais; folga −R$ 150 e +R$ 1.234,56.";
+  assert.equal(maskMoney(s, false), s);
+  assert.equal(maskMoney(s, true), "•••• guardados ÷ •••• de essenciais; folga •••• e ••••.");
+  assert.equal(maskMoney("Faltam 13 meses", true), "Faltam 13 meses");
+});

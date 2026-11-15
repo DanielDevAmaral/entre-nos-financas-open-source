@@ -51,6 +51,7 @@ export function PurchaseSimulator() {
       <h3 className="fut-purchase-title">E se vocês parcelarem uma compra?</h3>
       <div className="fut-purchase-row">
         <AmountStepper
+          hidden={f.hidden}
           compact
           label="Valor total"
           value={value}

@@ -4,6 +4,7 @@ import { Icon, type IconName } from "../ds/index.ts";
 import { IconBadge } from "../ds/icon-badge.tsx";
 import { cx, type Tone } from "../ds/shared.ts";
 import { Button } from "../button.tsx";
+import { maskMoney } from "../lib/cents.ts";
 import { useFutureContext } from "./future-context.tsx";
 
 const TONE: Record<Decision["tone"], { tone: Tone; icon: IconName }> = {
@@ -27,13 +28,13 @@ export function DecisionList() {
         <li key={d.id} className="fut-decisions-item">
           <IconBadge size="sm" tone={TONE[d.tone].tone} icon={<Icon name={TONE[d.tone].icon} size={16} />} />
           <div className="fut-decisions-body">
-            <h3 className="fut-decisions-title">{d.title}</h3>
-            <p className="fut-decisions-calc">{d.calc}</p>
-            <p className="fut-decisions-impact">{d.impact}</p>
+            <h3 className="fut-decisions-title">{maskMoney(d.title, f.hidden)}</h3>
+            <p className="fut-decisions-calc">{maskMoney(d.calc, f.hidden)}</p>
+            <p className="fut-decisions-impact">{maskMoney(d.impact, f.hidden)}</p>
             {d.action ? (
               <Button
                 variant="text"
-                aria-label={`Testar: ${d.action.label}`}
+                aria-label={`Testar: ${maskMoney(d.action.label, f.hidden)}`}
                 onClick={() => f.patch(d.action!.scenario)}
               >
                 Testar

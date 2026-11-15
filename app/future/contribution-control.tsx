@@ -39,6 +39,7 @@ export function ContributionControl({ goalId }: { goalId: string }) {
   return (
     <div className={cx("ds-reset", "fut-contribution")}>
       <AmountStepper
+        hidden={f.hidden}
         label={`Quanto guardar por mês em ${goal.name}`}
         value={toReais(current)}
         step={50}

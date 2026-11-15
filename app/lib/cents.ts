@@ -54,3 +54,13 @@ export function formatSignedReais(reais: number, hidden = false): string {
   if (rounded > 0) return `+${brlAbs(rounded)}`;
   return formatReais(rounded);
 }
+
+/**
+ * Esconde valores em reais dentro de um texto pronto (frases do motor, como
+ * "R$ 2.300 guardados ÷ R$ 2.400 …"). Com hidden=false devolve o texto igual.
+ * Cobre sinal (+, −, -) e centavos ("R$ 1.234,56").
+ */
+export function maskMoney(text: string, hidden: boolean): string {
+  if (!hidden) return text;
+  return text.replace(/(?:[+−-]\s?)?R\$\s?\d[\d.]*(,\d+)?/g, "••••");
+}

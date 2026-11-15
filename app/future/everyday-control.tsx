@@ -23,6 +23,7 @@ export function EverydayControl() {
   return (
     <div className={cx("ds-reset", "fut-everyday")}>
       <AmountStepper
+        hidden={f.hidden}
         label="Gasto do dia a dia (média por mês)"
         value={monthly}
         step={50}

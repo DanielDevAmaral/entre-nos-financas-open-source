@@ -7,7 +7,7 @@ import {
   type FutureResult,
   type Milestone,
 } from "../../src/domain/future-months.ts";
-import { formatCents, formatReais, formatSignedReais, toReais } from "../lib/cents.ts";
+import { formatCents, formatReais, formatSignedReais, toReais, maskMoney } from "../lib/cents.ts";
 import type { BarLayer, CalcLine, DiffRow, Lane, RailItem } from "../ds/types.ts";
 import { cardLayerColor, goalColor } from "./colors.ts";
 
@@ -245,14 +245,14 @@ export function headline(
 }
 
 /** Diferenças do rascunho, prontas para DiffList. */
-export function diffRows(diff: DiffItem[]): DiffRow[] {
+export function diffRows(diff: DiffItem[], hidden = false): DiffRow[] {
   return diff.map((d) => ({
     key: d.id,
-    label: d.label,
-    before: d.before,
-    after: d.after,
+    label: maskMoney(d.label, hidden),
+    before: maskMoney(d.before, hidden),
+    after: maskMoney(d.after, hidden),
     sense: d.sense,
-    ...(d.delta !== undefined ? { delta: d.delta } : {}),
+    ...(d.delta !== undefined ? { delta: maskMoney(d.delta, hidden) } : {}),
   }));
 }
 
@@ -398,7 +398,7 @@ export function reachText(result: FutureResult, goalId: string): string {
 }
 
 /** Resumo do rascunho para a barra: "2 mudanças: {primeira linha}". */
-export function draftSummary(changes: number, describe: string[]): string {
+export function draftSummary(changes: number, describe: string[], hidden = false): string {
   const count = `${changes} ${changes === 1 ? "mudança" : "mudanças"}`;
-  return describe[0] ? `${count}: ${describe[0]}` : count;
+  return describe[0] ? `${count}: ${maskMoney(describe[0], hidden)}` : count;
 }

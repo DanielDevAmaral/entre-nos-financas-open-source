@@ -1,6 +1,6 @@
 "use client";
 import { monthLong } from "../../src/domain/future-months.ts";
-import { formatCents, toReais } from "../lib/cents.ts";
+import { formatCents, maskMoney, toReais } from "../lib/cents.ts";
 import { CalcList, Icon } from "../ds/index.ts";
 import { Callout } from "../ds/callout.tsx";
 import { cx } from "../ds/shared.ts";
@@ -36,11 +36,11 @@ export function StationCard({ index }: { index: number }) {
               <details>
                 <summary>
                   <Icon name="flag" size={16} />
-                  <span>{m.title}</span>
+                  <span>{maskMoney(m.title, f.hidden)}</span>
                 </summary>
                 <ul className="fut-station-why">
                   {m.why.map((w) => (
-                    <li key={w}>{w}</li>
+                    <li key={w}>{maskMoney(w, f.hidden)}</li>
                   ))}
                 </ul>
               </details>

@@ -1,6 +1,7 @@
 "use client";
 import { Icon } from "../ds/index.ts";
 import { cx } from "../ds/shared.ts";
+import { maskMoney } from "../lib/cents.ts";
 import { useFutureContext } from "./future-context.tsx";
 
 /**
@@ -20,7 +21,7 @@ export function Premises() {
       <ul>
         {list.length === 0 ? <li>Nenhuma premissa adicional além do plano salvo.</li> : null}
         {list.map((p) => (
-          <li key={p}>{p}</li>
+          <li key={p}>{maskMoney(p, f.hidden)}</li>
         ))}
       </ul>
     </details>

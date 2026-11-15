@@ -3,6 +3,7 @@ import { useState } from "react";
 import { DiffList, DraftBar, Sheet } from "../ds/index.ts";
 import { cx } from "../ds/shared.ts";
 import { monthLong } from "../../src/domain/future-months.ts";
+import { maskMoney } from "../lib/cents.ts";
 import { useFutureContext } from "./future-context.tsx";
 import { diffRows, draftSummary } from "./view-model.ts";
 
@@ -19,7 +20,7 @@ export function FutureDraftBar() {
     <>
       <DraftBar
         open={f.dirty}
-        summary={draftSummary(f.changes, f.describe)}
+        summary={draftSummary(f.changes, f.describe, f.hidden)}
         onCompare={() => setComparing(true)}
         onDiscard={f.discard}
         onSave={f.canSave ? () => void f.save() : undefined}
@@ -30,11 +31,11 @@ export function FutureDraftBar() {
       />
       <Sheet open={comparing && f.dirty} onClose={() => setComparing(false)} title="O que muda">
         <div className={cx("ds-reset", "fut-draft-compare")}>
-          <DiffList rows={diffRows(f.diff)} />
+          <DiffList rows={diffRows(f.diff, f.hidden)} />
           {f.describe.length > 0 ? (
             <ul className="fut-draft-describe" aria-label="Simulações aplicadas">
               {f.describe.map((line) => (
-                <li key={line}>{line}</li>
+                <li key={line}>{maskMoney(line, f.hidden)}</li>
               ))}
             </ul>
           ) : null}
