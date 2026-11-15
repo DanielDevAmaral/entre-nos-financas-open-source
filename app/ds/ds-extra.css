@@ -47,3 +47,76 @@
 
 /* ---------------------------------------------------------- Icon */
 .ds-icon { flex: none; }
+
+/* ---------------------------------------------------------- IconButton */
+.ds-iconbtn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  justify-content: center;
+  border-radius: var(--family-radius-pill);
+  color: var(--family-muted);
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease),
+    background-color var(--ds-dur-fast) var(--ds-ease),
+    transform var(--ds-dur-press) var(--ds-ease);
+}
+.ds-reset.ds-iconbtn:hover:not(:disabled) {
+  color: var(--family-text);
+  background: var(--family-surface-2);
+}
+.ds-iconbtn:active:not(:disabled) { transform: scale(0.96); }
+.ds-iconbtn[aria-pressed="true"] {
+  color: var(--family-text);
+  background: var(--family-tint);
+}
+.ds-iconbtn.is-sm {
+  width: 36px;
+  height: 36px;
+}
+.ds-iconbtn.is-sm::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+/* ---------------------------------------------------------- Segmented */
+.ds-seg {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  padding: 3px;
+  border-radius: var(--family-radius-pill);
+  background: var(--family-surface-2);
+  isolation: isolate;
+  font-family: var(--family-font-sans);
+}
+.ds-seg-thumb {
+  position: absolute;
+  z-index: -1;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--n));
+  border-radius: var(--family-radius-pill);
+  background: var(--family-surface);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--family-text) 14%, transparent);
+  transform: translateX(calc(var(--i) * 100%));
+  transition: transform var(--ds-dur-fast) var(--ds-ease-move);
+}
+.ds-seg button {
+  min-height: 44px;
+  padding: 0 14px;
+  justify-content: center;
+  border-radius: var(--family-radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--family-muted);
+  transition:
+    color var(--ds-dur-fast) var(--ds-ease),
+    transform var(--ds-dur-press) var(--ds-ease);
+}
+.ds-seg button:active:not(:disabled) { transform: scale(0.96); }
+.ds-seg button[aria-checked="true"] { color: var(--family-text); }
+.ds-seg.is-sm button { position: relative; min-height: 36px; padding: 0 10px; font-size: 12px; }
+.ds-seg.is-sm button::after { content: ""; position: absolute; inset: -4px 0; }
