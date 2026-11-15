@@ -175,3 +175,22 @@
 :root .fut-premises > ul { display: grid; gap: 6px; padding: 4px 0 0 22px; list-style: disc; max-width: 68ch; }
 :root .fut-draft-compare { display: grid; gap: 16px; }
 :root .fut-draft-describe { display: grid; gap: 6px; padding-left: 20px; list-style: disc; font-size: 0.875rem; color: var(--family-muted); }
+
+/* Tela /copiloto · FutureScreen: a ordem do A+B e o respiro entre blocos. */
+:root .fut-screen { display: grid; gap: 40px; min-width: 0; padding-bottom: 24px; }
+:root .fut-screen-section { display: grid; gap: 16px; min-width: 0; }
+:root .fut-screen-head { display: grid; gap: 4px; }
+:root .fut-screen-title { font-size: 1.125rem; font-weight: 600; color: var(--family-text); }
+:root .fut-screen-lede,
+:root .fut-screen-note { font-size: 0.9375rem; line-height: 1.45; color: var(--family-muted); max-width: 68ch; }
+:root .fut-screen-grid { display: grid; gap: 24px; min-width: 0; }
+@media (min-width: 900px) {
+  :root .fut-screen-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+:root .fut-tabs { display: flex; justify-content: flex-start; margin-bottom: 24px; }
+/* No app, a barra de navegação fixa (.family-nav, ~70px + área segura) ocupa o rodapé:
+   a barra de rascunho para logo acima dela em vez de cobri-la. */
+:root .family-app .fut-screen .ds-draftbar {
+  bottom: calc(78px + env(safe-area-inset-bottom));
+  padding-bottom: 12px;
+}
