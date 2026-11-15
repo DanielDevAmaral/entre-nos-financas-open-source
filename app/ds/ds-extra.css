@@ -120,3 +120,17 @@
 .ds-seg button[aria-checked="true"] { color: var(--family-text); }
 .ds-seg.is-sm button { position: relative; min-height: 36px; padding: 0 10px; font-size: 12px; }
 .ds-seg.is-sm button::after { content: ""; position: absolute; inset: -4px 0; }
+
+/* ---------------------------------------------------------- AnimatedMoney / ChangedText */
+.ds-amoney,
+.ds-changed {
+  border-radius: var(--family-radius-sm);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--ds-dur-shape) var(--ds-ease);
+}
+.ds-amoney { font-family: var(--family-font-numeric); }
+.ds-amoney[data-changed],
+.ds-changed[data-changed] {
+  background: var(--family-tint);
+  transition: none;
+}
