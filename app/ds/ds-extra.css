@@ -335,3 +335,81 @@
 @media (prefers-reduced-motion: no-preference) {
   .ds-mrail-content { animation: ds-rise var(--ds-dur) var(--ds-ease); }
 }
+
+/* ---------------------------------------------------------- StackedBars */
+.ds-bars {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  font-family: var(--family-font-sans);
+}
+.ds-bars-scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.ds-bars-scroll svg { display: block; overflow: visible; }
+.ds-bars-sel {
+  fill: color-mix(in srgb, var(--family-text) 5%, transparent);
+  transition: transform var(--ds-dur-move) var(--ds-ease-move);
+}
+.ds-bars-col { opacity: 0.62; transition: opacity var(--ds-dur) var(--ds-ease); }
+.ds-bars-col[data-sel] { opacity: 1; }
+.ds-bars-hatch { stroke: var(--family-muted); stroke-opacity: 0.35; stroke-width: 2; }
+.ds-bars-ghost {
+  fill: none;
+  stroke: var(--family-text);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 4;
+}
+.ds-bars-total {
+  font-family: var(--family-font-numeric);
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--family-text);
+}
+.ds-bars-base { stroke: var(--family-chart-axis); }
+.ds-bars-x { display: flex; }
+.ds-bars-x button {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0;
+  min-height: 44px;
+  padding-top: 6px;
+  font-size: 12px;
+  color: var(--family-muted);
+  transition: transform var(--ds-dur-press) var(--ds-ease);
+}
+.ds-bars-x button:active { transform: scale(0.96); }
+.ds-bars-x button[aria-pressed="true"] { color: var(--family-text); font-weight: 700; }
+.ds-bars-x small {
+  font-family: var(--family-font-numeric);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--family-success);
+}
+.ds-bars-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  color: var(--family-muted);
+}
+.ds-bars-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.ds-bars-legend span {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--swatch);
+}
+.ds-bars-legend span.is-estimate {
+  background:
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--family-muted) 35%, transparent) 0 2px, transparent 2px 5px),
+    var(--swatch);
+}
+.ds-bars-legend span.is-ghost {
+  background: none;
+  border: 1.25px dashed var(--family-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ds-bars-ghost { animation: ds-fade var(--ds-dur) var(--ds-ease); }
+}
