@@ -513,3 +513,44 @@
   .ds-lanes-track { height: 32px; }
   .ds-lanes-cursor { top: 0; bottom: 0; }
 }
+
+/* ---------------------------------------------------------- CalcList */
+.ds-calc {
+  display: grid;
+  font-family: var(--family-font-sans);
+  font-size: 14px;
+}
+.ds-calc-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 6px;
+  border-top: 1px solid var(--family-line);
+  border-radius: var(--family-radius-sm);
+}
+.ds-calc-line:first-child { border-top: 0; }
+.ds-calc-line dt { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.ds-calc-line dd {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  white-space: nowrap;
+  font-family: var(--family-font-numeric);
+  font-variant-numeric: tabular-nums;
+}
+.ds-calc-op { width: 1ch; color: var(--family-muted); font-family: var(--family-font-numeric); }
+.ds-calc-label { display: grid; min-width: 0; }
+.ds-calc-label small { font-size: 12px; color: var(--family-muted); }
+.ds-calc-line.is-estimate .ds-calc-label,
+.ds-calc-line.is-estimate dd { font-style: italic; }
+.ds-calc-line.is-highlight { background: var(--family-tint); }
+.ds-calc-line.is-total {
+  border-top: 2px solid var(--family-text);
+  font-weight: 700;
+}
+.ds-calc-before { font-weight: 400; color: var(--family-muted); font-size: 12px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ds-calc-line { animation: ds-rise var(--ds-dur) var(--ds-ease); }
+}

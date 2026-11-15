@@ -1,0 +1,68 @@
+"use client";
+import { AnimatedMoney } from "./animated-money.tsx";
+import { formatReais } from "../lib/cents.ts";
+import { cx } from "./shared";
+import type { CalcLine } from "./types.ts";
+
+export type { CalcLine } from "./types.ts";
+
+/**
+ * A conta linha a linha: rótulo, valor, separador e total. Linhas marcadas como
+ * estimativa ficam em itálico e dizem "estimado" ao leitor de tela. Não calcula
+ * nada: os valores e o total chegam prontos.
+ */
+export function CalcList({
+  lines,
+  total,
+  hidden,
+  compareTotal,
+}: {
+  lines: CalcLine[];
+  total?: { label: string; value: number };
+  hidden?: boolean;
+  compareTotal?: number;
+}) {
+  const showBefore = total !== undefined && compareTotal !== undefined && Math.round(compareTotal) !== Math.round(total.value);
+  return (
+    <dl className="ds-reset ds-calc">
+      {lines.map((l) => (
+        <div
+          key={l.key}
+          className={cx("ds-calc-line", l.estimate && "is-estimate", l.highlight && "is-highlight")}
+        >
+          <dt>
+            {l.op ? (
+              <span className="ds-calc-op" aria-hidden>
+                {l.op}
+              </span>
+            ) : null}
+            <span className="ds-calc-label">
+              {l.label}
+              {l.estimate ? <span className="sr-only"> (estimado)</span> : null}
+              {l.note ? <small>{l.note}</small> : null}
+            </span>
+          </dt>
+          <dd>
+            <AnimatedMoney value={l.value} hidden={hidden} />
+          </dd>
+        </div>
+      ))}
+      {total ? (
+        <div className="ds-calc-line is-total">
+          <dt>
+            <span className="ds-calc-label">{total.label}</span>
+          </dt>
+          <dd>
+            {showBefore ? (
+              <s className="ds-calc-before">
+                <span className="sr-only">antes: </span>
+                {hidden ? "••••" : formatReais(compareTotal)}
+              </s>
+            ) : null}
+            <AnimatedMoney value={total.value} hidden={hidden} />
+          </dd>
+        </div>
+      ) : null}
+    </dl>
+  );
+}
