@@ -502,7 +502,7 @@ export default function FuturoShowcasePage() {
   }, [theme]);
 
   return (
-    <main className={css.page}>
+    <main className={`family-app ${css.page}`}>
       <h1 className={css.title}>Vitrine · o futuro de vocês</h1>
       <p className={css.note}>Dados fixos, sem rede. Mexa nos controles para ver os movimentos.</p>
       <div className={css.controls} role="group" aria-label="Controles da vitrine">

@@ -1,14 +1,18 @@
 /* Camada 2 · Copiloto Futuro. Classes com prefixo fut-. Sem hex; só tokens --family-*. */
+/* Toda regra começa com ":root " de propósito: soma uma classe de especificidade para as peças
+   vencerem as regras antigas por elemento de family.css (.family-app button, .family-app h2,
+   .family-app p, .family-app input…), que têm especificidade (0,1,1). Regra nova: sempre prefixe. */
+
 
 /* T19 · FutureScope: Instrument Sans só na nova tela. */
-.fut-scope {
+:root .fut-scope {
   --family-font-sans: var(--family-font-future), system-ui, sans-serif;
   font-family: var(--family-font-sans);
 }
-.fut-scope :where(h1, h2) { letter-spacing: -0.02em; }
+:root .fut-scope :where(h1, h2) { letter-spacing: -0.02em; }
 
 /* T24 · Headline e HorizonSwitch. */
-.fut-headline {
+:root .fut-headline {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -17,45 +21,45 @@
   padding-bottom: 16px;
   border-bottom: 1px solid var(--family-line);
 }
-.fut-headline-text { display: grid; gap: 8px; min-width: 0; flex: 1 1 360px; max-width: 760px; }
-.fut-headline-eyebrow {
+:root .fut-headline-text { display: grid; gap: 8px; min-width: 0; flex: 1 1 360px; max-width: 760px; }
+:root .fut-headline-eyebrow {
   font-size: 0.75rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--family-muted);
 }
-.fut-headline-lead {
+:root .fut-headline-lead {
   font-family: var(--family-font-sans);
   font-size: clamp(1.75rem, 4vw, 2.75rem);
   font-weight: 600;
   line-height: 1.1;
   color: var(--family-text);
 }
-.fut-headline-detail { font-size: 1rem; line-height: 1.45; color: var(--family-muted); }
-.fut-headline-switch { max-width: 100%; overflow-x: auto; }
+:root .fut-headline-detail { font-size: 1rem; line-height: 1.45; color: var(--family-muted); }
+:root .fut-headline-switch { max-width: 100%; overflow-x: auto; }
 
 /* T25 · GoalLanes. */
-.fut-goal-lanes { display: grid; gap: 12px; }
-.fut-goal-lanes-title { font-size: 1.125rem; font-weight: 600; color: var(--family-text); }
-.fut-goal-lanes-empty { color: var(--family-muted); font-size: 0.9375rem; }
+:root .fut-goal-lanes { display: grid; gap: 12px; }
+:root .fut-goal-lanes-title { font-size: 1.125rem; font-weight: 600; color: var(--family-text); }
+:root .fut-goal-lanes-empty { color: var(--family-muted); font-size: 0.9375rem; }
 
 /* T26 · MonthStations e StationCard. */
-.fut-stations { display: grid; gap: 12px; }
-.fut-stations-title { font-size: 1.125rem; font-weight: 600; color: var(--family-text); }
-.fut-station { display: grid; gap: 14px; min-width: 0; }
-.fut-station-head { display: grid; gap: 2px; }
-.fut-station-month { font-size: 1.25rem; font-weight: 600; color: var(--family-text); }
-.fut-station-ahead { font-size: 0.8125rem; color: var(--family-muted); }
-.fut-station-marks { display: grid; gap: 8px; }
-.fut-station-mark {
+:root .fut-stations { display: grid; gap: 12px; }
+:root .fut-stations-title { font-size: 1.125rem; font-weight: 600; color: var(--family-text); }
+:root .fut-station { display: grid; gap: 14px; min-width: 0; }
+:root .fut-station-head { display: grid; gap: 2px; }
+:root .fut-station-month { font-size: 1.25rem; font-weight: 600; color: var(--family-text); }
+:root .fut-station-ahead { font-size: 0.8125rem; color: var(--family-muted); }
+:root .fut-station-marks { display: grid; gap: 8px; }
+:root .fut-station-mark {
   padding: 8px 12px;
   border-radius: var(--family-radius-md);
   background: var(--family-tint);
   color: var(--family-text);
   font-size: 0.9375rem;
 }
-.fut-station-mark[data-missed] { background: var(--family-danger-bg); }
-.fut-station-mark summary {
+:root .fut-station-mark[data-missed] { background: var(--family-danger-bg); }
+:root .fut-station-mark summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -63,22 +67,22 @@
   cursor: pointer;
   font-weight: 600;
 }
-.fut-station-why { display: grid; gap: 4px; padding: 0 0 8px 24px; list-style: disc; color: var(--family-muted); font-size: 0.875rem; }
+:root .fut-station-why { display: grid; gap: 4px; padding: 0 0 8px 24px; list-style: disc; color: var(--family-muted); font-size: 0.875rem; }
 @media (prefers-reduced-motion: no-preference) {
-  .fut-station-mark { animation: ds-rise var(--ds-dur) var(--ds-ease) both; }
+  :root .fut-station-mark { animation: ds-rise var(--ds-dur) var(--ds-ease) both; }
 }
 
 /* T27 · CardBillChart e CardMonthPanel. */
-.fut-card-bill { display: grid; gap: 14px; min-width: 0; }
-.fut-card-bill-head { display: grid; gap: 4px; }
-.fut-card-bill-title { font-size: 1.125rem; font-weight: 600; color: var(--family-text); }
-.fut-card-bill-lede { font-size: 0.9375rem; line-height: 1.45; color: var(--family-muted); max-width: 68ch; }
-.fut-card-bill-body { display: grid; gap: 20px; min-width: 0; }
-.fut-card-bill-chart { min-width: 0; }
+:root .fut-card-bill { display: grid; gap: 14px; min-width: 0; }
+:root .fut-card-bill-head { display: grid; gap: 4px; }
+:root .fut-card-bill-title { font-size: 1.125rem; font-weight: 600; color: var(--family-text); }
+:root .fut-card-bill-lede { font-size: 0.9375rem; line-height: 1.45; color: var(--family-muted); max-width: 68ch; }
+:root .fut-card-bill-body { display: grid; gap: 20px; min-width: 0; }
+:root .fut-card-bill-chart { min-width: 0; }
 @media (min-width: 960px) {
-  .fut-card-bill-body { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); align-items: start; }
+  :root .fut-card-bill-body { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); align-items: start; }
 }
-.fut-card-month-panel {
+:root .fut-card-month-panel {
   display: grid;
   gap: 12px;
   min-width: 0;
@@ -87,8 +91,8 @@
   background: var(--family-surface);
   border: 1px solid var(--family-line);
 }
-.fut-card-month-title { font-size: 1rem; font-weight: 600; color: var(--family-text); }
-.fut-card-month-big {
+:root .fut-card-month-title { font-size: 1rem; font-weight: 600; color: var(--family-text); }
+:root .fut-card-month-big {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -100,16 +104,16 @@
   line-height: 1.1;
   color: var(--family-text);
 }
-.fut-card-month-big small { font-size: 0.8125rem; font-weight: 500; color: var(--family-muted); }
-.fut-card-month-share { font-size: 0.875rem; line-height: 1.45; color: var(--family-muted); }
+:root .fut-card-month-big small { font-size: 0.8125rem; font-weight: 500; color: var(--family-muted); }
+:root .fut-card-month-share { font-size: 0.875rem; line-height: 1.45; color: var(--family-muted); }
 
 /* T28 · PurchaseSimulator e EverydayControl. */
-.fut-purchase { display: grid; gap: 14px; min-width: 0; }
-.fut-purchase-title { font-size: 1rem; font-weight: 600; color: var(--family-text); }
-.fut-purchase-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
-.fut-field { display: grid; gap: 6px; min-width: 0; }
-.fut-field > label { font-size: 0.8125rem; color: var(--family-muted); }
-.fut-field > select {
+:root .fut-purchase { display: grid; gap: 14px; min-width: 0; }
+:root .fut-purchase-title { font-size: 1rem; font-weight: 600; color: var(--family-text); }
+:root .fut-purchase-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; }
+:root .fut-field { display: grid; gap: 6px; min-width: 0; }
+:root .fut-field > label { font-size: 0.8125rem; color: var(--family-muted); }
+:root .fut-field > select {
   min-height: 44px;
   padding: 0 32px 0 12px;
   border: 1px solid var(--family-line);
@@ -120,8 +124,8 @@
   font-variant-numeric: tabular-nums;
   max-width: 100%;
 }
-.fut-purchase-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-.fut-purchase-result {
+:root .fut-purchase-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+:root .fut-purchase-result {
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -130,37 +134,37 @@
   line-height: 1.4;
   color: var(--family-text);
 }
-.fut-purchase-result > svg { flex: none; margin-top: 2px; color: var(--family-muted); }
-.fut-everyday { min-width: 0; }
-.fut-everyday-empty { font-size: 0.9375rem; color: var(--family-muted); }
+:root .fut-purchase-result > svg { flex: none; margin-top: 2px; color: var(--family-muted); }
+:root .fut-everyday { min-width: 0; }
+:root .fut-everyday-empty { font-size: 0.9375rem; color: var(--family-muted); }
 @media (prefers-reduced-motion: no-preference) {
-  .fut-purchase-result { animation: ds-rise var(--ds-dur) var(--ds-ease) both; }
+  :root .fut-purchase-result { animation: ds-rise var(--ds-dur) var(--ds-ease) both; }
 }
 
 /* T29 · ContributionControl, DecisionList, Premises e FutureDraftBar. */
-.fut-contribution { min-width: 0; }
-.fut-decisions { display: grid; }
-.fut-decisions-item {
+:root .fut-contribution { min-width: 0; }
+:root .fut-decisions { display: grid; }
+:root .fut-decisions-item {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 12px;
   padding: 14px 0;
   border-top: 1px solid var(--family-line);
 }
-.fut-decisions-item:last-child { border-bottom: 1px solid var(--family-line); }
-.fut-decisions-body { display: grid; gap: 4px; justify-items: start; min-width: 0; max-width: 68ch; }
-.fut-decisions-title { font-size: 0.9375rem; font-weight: 600; line-height: 1.4; color: var(--family-text); }
-.fut-decisions-calc {
+:root .fut-decisions-item:last-child { border-bottom: 1px solid var(--family-line); }
+:root .fut-decisions-body { display: grid; gap: 4px; justify-items: start; min-width: 0; max-width: 68ch; }
+:root .fut-decisions-title { font-size: 0.9375rem; font-weight: 600; line-height: 1.4; color: var(--family-text); }
+:root .fut-decisions-calc {
   font-family: var(--family-font-numeric);
   font-variant-numeric: tabular-nums;
   font-size: 0.8125rem;
   line-height: 1.45;
   color: var(--family-text);
 }
-.fut-decisions-impact { font-size: 0.875rem; line-height: 1.45; color: var(--family-muted); }
-.fut-decisions-empty { font-size: 0.9375rem; color: var(--family-muted); }
-.fut-premises { font-size: 0.8125rem; color: var(--family-muted); }
-.fut-premises > summary {
+:root .fut-decisions-impact { font-size: 0.875rem; line-height: 1.45; color: var(--family-muted); }
+:root .fut-decisions-empty { font-size: 0.9375rem; color: var(--family-muted); }
+:root .fut-premises { font-size: 0.8125rem; color: var(--family-muted); }
+:root .fut-premises > summary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -168,6 +172,6 @@
   cursor: pointer;
   font-weight: 600;
 }
-.fut-premises > ul { display: grid; gap: 6px; padding: 4px 0 0 22px; list-style: disc; max-width: 68ch; }
-.fut-draft-compare { display: grid; gap: 16px; }
-.fut-draft-describe { display: grid; gap: 6px; padding-left: 20px; list-style: disc; font-size: 0.875rem; color: var(--family-muted); }
+:root .fut-premises > ul { display: grid; gap: 6px; padding: 4px 0 0 22px; list-style: disc; max-width: 68ch; }
+:root .fut-draft-compare { display: grid; gap: 16px; }
+:root .fut-draft-describe { display: grid; gap: 6px; padding-left: 20px; list-style: disc; font-size: 0.875rem; color: var(--family-muted); }

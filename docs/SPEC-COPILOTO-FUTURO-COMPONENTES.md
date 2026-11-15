@@ -157,6 +157,13 @@ Releia esta lista antes de cada tarefa.
     | StackedBars | `ds-bars` | | | |
 17. `app/globals.css` estiliza `button`, `p`, `h1-h3`, `label`, `small`, `nav`, `input`, `select` **soltos**.
     Todo componente novo que use esses elementos aplica o reset da seção 5.3 na sua classe raiz.
+17b. **Toda regra em `ds-extra.css` e `future.css` começa com `:root `** (ex.: `:root .ds-seg button`).
+    As telas reais ficam dentro de `.family-app`, e `family.css` tem regras como `.family-app button`,
+    `.family-app h2`, `.family-app p` e `.family-app input` (especificidade 0,1,1), que venciam as peças novas
+    e trocavam fundo, cor, raio e altura. O `:root` soma uma classe e resolve sem tocar no CSS antigo.
+    Exceção: `@keyframes` e os blocos de tokens `:root { … }`. O `Button` do app (`.ds-button`) fica fora
+    do reset. Para conferir: na vitrine (que fica dentro de `.family-app`), as peças devem ter o mesmo
+    estilo calculado com e sem a classe `family-app` na raiz.
 18. Sem `!important`. Sem `position: fixed` (exceto `Sheet` e `DraftBar`, que já dizem como).
 19. Layout responsivo: tem que funcionar de 320 px a 1440 px **sem rolagem horizontal da página**.
     Gráficos largos rolam **dentro** do próprio contêiner (`overflow-x: auto`).
