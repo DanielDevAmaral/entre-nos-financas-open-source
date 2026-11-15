@@ -18,3 +18,4 @@ export { FutureProvider, useFutureContext, type FutureView } from "./future-cont
 export { FutureScope } from "./future-scope.tsx";
 export { HorizonSwitch } from "./horizon-switch.tsx";
 export { Headline } from "./headline.tsx";
+export { GoalLanes } from "./goal-lanes.tsx";

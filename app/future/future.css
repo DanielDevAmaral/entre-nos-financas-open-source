@@ -33,3 +33,8 @@
 }
 .fut-headline-detail { font-size: 1rem; line-height: 1.45; color: var(--family-muted); }
 .fut-headline-switch { max-width: 100%; overflow-x: auto; }
+
+/* T25 · GoalLanes. */
+.fut-goal-lanes { display: grid; gap: 12px; }
+.fut-goal-lanes-title { font-size: 1.125rem; font-weight: 600; color: var(--family-text); }
+.fut-goal-lanes-empty { color: var(--family-muted); font-size: 0.9375rem; }

@@ -27,6 +27,7 @@ import {
   FutureProvider,
   FutureScope,
   futureReducer,
+  GoalLanes,
   Headline,
   HorizonSwitch,
   initialState,
@@ -393,7 +394,11 @@ function Layer2() {
         <h2>Headline</h2>
         <Headline />
       </section>
-      {/* T25 em diante entram aqui. */}
+      <section className={css.section}>
+        <h2>GoalLanes</h2>
+        <GoalLanes />
+      </section>
+      {/* T26 em diante entram aqui. */}
     </>
   );
 }
