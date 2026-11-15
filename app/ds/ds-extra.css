@@ -276,3 +276,62 @@
 @media (prefers-reduced-motion: no-preference) and (max-width: 767.98px) {
   .ds-sheet[open] { animation-name: ds-sheet-up; }
 }
+
+/* ---------------------------------------------------------- MonthRail */
+.ds-mrail {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-family: var(--family-font-sans);
+}
+.ds-mrail-nav { display: flex; gap: 4px; }
+.ds-mrail-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-x: contain;
+  padding: 4px 2px 12px;
+}
+.ds-mrail-item {
+  flex: none;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 92px;
+  min-height: 72px;
+  padding: 12px;
+  text-align: left;
+  border-radius: var(--family-radius-lg);
+  background: var(--family-surface-2);
+  color: var(--family-text);
+  scroll-snap-align: center;
+  transition: transform var(--ds-dur-press) var(--ds-ease);
+}
+.ds-reset button.ds-mrail-item { display: grid; align-items: start; }
+.ds-reset button.ds-mrail-item:hover:not(:disabled) { background: var(--family-soft); }
+.ds-mrail-item:is(button):active { transform: scale(0.96); }
+.ds-mrail-item.is-selected {
+  width: min(420px, 86vw);
+  min-width: min(280px, 86vw);
+  background: var(--family-surface);
+  box-shadow: inset 0 0 0 1px var(--family-line);
+  gap: 10px;
+  padding: 16px;
+}
+.ds-mrail-item[data-tone] { box-shadow: inset 0 -3px 0 var(--tone); }
+.ds-mrail-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.ds-mrail-label { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.ds-mrail-caption { font-size: 12px; color: var(--family-muted); }
+.ds-mrail-marks { display: inline-flex; gap: 3px; align-items: center; }
+.ds-mrail-marks span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone, var(--family-accent));
+}
+.ds-mrail-content { min-width: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .ds-mrail-content { animation: ds-rise var(--ds-dur) var(--ds-ease); }
+}

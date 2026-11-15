@@ -6,3 +6,5 @@ export { Segmented } from "./segmented.tsx";
 export { AnimatedMoney, ChangedText } from "./animated-money.tsx";
 export { AmountStepper } from "./amount-stepper.tsx";
 export { Sheet } from "./sheet.tsx";
+export { MonthRail } from "./month-rail.tsx";
+export type { RailItem } from "./month-rail.tsx";
