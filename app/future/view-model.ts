@@ -1,6 +1,7 @@
 import {
   monthLong,
   monthShort,
+  neededMonthly,
   type DiffItem,
   type FutureInput,
   type FutureResult,
@@ -356,4 +357,48 @@ export function purchaseDayOptions(input: FutureInput): { value: string; label: 
 export function minFree(result: FutureResult, months: number): bigint {
   const rows = result.rows.slice(0, months);
   return rows.reduce((m, r) => (r.free < m ? r.free : m), rows[0]?.free ?? 0n);
+}
+
+// ------------------------------------------------------------------ aporte, decisões e rascunho (T29)
+
+const monthsBetween = (a: string, b: string) =>
+  Number(b.slice(0, 4)) * 12 + Number(b.slice(5, 7)) - (Number(a.slice(0, 4)) * 12 + Number(a.slice(5, 7)));
+
+/** Aporte mensal vigente de um objetivo no mês `month` (0n se não há). Exportado para os componentes. */
+export const plannedMonthly = plannedAt;
+
+/** Efeito no rascunho de pedir `reais` por mês para um objetivo cujo plano salvo é `planned`. */
+export type ContributionChange =
+  | { kind: "clear" } // volta ao plano: tira aporte e pausa do rascunho
+  | { kind: "contribute"; cents: bigint }
+  | { kind: "pause" }; // zero: o aporte com valor 0 não vale como simulação, então é uma pausa
+
+export function contributionChange(planned: bigint, reais: number): ContributionChange {
+  const cents = BigInt(Math.round(reais)) * 100n;
+  if (cents === planned || (planned === 0n && cents === 0n)) return { kind: "clear" };
+  return cents === 0n ? { kind: "pause" } : { kind: "contribute", cents };
+}
+
+/** Quanto por mês falta para chegar à meta no prazo (null sem prazo, prazo passado ou meta atingida). */
+export function neededForDeadline(
+  startMonth: string,
+  goal: { target: bigint; saved: bigint; deadlineMonth: string | null },
+): bigint | null {
+  if (!goal.deadlineMonth) return null;
+  const n = monthsBetween(startMonth, goal.deadlineMonth) + 1;
+  if (n <= 0) return null;
+  const need = neededMonthly(goal.target, goal.saved, n);
+  return need > 0n ? need : null;
+}
+
+/** "Completa em mar/28." ou "Não completa no horizonte." para um objetivo no resultado. */
+export function reachText(result: FutureResult, goalId: string): string {
+  const at = result.reach[goalId] ?? null;
+  return at === null ? "Não completa no horizonte." : `Completa em ${monthShort(at)}.`;
+}
+
+/** Resumo do rascunho para a barra: "2 mudanças: {primeira linha}". */
+export function draftSummary(changes: number, describe: string[]): string {
+  const count = `${changes} ${changes === 1 ? "mudança" : "mudanças"}`;
+  return describe[0] ? `${count}: ${describe[0]}` : count;
 }

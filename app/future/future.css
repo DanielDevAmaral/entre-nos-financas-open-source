@@ -136,3 +136,38 @@
 @media (prefers-reduced-motion: no-preference) {
   .fut-purchase-result { animation: ds-rise var(--ds-dur) var(--ds-ease) both; }
 }
+
+/* T29 · ContributionControl, DecisionList, Premises e FutureDraftBar. */
+.fut-contribution { min-width: 0; }
+.fut-decisions { display: grid; }
+.fut-decisions-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--family-line);
+}
+.fut-decisions-item:last-child { border-bottom: 1px solid var(--family-line); }
+.fut-decisions-body { display: grid; gap: 4px; justify-items: start; min-width: 0; max-width: 68ch; }
+.fut-decisions-title { font-size: 0.9375rem; font-weight: 600; line-height: 1.4; color: var(--family-text); }
+.fut-decisions-calc {
+  font-family: var(--family-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--family-text);
+}
+.fut-decisions-impact { font-size: 0.875rem; line-height: 1.45; color: var(--family-muted); }
+.fut-decisions-empty { font-size: 0.9375rem; color: var(--family-muted); }
+.fut-premises { font-size: 0.8125rem; color: var(--family-muted); }
+.fut-premises > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.fut-premises > ul { display: grid; gap: 6px; padding: 4px 0 0 22px; list-style: disc; max-width: 68ch; }
+.fut-draft-compare { display: grid; gap: 16px; }
+.fut-draft-describe { display: grid; gap: 6px; padding-left: 20px; list-style: disc; font-size: 0.875rem; color: var(--family-muted); }

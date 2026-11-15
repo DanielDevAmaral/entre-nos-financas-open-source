@@ -28,11 +28,15 @@ import {
   FutureScope,
   futureReducer,
   CardBillChart,
+  ContributionControl,
+  DecisionList,
   EverydayControl,
+  FutureDraftBar,
   GoalLanes,
   Headline,
   HorizonSwitch,
   MonthStations,
+  Premises,
   PurchaseSimulator,
   initialState,
   planWrites,
@@ -393,6 +397,19 @@ function ContextPanel() {
   );
 }
 
+function GoalContributions() {
+  const f = useFutureContext();
+  const goals = (f.draftInput?.goals ?? []).filter((g) => g.status === "active");
+  if (goals.length === 0) return <p className={css.note}>Nenhum objetivo ativo.</p>;
+  return (
+    <div className={css.row}>
+      {goals.map((g) => (
+        <ContributionControl key={g.id} goalId={g.id} />
+      ))}
+    </div>
+  );
+}
+
 function Layer2() {
   return (
     <>
@@ -425,7 +442,23 @@ function Layer2() {
         <h2>EverydayControl</h2>
         <EverydayControl />
       </section>
-      {/* T29 em diante entram aqui. */}
+      <section className={css.section}>
+        <h2>ContributionControl</h2>
+        <GoalContributions />
+      </section>
+      <section className={css.section}>
+        <h2>DecisionList</h2>
+        <DecisionList />
+      </section>
+      <section className={css.section}>
+        <h2>Premises</h2>
+        <Premises />
+      </section>
+      <section className={css.section}>
+        <h2>FutureDraftBar</h2>
+        <p className={css.note}>Aparece colada ao fim da página quando há simulação não salva.</p>
+        <FutureDraftBar />
+      </section>
     </>
   );
 }

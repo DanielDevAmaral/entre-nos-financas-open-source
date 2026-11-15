@@ -4,6 +4,11 @@ import { applyScenario, compareFuture, projectFuture } from "../src/domain/futur
 import { briefingInput, emptyInput } from "../app/future/fixtures.ts";
 import {
   billChange,
+  contributionChange,
+  draftSummary,
+  neededForDeadline,
+  plannedMonthly,
+  reachText,
   cardBars,
   cardMonthLines,
   cardShare,
@@ -253,4 +258,51 @@ test("minFree: folga mínima no horizonte, e a compra simulada a reduz", () => {
     applyScenario(input, { purchases: [{ card: "cartao", cents: 180000n, installments: 6, day: "2026-12-15", label: "Compra simulada" }] }),
   );
   assert.ok(minFree(draft, 12) < minFree(result, 12));
+});
+
+test("contributionChange: igual ao plano limpa; zero vira pausa; outro valor é aporte", () => {
+  assert.deepEqual(contributionChange(50000n, 500), { kind: "clear" });
+  assert.deepEqual(contributionChange(0n, 0), { kind: "clear" });
+  assert.deepEqual(contributionChange(50000n, 0), { kind: "pause" });
+  assert.deepEqual(contributionChange(50000n, 700), { kind: "contribute", cents: 70000n });
+  assert.deepEqual(contributionChange(0n, 150), { kind: "contribute", cents: 15000n });
+});
+
+test("plannedMonthly e reachText: plano vigente do mês 0 e quando o objetivo completa", () => {
+  const [reserva, viagem] = input.goals;
+  assert.equal(plannedMonthly(reserva.plans, input.startMonth), 50000n);
+  assert.equal(plannedMonthly(viagem.plans, input.startMonth), 0n);
+  assert.equal(reachText(result, "reserva"), "Completa em mar/28.");
+  assert.equal(reachText(result, "viagem"), "Não completa no horizonte.");
+  assert.equal(reachText(result, "nao-existe"), "Não completa no horizonte.");
+});
+
+test("neededForDeadline: aporte necessário até o prazo; nada sem prazo", () => {
+  const [reserva, viagem] = input.goals;
+  assert.equal(neededForDeadline(input.startMonth, reserva), null);
+  // Viagem: faltam R$ 3.100 em 13 meses (dez/26 a dez/27) = R$ 239 (para cima, em reais inteiros).
+  assert.equal(neededForDeadline(input.startMonth, viagem), 23900n);
+  assert.equal(neededForDeadline("2028-01", viagem), null, "prazo já passou");
+});
+
+test("draftSummary: singular, plural e primeira linha do que mudou", () => {
+  assert.equal(draftSummary(1, ["Viagem: aporte de R$ 700/mês"]), "1 mudança: Viagem: aporte de R$ 700/mês");
+  assert.equal(draftSummary(2, ["a", "b"]), "2 mudanças: a");
+  assert.equal(draftSummary(3, []), "3 mudanças");
+});
+
+test("aplicar e retirar a compra simulada pela chave (label) deixa o cenário como estava", async () => {
+  const { futureReducer, initialState, isDirty, changeCount } = await import("../app/future/future-state.ts");
+  const { SIMULATED_PURCHASE } = await import("../app/future/view-model.ts");
+  let s = futureReducer(initialState(24), { type: "loaded", input });
+  const buy = (cents: bigint) => ({
+    type: "patch" as const,
+    patch: { purchases: [{ card: "cartao", cents, installments: 6, day: "2026-12-01", label: SIMULATED_PURCHASE }] },
+  });
+  s = futureReducer(s, buy(180000n));
+  s = futureReducer(s, buy(240000n));
+  assert.equal(changeCount(s.scenario), 1, "reaplicar substitui, não acumula");
+  assert.equal(s.scenario.purchases?.[0].cents, 240000n);
+  s = futureReducer(s, { type: "remove", list: "purchases", key: SIMULATED_PURCHASE });
+  assert.equal(isDirty(s.scenario), false);
 });
