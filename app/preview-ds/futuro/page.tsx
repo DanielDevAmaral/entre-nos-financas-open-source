@@ -27,6 +27,8 @@ import {
   FutureProvider,
   FutureScope,
   futureReducer,
+  Headline,
+  HorizonSwitch,
   initialState,
   planWrites,
   useFutureContext,
@@ -383,7 +385,15 @@ function Layer2() {
   return (
     <>
       <ContextPanel />
-      {/* T24 em diante entram aqui. */}
+      <section className={css.section}>
+        <h2>HorizonSwitch</h2>
+        <HorizonSwitch />
+      </section>
+      <section className={css.section}>
+        <h2>Headline</h2>
+        <Headline />
+      </section>
+      {/* T25 em diante entram aqui. */}
     </>
   );
 }
