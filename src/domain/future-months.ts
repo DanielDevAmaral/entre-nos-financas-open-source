@@ -234,7 +234,7 @@ function cardParts(card: CardFuture, month: string): { total: bigint; parts: Car
   if (rest > 0n)
     parts.push({
       key: `${card.card}:${month}:resto`,
-      label: bill && (bill.source === "banco" || bill.source === "manual") ? "Fatura" : "Gastos estimados",
+      label: bill && (bill.source === "banco" || bill.source === "manual") ? `Valor informado · ${card.name}` : "Gastos estimados",
       cents: rest,
       kind: bill && (bill.source === "banco" || bill.source === "manual") ? "fatura" : "estimado",
     });
@@ -506,6 +506,13 @@ function viabilityOf(
   return { level: "ok", title: "Cabe na verba", detail: "Nenhum mês do horizonte fica sem folga." };
 }
 
+/** Quanto de um mês de essenciais a reserva cobre, em palavras ("menos de 1%", "35%", "0,8"). */
+function coverShare(saved: bigint, monthly: bigint): string {
+  const ratio = Number(saved) / Number(monthly);
+  if (ratio < 0.01) return "menos de 1%";
+  return `${Math.round(ratio * 100)}%`;
+}
+
 function decisionsFor(
   input: FutureInput,
   goals: GoalFuture[],
@@ -533,7 +540,7 @@ function decisionsFor(
         r.card > r0.card
           ? `A fatura de ${monthShort(conflict.month)} consome toda a folga prevista.`
           : `${monthLong(conflict.month).replace(/^./, (c) => c.toUpperCase())} não tem folga suficiente.`,
-      calc: `${reais(r.preCard)} depois de essenciais e contas fixas − fatura de ${reais(r.card)}${r.shocks ? ` − ${reais(r.shocks)} de imprevisto` : ""} − ${reais(aporte)} de aportes = ${reais(r.free)}.`,
+      calc: `${reais(r.preCard)} livres antes do cartão − fatura de ${reais(r.card)}${r.shocks ? ` − ${reais(r.shocks)} de imprevisto` : ""} − ${reais(aporte)} de aportes = ${reais(r.free)}.`,
       impact: `Sem ajuste, ${reais(conflict.cents)} saem do saldo em conta nesse mês.`,
       action: target
         ? {
@@ -551,7 +558,7 @@ function decisionsFor(
       id: "cover",
       tone: "atencao",
       title: "Sua reserva ainda não cobre um mês de despesas essenciais.",
-      calc: `${reais(reserve.saved)} guardados ÷ ${reais(input.essentialsMonthly)} de essenciais = ${(Number(reserve.saved) / Number(input.essentialsMonthly)).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} mês.`,
+      calc: `${reais(reserve.saved)} guardados de ${reais(input.essentialsMonthly)} de essenciais por mês: ${coverShare(reserve.saved, input.essentialsMonthly)} de um mês.`,
       impact: cover
         ? `Com ${reais(monthly)}/mês, cobre um mês em ${monthLong(cover.month)}.`
         : "Sem aporte, a cobertura não muda.",
@@ -564,16 +571,20 @@ function decisionsFor(
     if (!due?.missed) continue;
     const n = monthsBetween(input.startMonth, g.deadlineMonth) + 1;
     const need = neededMonthly(g.target, g.saved, n);
-    const after = r0.free - need;
+    // O aporte vale de agora até a data: o que decide é o mês mais apertado
+    // desse trecho, não só o mês atual.
+    const span = rows.slice(0, Math.max(1, Math.min(n, rows.length)));
+    const tight = span.reduce((a, b) => (b.free < a.free ? b : a));
+    const after = tight.free - need;
     out.push({
       id: "compete-" + g.id,
       tone: after < 0n ? "atencao" : "info",
-      title: `${g.name} compete com a folga do mês.`,
+      title: after < 0n ? `${g.name} compete com a folga do mês.` : `${g.name} cabe na folga até ${monthShort(g.deadlineMonth)}.`,
       calc: `Faltam ${reais(g.target - g.saved)} até ${monthShort(g.deadlineMonth)}: ${reais(g.target - g.saved)} ÷ ${n} meses = ${reais(need)}/mês.`,
       impact:
         after >= 0n
-          ? `A folga de ${reais(r0.free)} cai para ${reais(after)}${rows.some((r) => r.card > r0.card) ? "; meses com fatura maior ficam no vermelho" : ""}.`
-          : `Não cabe: a folga atual é ${reais(r0.free)}. Exige reduzir outro aporte ou adiar a data.`,
+          ? `No mês mais apertado até lá (${monthShort(tight.month)}), a folga de ${reais(tight.free)} cai para ${reais(after)}.`
+          : `Não cabe em ${monthShort(tight.month)}: a folga lá é ${reais(tight.free)}. Exige reduzir outro aporte ou adiar a data.`,
       action: {
         label: `Simular ${reais(need)}/mês para ${g.name.toLowerCase()}`,
         scenario: { contributions: [{ goalId: g.id, fromMonth: input.startMonth, months: null, cents: need }] },
@@ -596,11 +607,11 @@ function decisionsFor(
     const at = shiftMonth(ending.month, 1);
     const before = rows.find((r) => r.month === ending.month);
     const after = rows.find((r) => r.month === at);
-    if (before && after)
+    if (before && after && after.card < before.card)
       out.push({
         id: "card-end",
         tone: "oportunidade",
-        title: `Em ${monthLong(at)}, a fatura cai: termina a parcela de ${ending.title.replace("Última parcela: ", "").toLowerCase()}.`,
+        title: `Em ${monthLong(at)}, a fatura cai: termina o parcelamento de ${ending.title.replace("Última parcela: ", "")}.`,
         calc: `Fatura de ${monthShort(before.month)}: ${reais(before.card)} → ${monthShort(at)}: ${reais(after.card)}.`,
         impact: "Sem destino, o valor vira folga livre. Dá para decidir agora para onde ele vai.",
         action: { label: "Simular: valor liberado vai para os objetivos", scenario: { freedTo: "objetivos" } },

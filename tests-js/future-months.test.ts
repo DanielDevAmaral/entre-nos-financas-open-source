@@ -86,6 +86,8 @@ test("cenário do briefing: reserva completa em mar/2028, viagem não chega, só
   assert.equal(due.missed, true);
   const compete = r.decisions.find((d) => d.id === "compete-viagem")!;
   assert.equal(compete.action!.scenario.contributions![0].cents, 23900n);
+  // O que decide é o mês mais apertado até a data (jan/27), não só o atual.
+  assert.match(compete.impact, /Não cabe em jan\/27/);
   assert.equal(r.viability.level, "apertado");
 });
 
@@ -247,4 +249,17 @@ test("aporte acima da verba típica é inviável mesmo quando o mês 0, incomple
 
 test("projeção exige pelo menos um mês", () => {
   assert.throws(() => projectFuture(input({ months: 0 })), /pelo menos 1 mês/);
+});
+
+test("objetivo com data cabe quando todos os meses até lá têm folga para o aporte", () => {
+  const r = projectFuture(input({ income: monthly("Salário", 700000n) }));
+  const compete = r.decisions.find((d) => d.id === "compete-viagem")!;
+  assert.match(compete.title, /cabe na folga até/);
+  assert.equal(compete.tone, "info");
+});
+
+test("cobertura da reserva fala em porcentagem de um mês, nunca em 0,00 mês", () => {
+  const r = projectFuture(input());
+  const cover = r.decisions.find((d) => d.id === "cover");
+  if (cover) assert.doesNotMatch(cover.calc, /0,00/);
 });
