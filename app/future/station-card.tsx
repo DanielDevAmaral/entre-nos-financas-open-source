@@ -1,8 +1,10 @@
 "use client";
+import { useId, useState } from "react";
 import { monthLong } from "../../src/domain/future-months.ts";
 import { formatCents, maskMoney, toReais } from "../lib/cents.ts";
 import { CalcList, Icon } from "../ds/index.ts";
 import { Callout } from "../ds/callout.tsx";
+import { Collapse } from "../ds/collapse.tsx";
 import { cx } from "../ds/shared.ts";
 import { useFutureContext } from "./future-context.tsx";
 import { cashTimeline, milestonesByMonth, monthCalc } from "./view-model.ts";
@@ -16,6 +18,9 @@ const ahead = (n: number) => (n === 0 ? "este mês" : n === 1 ? "daqui a 1 mês"
  */
 export function StationCard({ index }: { index: number }) {
   const f = useFutureContext();
+  const listId = useId();
+  // A lista datada começa recolhida; a frase do ponto mais baixo fica à vista.
+  const [listOpen, setListOpen] = useState(false);
   const result = f.draft;
   const input = f.draftInput;
   const row = result?.rows[index];
@@ -52,23 +57,42 @@ export function StationCard({ index }: { index: number }) {
         </ul>
       ) : null}
       <section className="fut-cash" aria-label="O mês dia a dia">
-        <p className={cx("fut-cash-summary", timeline.negative && "is-negative")}>
-          {timeline.negative ? <Icon name="alert" size={16} /> : null}
-          <span>{timeline.summary}</span>
-        </p>
         {timeline.rows.length > 0 ? (
-          <ol className="ds-reset fut-cash-list">
-            {timeline.rows.map((r) => (
-              <li key={r.key} className="fut-cash-row" data-tone={r.tone}>
-                <span className="fut-cash-date">{r.date}</span>
-                <span className="fut-cash-label">{r.label}</span>
-                <span className="fut-cash-amount">{r.amount}</span>
-                <span className="fut-cash-balance">{r.balance}</span>
-              </li>
-            ))}
-          </ol>
-        ) : null}
-        {timeline.everyday ? <p className="fut-cash-note">{timeline.everyday}</p> : null}
+          <>
+            <button
+              type="button"
+              className={cx("ds-reset", "fut-fold-head", "fut-cash-summary", timeline.negative && "is-negative")}
+              aria-expanded={listOpen}
+              aria-controls={listId}
+              onClick={() => setListOpen((o) => !o)}
+            >
+              {timeline.negative ? <Icon name="alert" size={16} /> : null}
+              <span className="fut-cash-summary-text">{timeline.summary}</span>
+              <span className="fut-fold-icon" aria-hidden>
+                <Icon name="down" size={16} />
+              </span>
+              <span className="sr-only">{listOpen ? "Recolher as contas por data" : "Ver as contas por data"}</span>
+            </button>
+            <Collapse id={listId} open={listOpen}>
+              <ol className="ds-reset fut-cash-list">
+                {timeline.rows.map((r) => (
+                  <li key={r.key} className="fut-cash-row" data-tone={r.tone}>
+                    <span className="fut-cash-date">{r.date}</span>
+                    <span className="fut-cash-label">{r.label}</span>
+                    <span className="fut-cash-amount">{r.amount}</span>
+                    <span className="fut-cash-balance">{r.balance}</span>
+                  </li>
+                ))}
+              </ol>
+              {timeline.everyday ? <p className="fut-cash-note">{timeline.everyday}</p> : null}
+            </Collapse>
+          </>
+        ) : (
+          <p className={cx("fut-cash-summary", timeline.negative && "is-negative")}>
+            {timeline.negative ? <Icon name="alert" size={16} /> : null}
+            <span>{timeline.summary}</span>
+          </p>
+        )}
       </section>
       <CalcList
         lines={calc.lines}

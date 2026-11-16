@@ -519,9 +519,57 @@
   border-radius: 50%;
   background: var(--family-text);
 }
+/* Etiqueta do mês: a do selecionado presa ao cursor; a do mouse, mais leve. */
+:root .ds-lanes.has-tags { padding-top: 40px; }
+:root .ds-lanes.has-tags .ds-lanes-cursor { top: 34px; }
+:root .ds-lanes.has-tags .ds-lanes-cursor::before { content: none; }
+:root .ds-lanes.has-axis { padding-bottom: 34px; }
+:root .ds-lanes.has-axis .ds-lanes-cursor { bottom: 30px; }
+:root .ds-lanes-tag {
+  position: absolute;
+  top: 10px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: var(--family-radius-pill);
+  background: var(--family-text);
+  color: var(--family-surface);
+  font-family: var(--family-font-numeric);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+:root .ds-lanes-tag.is-hover {
+  background: var(--family-surface);
+  color: var(--family-text);
+  box-shadow: inset 0 0 0 1px var(--family-line);
+  font-weight: 500;
+}
+:root .ds-lanes-cursor.is-hover {
+  width: 0;
+  background: none;
+  border-left: 2px dashed var(--family-muted);
+}
+:root .ds-lanes-axis { position: absolute; left: 0; right: 0; bottom: 10px; height: 16px; pointer-events: none; }
+:root .ds-lanes-axis-mark {
+  position: absolute;
+  top: 0;
+  padding-left: 5px;
+  border-left: 1px solid var(--family-line);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--family-muted);
+  font-variant-numeric: tabular-nums;
+}
+:root .ds-lanes-track[role="slider"]:focus-visible { outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
   :root .ds-lanes-flag[data-passed] { animation: ds-reach var(--ds-dur-shape) var(--ds-ease); }
+  /* Ao trocar de mês, a etiqueta nova entra com um leve pulo: a seleção mudou. */
+  :root .ds-lanes-tag:not(.is-hover) { animation: ds-lane-tag var(--ds-dur-shape) var(--ds-ease); }
 }
+@keyframes ds-lane-tag { 0% { opacity: 0; transform: translateX(-50%) translateY(4px) scale(0.9); } 60% { transform: translateX(-50%) scale(1.06); } }
 @media (max-width: 599.98px) {
   :root .ds-lanes { --lane-label: 0px; --lane-end: 0px; padding: 16px; gap: 14px; }
   :root .ds-lanes-lane { grid-template-columns: minmax(0, 1fr); gap: 0; }
@@ -529,6 +577,8 @@
   :root .ds-lanes-end { padding-left: 0; }
   :root .ds-lanes-track { height: 32px; }
   :root .ds-lanes-cursor { top: 0; bottom: 0; }
+  :root .ds-lanes.has-tags .ds-lanes-cursor { top: 34px; bottom: 12px; }
+  :root .ds-lanes.has-axis.has-tags .ds-lanes-cursor { bottom: 30px; }
 }
 
 /* ---------------------------------------------------------- CalcList */

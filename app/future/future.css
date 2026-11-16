@@ -91,7 +91,33 @@
   background: var(--family-surface);
   border: 1px solid var(--family-line);
 }
-:root .fut-card-month-title { font-size: 1rem; font-weight: 600; color: var(--family-text); }
+:root .fut-card-month-title { display: block; font-size: 1rem; font-weight: 600; color: var(--family-text); }
+/* Cabeçalho que abre e fecha um detalhe (fatura, lista do mês): a linha toda é o alvo. */
+:root .fut-fold-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--family-radius-sm);
+}
+:root .fut-fold-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 50%;
+  color: var(--family-muted);
+  transition: transform var(--ds-dur) var(--ds-ease), background-color var(--ds-dur) var(--ds-ease), color var(--ds-dur) var(--ds-ease);
+}
+:root .fut-fold-head:hover .fut-fold-icon { background: var(--family-soft); color: var(--family-text); }
+:root .fut-fold-head[aria-expanded="true"] .fut-fold-icon { transform: rotate(180deg); }
+:root .fut-card-month-head { align-items: center; }
+:root .fut-card-month-sum { display: grid; gap: 4px; min-width: 0; }
+:root .fut-card-month-body { display: grid; gap: 12px; padding-top: 12px; }
 :root .fut-card-month-big {
   display: flex;
   flex-wrap: wrap;
@@ -261,7 +287,10 @@
   font-size: 0.9375rem; line-height: 1.45; font-weight: 600; color: var(--family-text);
 }
 :root .fut-cash-summary.is-negative { color: var(--family-danger); }
-:root .fut-cash-summary svg { flex: none; margin-top: 3px; }
+:root .fut-cash-summary > svg { flex: none; margin-top: 3px; }
+:root .fut-cash-summary .fut-fold-icon { margin-top: -4px; }
+:root .fut-cash-summary-text { min-width: 0; }
+:root .fut-cash .ds-collapse-body { display: grid; gap: 10px; }
 :root .fut-cash-list { display: grid; }
 :root .fut-cash-row {
   display: grid; grid-template-columns: 3.25rem minmax(0, 1fr) auto; grid-template-areas: "date label amount" ". balance balance";
