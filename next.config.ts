@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 const config: NextConfig = {
+  experimental: {
+    agentUpgrade: "security",
+  },
   serverExternalPackages: ["@electric-sql/pglite"],
   poweredByHeader: false,
   // Permite validar um build de produção sem sobrescrever o .next do dev server
