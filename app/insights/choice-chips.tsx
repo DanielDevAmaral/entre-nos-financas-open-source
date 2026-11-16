@@ -1,6 +1,8 @@
 "use client";
-// Botões de escolha única (período, ordem, aba), no mesmo estilo dos filtros
-// de Movimentos (.movement-chips). Local do Panorama.
+import { Segmented } from "../ds/segmented.tsx";
+
+// Escolha única do Panorama (período, ordem, aba): adapta a lista de pares
+// [valor, rótulo] ao Segmented do design system.
 export function ChoiceChips<T extends string>({
   label,
   options,
@@ -13,12 +15,14 @@ export function ChoiceChips<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="movement-chips ins-chips" role="group" aria-label={label}>
-      {options.map(([v, text]) => (
-        <button key={v} type="button" aria-pressed={v === value} onClick={() => onChange(v)}>
-          {text}
-        </button>
-      ))}
+    <div className="ins-chips">
+      <Segmented
+        size="sm"
+        label={label}
+        value={value}
+        options={options.map(([v, text]) => ({ value: v, label: text }))}
+        onChange={onChange}
+      />
     </div>
   );
 }
