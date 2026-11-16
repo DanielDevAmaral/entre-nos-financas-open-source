@@ -9,12 +9,12 @@ export function ActionBanner({
   return (
     <>
       {error && (
-        <p className="family-error" role="alert">
+        <p className="family-error alert alert-soft alert-error" role="alert">
           {error}
         </p>
       )}
       {notice && (
-        <p className="family-notice" role="status">
+        <p className="family-notice alert alert-soft alert-success" role="status">
           {notice}
         </p>
       )}

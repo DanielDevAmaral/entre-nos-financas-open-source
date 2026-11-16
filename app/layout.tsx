@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { DM_Sans, Space_Grotesk } from "next/font/google";
-import "./globals.css";
-import "./family.css";
-import "./ds/ds-extra.css";
-import "./future/future.css";
+import { headers } from "next/headers";
+import "./styles.css";
 
 /** Fontes do design system. DM Sans no texto, Space Grotesk nos números.
  *  Expostas como CSS vars (--family-font-sans / --family-font-numeric) e lidas
@@ -45,7 +43,18 @@ export const viewport: Viewport = {
     { media: "(prefers-color-scheme: dark)", color: "#181a18" },
   ],
 };
-export default function Layout({ children }: { children: React.ReactNode }) {
+/** Aplica o tema salvo antes da primeira pintura (sem ele, quem usa "claro"
+ *  num aparelho em modo escuro via o tema escuro piscar até o React carregar).
+ *  O app-shell grava a preferência nesta chave sempre que aplica o tema. */
+const THEME_BOOT =
+  'try{var t=localStorage.getItem("entre-nos-theme-v1");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}';
+
+export default async function Layout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     // suppressHydrationWarning: ferramentas do navegador (live view, zoom de
     // texto, extensões) injetam atributos em <html>/<body> antes do React
@@ -55,6 +64,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       className={`${dmSans.variable} ${spaceGrotesk.variable}`}
       suppressHydrationWarning
     >
+      <head>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOT }} />
+      </head>
       <body suppressHydrationWarning>{children}</body>
     </html>
   );

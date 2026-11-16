@@ -169,7 +169,7 @@ export function PreferencesPanel({
         : null;
   return (
     <section
-      className="family-card personalization"
+      className="family-card rounded-box border border-base-300 bg-base-100 personalization"
       aria-label="Minha personalização"
     >
       <h2>Do meu jeito</h2>
@@ -220,7 +220,7 @@ export function PreferencesPanel({
             </Field>
           </div>
           {photoUrl && (
-            <button
+            <button className="btn btn-sm btn-soft"
               type="button"
               onClick={() => {
                 photoSequence.current++;
@@ -247,6 +247,7 @@ export function PreferencesPanel({
               (color) => (
                 <button
                   type="button"
+                  className="btn btn-circle btn-sm border-base-300"
                   key={color}
                   aria-label={"Escolher cor " + color}
                   aria-pressed={draft.accent === color}
@@ -278,7 +279,7 @@ export function PreferencesPanel({
             Edite os próprios cards, arrastando, usando setas ou tocando na
             lixeira. Remover da tela não apaga informações.
           </p>
-          <button type="button" onClick={onEditHome}>
+          <button className="btn btn-sm btn-soft" type="button" onClick={onEditHome}>
             Organizar minha tela principal
           </button>
         </div>
@@ -289,9 +290,9 @@ export function PreferencesPanel({
               ? "Salvando…"
               : "Salvar meu espaço"}
         </Button>
-        {message && <p role="status">{message}</p>}
+        {message && <p role="status" className="alert alert-soft alert-info">{message}</p>}
       </form>
-      <button type="button" onClick={onTour}>
+      <button className="btn btn-sm btn-soft" type="button" onClick={onTour}>
         Ver apresentação do app
       </button>
     </section>

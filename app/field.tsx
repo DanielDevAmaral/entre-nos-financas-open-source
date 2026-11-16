@@ -31,14 +31,17 @@ export function Field({
   className,
   ...rest
 }: FieldProps) {
-  const classes = ["field", className].filter(Boolean).join(" ");
+  // fieldset/label do daisyUI: rótulo pequeno em cima, dica e erro abaixo.
+  const classes = ["field fieldset py-0", className].filter(Boolean).join(" ");
   return (
     <label {...rest} className={classes}>
-      {label}
+      <span className="fieldset-legend pb-0 pt-0 text-sm font-medium">
+        {label}
+      </span>
       {children}
-      {hint && <small className="fine">{hint}</small>}
+      {hint && <small className="fine label whitespace-normal">{hint}</small>}
       {error && (
-        <small className="family-error" role="alert">
+        <small className="family-error label text-error whitespace-normal" role="alert">
           {error}
         </small>
       )}

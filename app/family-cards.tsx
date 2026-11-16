@@ -75,7 +75,7 @@ export function CardsPanel({
   if (!cards.length) return null;
   return (
     <section
-      className="family-card credit-overview"
+      className="family-card rounded-box border border-base-300 bg-base-100 credit-overview"
       aria-label="Compras e faturas do cartão"
     >
       <h2>Cartões do mês</h2>
@@ -607,7 +607,7 @@ function CycleForm({
           </Button>
         </form>
       )}
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status" className="alert alert-soft alert-info">{message}</p>}
     </Collapsible>
   );
 }
@@ -720,7 +720,7 @@ function ManualCardForm({
           Salvar limite e fatura
         </Button>
       </form>
-      {message && <p role="status">{message}</p>}
+      {message && <p role="status" className="alert alert-soft alert-info">{message}</p>}
     </Collapsible>
   );
 }

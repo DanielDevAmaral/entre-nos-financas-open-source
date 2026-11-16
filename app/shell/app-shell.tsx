@@ -22,10 +22,7 @@ import {
   BANKS_UPDATED_EVENT,
   useRefreshOnReturn,
 } from "../hooks/use-refresh-on-return.ts";
-import {
-  accentForeground,
-  defaultPreferences,
-} from "../../src/domain/preferences";
+import { defaultPreferences } from "../../src/domain/preferences";
 
 /**
  * Casca do app: só o que atravessa as páginas. Porta de login, sessão
@@ -68,12 +65,19 @@ function SignedIn({
 
   useEffect(() => {
     const p = prefs.preferences ?? defaultPreferences;
-    document.documentElement.dataset.theme = p.theme;
-    document.documentElement.style.setProperty("--family-accent", p.accent);
-    document.documentElement.style.setProperty(
-      "--family-on-accent",
-      accentForeground(p.accent),
-    );
+    // "system" = sem atributo: assim o daisyUI (prefersdark) e o CSS antigo
+    // seguem o tema do aparelho juntos.
+    if (p.theme === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = p.theme;
+    // Cache para o script de boot do layout aplicar antes da primeira pintura.
+    try {
+      localStorage.setItem("entre-nos-theme-v1", p.theme);
+    } catch {}
+    // O destaque agora vem do tema daisyUI (--color-primary). A cor escolhida
+    // na personalização não é mais aplicada inline (inline venceria o tema);
+    // limpa o valor que uma versão anterior possa ter deixado.
+    document.documentElement.style.removeProperty("--family-accent");
+    document.documentElement.style.removeProperty("--family-on-accent");
   }, [prefs.preferences]);
 
   // Cache do mês: bancos relidos marcam os dados como velhos; sair ou trocar
@@ -129,7 +133,7 @@ function SignedIn({
         <a className="skip-link" href="#family-content">
           Ir para o mês
         </a>
-        <header className="family-header">
+        <header className="family-header navbar min-h-0 bg-base-200/90 backdrop-blur">
           <span className="family-header-slot" ref={setHeaderSlot} />
           <h1 className="sr-only">{titleFor(pathname)}</h1>
           <IconButton
@@ -139,7 +143,7 @@ function SignedIn({
             onClick={() => setHidden(!hidden)}
           />
           <button
-            className="family-icon"
+            className="family-icon btn btn-ghost btn-circle"
             data-tour="profile"
             aria-label="Nosso espaço e configurações"
             onClick={() => go("/espaco")}
@@ -171,7 +175,7 @@ function SignedIn({
         )}
         <nav
           data-tour="navigation"
-          className="family-nav"
+          className="family-nav dock dock-sm bg-base-100 border-t border-base-300"
           aria-label="Áreas da família"
         >
           {APP_ROUTES.flatMap((r) =>
@@ -179,13 +183,14 @@ function SignedIn({
           ).map((item) => (
             <button
               key={item.path}
+              className={pathname === item.path ? "dock-active text-primary bg-transparent" : "text-base-content/70 bg-transparent"}
               aria-current={pathname === item.path ? "page" : undefined}
               onClick={() => go(item.path)}
             >
               <span aria-hidden="true">
                 <FamilyIcon name={item.icon} />
               </span>
-              {item.label}
+              <span className="dock-label">{item.label}</span>
             </button>
           ))}
         </nav>

@@ -34,7 +34,7 @@ export function InsightsScreen({
     <div className="ds-list ins-screen">
       <ChoiceChips label="Parte do panorama" options={TABS} value={tab} onChange={setTab} />
       {error && (
-        <p role="alert" className="ds-caption">
+        <p role="alert" className="ds-caption alert alert-soft alert-error">
           {error}{" "}
           <Button variant="text" onClick={() => void reload()}>
             Tentar novamente
@@ -42,7 +42,7 @@ export function InsightsScreen({
         </p>
       )}
       {!data && !error && (
-        <p role="status" className="ds-caption">
+        <p role="status" className="ds-caption alert alert-soft alert-info">
           Carregando o panorama…
         </p>
       )}

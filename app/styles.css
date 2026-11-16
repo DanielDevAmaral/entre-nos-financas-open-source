@@ -1,0 +1,230 @@
+/* Entrada única de CSS do app.
+ *
+ * Ordem das camadas: o CSS antigo (legacy) tem a MENOR prioridade, então as
+ * classes do daisyUI/Tailwind sempre vencem quando aplicadas a um elemento.
+ * Sem o preflight do Tailwind: ele resetaria botões, títulos e listas que as
+ * telas antigas ainda usam. Conforme cada tela migrar, o CSS dela sai de legacy.
+ */
+@layer legacy, theme, base, components, utilities;
+
+@import "./globals.css" layer(legacy);
+@import "./family.css" layer(legacy);
+@import "./ds/ds-extra.css" layer(legacy);
+@import "./future/future.css" layer(legacy);
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Classes usadas em app/ e src/ entram no build. */
+@source "../app";
+@source "../src";
+
+@plugin "daisyui" {
+  themes: false;
+}
+
+/* Par escuro do emerald (mesmo âmbar/verde), no lugar do "dark" roxo do daisyUI.
+ * Nome "dark" para casar com data-theme="dark" gravado pelo app. */
+@plugin "daisyui/theme" {
+  name: "dark";
+  default: false;
+  prefersdark: true;
+  color-scheme: "dark";
+  --color-base-100: oklch(22% 0.006 285.885);
+  --color-base-200: oklch(19% 0.005 285.885);
+  --color-base-300: oklch(28% 0.006 285.885);
+  --color-base-content: oklch(95% 0.003 285.885);
+  --color-primary: oklch(76% 0.157 75.834);
+  --color-primary-content: oklch(22% 0.04 75.834);
+  --color-secondary: oklch(68% 0.18 262.881);
+  --color-secondary-content: oklch(97% 0.014 254.604);
+  --color-accent: oklch(72% 0.14 163.225);
+  --color-accent-content: oklch(20% 0.03 166.113);
+  --color-neutral: oklch(32% 0.006 286.033);
+  --color-neutral-content: oklch(96% 0 0);
+  --color-info: oklch(72% 0.13 241.966);
+  --color-info-content: oklch(20% 0.03 236.62);
+  --color-success: oklch(72% 0.17 149.214);
+  --color-success-content: oklch(20% 0.03 155.826);
+  --color-warning: oklch(76% 0.157 75.834);
+  --color-warning-content: oklch(22% 0.04 75.834);
+  --color-error: oklch(68% 0.2 17.585);
+  --color-error-content: oklch(97% 0.015 12.422);
+  --radius-selector: 0rem;
+  --radius-field: 2rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+@plugin "daisyui/theme" {
+  name: "emerald";
+  default: true;
+  prefersdark: false;
+  color-scheme: "light";
+  --color-base-100: oklch(98% 0 0);
+  --color-base-200: oklch(96% 0.001 286.375);
+  --color-base-300: oklch(92% 0.004 286.32);
+  --color-base-content: oklch(21% 0.006 285.885);
+  --color-primary: oklch(68% 0.162 75.834);
+  --color-primary-content: oklch(98% 0.026 102.212);
+  --color-secondary: oklch(54% 0.245 262.881);
+  --color-secondary-content: oklch(97% 0.014 254.604);
+  --color-accent: oklch(59% 0.145 163.225);
+  --color-accent-content: oklch(97% 0.021 166.113);
+  --color-neutral: oklch(27% 0.006 286.033);
+  --color-neutral-content: oklch(98% 0 0);
+  --color-info: oklch(58% 0.158 241.966);
+  --color-info-content: oklch(97% 0.013 236.62);
+  --color-success: oklch(62% 0.194 149.214);
+  --color-success-content: oklch(98% 0.018 155.826);
+  --color-warning: oklch(68% 0.162 75.834);
+  --color-warning-content: oklch(98% 0.026 102.212);
+  --color-error: oklch(58% 0.253 17.585);
+  --color-error-content: oklch(96% 0.015 12.422);
+  --radius-selector: 0rem;
+  --radius-field: 2rem;
+  --radius-box: 1rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* Ponte: os tokens antigos (--family-*) passam a ler as cores do tema daisyUI.
+ * Fora de camada, então vencem as definições de family.css (claro, escuro e
+ * prefers-color-scheme) e o app todo segue o tema, migrado ou não. As cores de
+ * categoria (--family-cat-*) ficam: são dado, não tema. */
+:root,
+:root[data-theme] {
+  --family-accent: var(--color-primary);
+  --family-on-accent: var(--color-primary-content);
+  --family-accent-soft: color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100));
+  --family-lime: var(--color-accent);
+  --family-on-lime: var(--color-accent-content);
+
+  --family-bg: var(--color-base-200);
+  --family-surface: var(--color-base-100);
+  --family-surface-2: var(--color-base-200);
+  --family-tint: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100));
+  --family-text: var(--color-base-content);
+  --family-muted: color-mix(in oklab, var(--color-base-content) 62%, var(--color-base-100));
+  --family-line: var(--color-base-300);
+  --family-soft: var(--color-base-200);
+  --family-track: var(--color-base-300);
+  --family-track-2: color-mix(in oklab, var(--color-base-content) 22%, var(--color-base-100));
+
+  --family-success: var(--color-success);
+  --family-success-bg: color-mix(in oklab, var(--color-success) 14%, var(--color-base-100));
+  --family-danger: var(--color-error);
+  --family-danger-bg: color-mix(in oklab, var(--color-error) 12%, var(--color-base-100));
+  --family-warn: var(--color-warning);
+  --family-warn-bg: color-mix(in oklab, var(--color-warning) 16%, var(--color-base-100));
+  --family-info: var(--color-info);
+
+  --family-chart-grid: var(--color-base-300);
+  --family-chart-axis: var(--family-track-2);
+  --family-chart-label: var(--family-muted);
+
+  --family-radius-sm: var(--radius-field);
+  --family-radius-md: var(--radius-box);
+  --family-radius-lg: var(--radius-box);
+  --family-radius-xl: var(--radius-box);
+
+  /* tokens do globals.css (telas mais antigas) */
+  --green: var(--color-primary);
+  --green-deep: color-mix(in oklab, var(--color-primary) 80%, black);
+  --mint: color-mix(in oklab, var(--color-accent) 14%, var(--color-base-100));
+  --lime: var(--color-accent);
+  --ink: var(--color-base-content);
+  --muted: var(--family-muted);
+  --line: var(--color-base-300);
+  --paper: var(--color-base-200);
+  --white: var(--color-base-100);
+  --red: var(--color-error);
+  --radius: var(--radius-box);
+}
+
+/* family.css:2583 redefine soft/line/fundo em .family-app misturando o accent
+ * (que agora é o primary âmbar) — era o bege e os blocos âmbar. Neutros aqui. */
+.family-app,
+.family-login {
+  --family-soft: var(--color-base-200);
+  --family-soft-strong: var(--color-base-300);
+  --family-line: var(--color-base-300);
+  background: var(--color-base-200);
+}
+.family-app .family-nav {
+  background: var(--color-base-100);
+}
+
+/* Campos nativos no visual do daisyUI, sem precisar de classe em cada um dos
+ * ~100 <input>/<select>/<textarea> espalhados pelas telas. */
+@layer components {
+  .family-app :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"])),
+  .family-login :where(input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
+    @apply input w-full;
+  }
+  .family-app :where(select),
+  .family-login :where(select) {
+    @apply select w-full;
+  }
+  .family-app :where(textarea) {
+    @apply textarea w-full;
+  }
+  .family-app :where(input[type="checkbox"]:not([role="switch"])) {
+    @apply checkbox checkbox-sm;
+  }
+  .family-app :where(input[type="checkbox"][role="switch"]) {
+    @apply toggle toggle-sm;
+  }
+  .family-app :where(input[type="radio"]) {
+    @apply radio radio-sm;
+  }
+  .family-app :where(input[type="range"]) {
+    @apply range range-sm;
+  }
+}
+
+/* Nav (dock): o indicador ativo é só o do daisyUI (barrinha + cor primária);
+ * o CSS antigo pintava um quadrado no ícone. Itens com largura máxima para
+ * não se espalharem até as bordas em tela larga. */
+.family-nav.dock {
+  justify-content: center;
+}
+.family-nav.dock > button {
+  max-width: 7.5rem;
+}
+.family-nav.dock button[aria-current] .family-svg {
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-primary);
+}
+.family-nav.dock .family-svg {
+  margin: 0;
+}
+
+/* Chat: a nav fica no fluxo (abaixo do chat) e some com o teclado aberto.
+ * O `dock` do daisyUI é fixed + flex e venceria as regras antigas. */
+.family-app.is-chat .family-nav.dock {
+  position: static;
+  flex-shrink: 0;
+  margin-top: 8px;
+}
+:root[data-chat-keyboard="open"] .family-app.is-chat .family-nav.dock {
+  display: none;
+}
+
+/* Teclado aberto (iOS): o FamilyDialog sobe para o topo. Fora de camada para
+ * vencer o place-items do modal do daisyUI. */
+:root[data-chat-keyboard="open"] .modal:has(> .family-dialog) {
+  align-items: start;
+  padding-top: calc(env(safe-area-inset-top) + 12px);
+}
+
+/* Tema "system" = sem data-theme (prefersdark decide). "light" forçado não
+ * tem tema próprio no daisyUI, então cai no emerald (default). */

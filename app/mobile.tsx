@@ -102,12 +102,12 @@ export function InstallApp() {
   return (
     <>
       {offline && (
-        <p className="offline-banner" role="status">
+        <p className="offline-banner alert alert-soft alert-warning" role="status">
           Sem conexão com o servidor. Reconecte antes de salvar alterações.
         </p>
       )}
       {standalone && (
-        <p role="status">O Entre Nós já está aberto como app neste aparelho.</p>
+        <p role="status" className="alert alert-soft alert-success">O Entre Nós já está aberto como app neste aparelho.</p>
       )}
       {!standalone && (
         <Collapsible

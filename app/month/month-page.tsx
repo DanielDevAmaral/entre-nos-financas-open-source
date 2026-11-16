@@ -253,6 +253,7 @@ export function MonthPage() {
       </p>
       {!items.length && (
         <button
+          className="btn btn-primary btn-sm"
           disabled={action.busy || reader}
           onClick={() =>
             void action.work(async () => {

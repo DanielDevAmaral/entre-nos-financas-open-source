@@ -1,4 +1,5 @@
 "use client";
+import { Collapsible } from "../collapsible";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ProfileCard } from "../profile-card";
@@ -76,7 +77,7 @@ export function SpaceScreen() {
               expanded={profilePanel === "couple"}
               onToggle={() => toggleProfile("couple")}
             >
-              <section className="family-card">
+              <section className="family-card rounded-box bg-base-100">
                 <h2>Um espaço para vocês dois</h2>
                 {members.map((m) => (
                   <p key={m.email}>
@@ -86,8 +87,7 @@ export function SpaceScreen() {
                   </p>
                 ))}
                 {user.role === "owner" && members.length === 1 && (
-                  <details>
-                    <summary>Adicionar minha esposa</summary>
+                  <Collapsible summary="Adicionar minha esposa">
                     <form
                       onSubmit={(e) => {
                         const v = formValues(e);
@@ -126,9 +126,9 @@ export function SpaceScreen() {
                           required
                         />
                       </label>
-                      <button disabled={busy}>Criar acesso dela</button>
+                      <button className="btn btn-primary" disabled={busy}>Criar acesso dela</button>
                     </form>
-                  </details>
+                  </Collapsible>
                 )}
               </section>
             </ProfileCard>
@@ -186,7 +186,7 @@ export function SpaceScreen() {
               expanded={profilePanel === "privacy"}
               onToggle={() => toggleProfile("privacy")}
             >
-              <section className="family-card">
+              <section className="family-card rounded-box bg-base-100">
                 <h2>Privacidade</h2>
                 <p>
                   Os documentos originais continuam no computador. Os registros
@@ -197,8 +197,7 @@ export function SpaceScreen() {
                   Marcar um compromisso como pago atualiza a lista do mês. Isso
                   não duplica um pagamento que já está no histórico.
                 </p>
-                <details>
-                  <summary>Alterar minha senha</summary>
+                <Collapsible summary="Alterar minha senha">
                   <form
                     onSubmit={(e) => {
                       const v = formValues(e);
@@ -227,10 +226,11 @@ export function SpaceScreen() {
                         required
                       />
                     </label>
-                    <button disabled={busy}>Salvar nova senha</button>
+                    <button className="btn btn-primary" disabled={busy}>Salvar nova senha</button>
                   </form>
-                </details>
+                </Collapsible>
                 <button
+                  className="btn btn-outline btn-error"
                   disabled={busy}
                   onClick={() =>
                     void work(async () => {

@@ -52,7 +52,7 @@ function FutureBody({
     return (
       <div className="fut-screen">
         <Headline />
-        <p role="alert" className="fut-screen-note">
+        <p role="alert" className="fut-screen-note alert alert-soft alert-error">
           Não deu para montar o futuro agora.{" "}
           <Button variant="text" onClick={() => void reload()}>
             Tentar novamente

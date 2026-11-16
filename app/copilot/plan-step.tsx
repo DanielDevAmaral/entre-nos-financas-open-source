@@ -49,7 +49,7 @@ export function PlanStep({
       setBusy(false);
     }
   };
-  const errorLine = error ? <p className="cop-err" role="alert">{error}</p> : null;
+  const errorLine = error ? <p className="cop-err alert alert-soft alert-error" role="alert">{error}</p> : null;
   const change = !reader && (
     <Button variant="text" disabled={busy} onClick={onChange}>
       Mudar a decisão

@@ -49,7 +49,7 @@ export function OutflowList({
         <div className="outflow-item">
           <button
             type="button"
-            className="outflow-more"
+            className="outflow-more btn btn-ghost btn-sm"
             aria-expanded={restOpen}
             aria-controls={restId}
             onClick={onToggleRest}

@@ -25,7 +25,7 @@ export function LinkExistingSeries({
       </Button>
       {open && <>
       {error && (
-        <p className="family-error" role="alert">
+        <p className="family-error alert alert-soft alert-error" role="alert">
           {error}
         </p>
       )}

@@ -23,7 +23,8 @@ type StepperProps = {
 
 /**
  * Navegador ‹ label › genérico (sem domínio). Os botões desabilitam via
- * canPrev/canNext e disparam onPrev/onNext. Estilo todo em family.css.
+ * canPrev/canNext e disparam onPrev/onNext. Setas e label clicável são
+ * `btn btn-ghost` do daisyUI; o layout continua em family.css.
  */
 export function Stepper({
   label,
@@ -47,6 +48,7 @@ export function Stepper({
     <div className="ds-stepper">
       <button
         type="button"
+        className="btn btn-ghost btn-square"
         disabled={!canPrev}
         aria-label={prevLabel}
         onClick={onPrev}
@@ -56,7 +58,7 @@ export function Stepper({
       {onLabelClick ? (
         <button
           type="button"
-          className="ds-stepper-label ds-stepper-label-button"
+          className="ds-stepper-label ds-stepper-label-button btn btn-ghost btn-block h-auto min-h-0 flex-1 flex-col gap-0 p-0 font-normal"
           aria-label={labelAriaLabel}
           onClick={onLabelClick}
         >
@@ -67,6 +69,7 @@ export function Stepper({
       )}
       <button
         type="button"
+        className="btn btn-ghost btn-square"
         disabled={!canNext}
         aria-label={nextLabel}
         onClick={onNext}

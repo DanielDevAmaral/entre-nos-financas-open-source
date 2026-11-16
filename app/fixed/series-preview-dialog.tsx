@@ -128,7 +128,7 @@ export function SeriesPreviewDialog({
           </label>
         )}
         {mode === "end" && endError && (
-          <p className="family-error" id="series-end-error" role="alert">
+          <p className="family-error text-error text-sm" id="series-end-error" role="alert">
             {endError}
           </p>
         )}
@@ -145,7 +145,7 @@ export function SeriesPreviewDialog({
           </label>
         )}
         {mode === "next" && !changes && "error" in amount && (
-          <p className="family-error" role="alert">
+          <p className="family-error alert alert-soft alert-error" role="alert">
             {amount.error}
           </p>
         )}
@@ -156,7 +156,7 @@ export function SeriesPreviewDialog({
         )}
         {error && (
           <>
-            <p className="family-error" role="alert">
+            <p className="family-error alert alert-soft alert-error" role="alert">
               {error}
             </p>
             <Button variant="quiet" onClick={again}>

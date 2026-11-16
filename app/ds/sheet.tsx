@@ -5,6 +5,8 @@ import { IconButton } from "./icon-button.tsx";
 
 /**
  * Painel lateral (≥ 768px) ou folha de baixo (< 768px) sobre <dialog> nativo.
+ * Visual do daisyUI: `modal` no dialog (cobre a tela e faz o escurecimento) e
+ * `modal-box` no painel; `modal-bottom` no mobile e `modal-end` a partir de md.
  * Fecha com Esc, clique no fundo ou no botão. Só monta o conteúdo aberto.
  * Não substitui o FamilyDialog (formulários centrados).
  */
@@ -32,7 +34,7 @@ export function Sheet({
   return (
     <dialog
       ref={ref}
-      className="ds-reset ds-sheet"
+      className="ds-reset modal modal-bottom md:modal-end"
       aria-labelledby={titleId}
       onClose={onClose}
       onClick={(e) => {
@@ -40,7 +42,9 @@ export function Sheet({
       }}
     >
       {open ? (
-        <div className="ds-sheet-panel">
+        // O ds-sheet do dialog saiu: largura/altura/margem dele brigavam com o
+        // modal. O painel (modal-box) leva só o tamanho e o layout em coluna.
+        <div className="ds-sheet-panel modal-box flex h-auto w-full flex-col overflow-hidden p-0 md:h-full md:max-h-full md:w-[440px]">
           <header className="ds-sheet-head">
             <h2 id={titleId}>{title}</h2>
             <IconButton icon="close" label="Fechar" onClick={onClose} />

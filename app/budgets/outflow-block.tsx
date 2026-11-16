@@ -84,7 +84,7 @@ export function OutflowBlock({
             />
             <button
               type="button"
-              className="outflow-more"
+              className="outflow-more btn btn-ghost btn-sm"
               aria-expanded={listOpen}
               aria-controls={listId}
               onClick={() => setListOpen((o) => !o)}

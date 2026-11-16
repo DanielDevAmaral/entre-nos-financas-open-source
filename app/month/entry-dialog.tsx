@@ -26,10 +26,10 @@ export function EntryDialog({
     >
       <div className="family-entry-options">
         <p>O dinheiro já entrou ou ainda está previsto?</p>
-        <button className="primary" onClick={onRecord}>
+        <button className="primary btn btn-primary" onClick={onRecord}>
           Já recebi · registrar entrada
         </button>
-        <button onClick={onPlan}>Vou receber · planejar entrada</button>
+        <button className="btn btn-soft" onClick={onPlan}>Vou receber · planejar entrada</button>
         <p className="fine">
           Se a entrada já existe no extrato ou no plano, atualize o item
           existente para evitar duplicar.

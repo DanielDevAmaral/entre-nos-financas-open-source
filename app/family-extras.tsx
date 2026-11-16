@@ -65,7 +65,8 @@ export function ThemeControl() {
     } catch {}
   }, []);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    if (theme === "system") delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = theme;
   }, [theme]);
   return (
     <Field className="family-theme" label="Aparência">

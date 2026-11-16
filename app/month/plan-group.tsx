@@ -52,7 +52,7 @@ export function PlanGroup({
   return (
     <section
       key={group.id}
-      className={`family-plan-group group-${group.id}`}
+      className={`family-plan-group group-${group.id} rounded-box border border-base-300 bg-base-100`}
       aria-label={group.title}
     >
       <div className="family-group-heading">
@@ -145,8 +145,8 @@ export function PlanGroup({
               </div>
             )}
             {i.derived && i.category_id && !hidden && (
-              <details className="family-item-breakdown">
-                <summary>Ver o que está incluído</summary>
+              <details className="family-item-breakdown collapse collapse-arrow border border-base-300">
+                <summary className="collapse-title flex items-center gap-2">Ver o que está incluído</summary>
                 <ul>
                   {events
                     .filter(
@@ -181,7 +181,7 @@ export function PlanGroup({
         )}
       </div>
       <button
-        className="family-plan-add"
+        className="family-plan-add btn btn-ghost btn-sm"
         aria-label={group.action}
         disabled={busy || reader}
         onClick={onAdd}

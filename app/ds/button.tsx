@@ -7,14 +7,15 @@ export type ButtonVariant = "primary" | "secondary" | "quiet" | "text";
 /** Estados mutuamente exclusivos. loading/success/error desabilitam o clique. */
 export type ButtonState = "idle" | "loading" | "success" | "error";
 
-// As classes de variante são as que as telas já usam em regras de layout
-// (ex.: `.cop-actions .ds-button`, `.family-actions .primary`): mantê-las evita
-// quebrar esses contextos. O visual vem de ds-extra.css.
-const variantClass: Record<ButtonVariant, string | false> = {
-  primary: "primary",
-  secondary: false,
-  quiet: "quiet",
-  text: "text-button",
+// As classes de variante antigas ficam porque as telas as usam em regras de
+// layout (ex.: `.cop-actions .ds-button`, `.family-actions .primary`). O visual
+// vem do daisyUI (btn-*), que vence o CSS antigo pela ordem das camadas.
+const variantClass: Record<ButtonVariant, string> = {
+  primary: "primary btn-primary",
+  // btn-outline usava currentColor (borda preta); aqui borda suave do tema.
+  secondary: "border-base-300 bg-base-100 shadow-none",
+  quiet: "quiet btn-soft",
+  text: "text-button btn-link",
 };
 
 export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> & {
@@ -66,7 +67,7 @@ export function Button({
           : children;
   const glyph =
     current === "loading" ? (
-      <span className="ds-button-spinner" aria-hidden="true" />
+      <span className="loading loading-spinner loading-sm" aria-hidden="true" />
     ) : current === "success" ? (
       <span className="ds-button-glyph" aria-hidden="true">
         <Icon name="check" size={16} />
@@ -86,9 +87,11 @@ export function Button({
       type={type}
       disabled={disabled || current !== "idle"}
       className={cx(
-        "ds-button",
+        "ds-button btn",
         variantClass[variant],
-        size === "sm" && "is-sm",
+        size === "sm" && "is-sm btn-sm",
+        current === "success" && "btn-success",
+        current === "error" && "btn-error",
         current !== "idle" && `is-${current}`,
         className,
       )}

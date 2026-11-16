@@ -34,6 +34,8 @@ type CollapsibleProps = Omit<
   revealOnHash?: string;
   /** Só no `card`: realça a borda quando aberto (destaque de seção ativa). */
   activeBorder?: boolean;
+  /** Seta do daisyUI à direita (padrão). false quando a linha já tem ação própria ali (ex. menu ⋯). */
+  arrow?: boolean;
   children: ReactNode;
 };
 
@@ -58,6 +60,7 @@ export function Collapsible({
   onOpenChange,
   revealOnHash,
   activeBorder = false,
+  arrow = true,
   children,
   className,
   ...rest
@@ -76,10 +79,14 @@ export function Collapsible({
     return () => window.removeEventListener("hashchange", reveal);
   }, [controlled, revealOnHash]);
 
+  // Visual do daisyUI (collapse + seta). As classes ui-collapsible-* ficam
+  // porque as telas as usam em regras de layout.
   const classes = [
     "ui-collapsible",
     `ui-collapsible--${variant}`,
-    activeBorder ? "ui-collapsible--active-border" : "",
+    "collapse border border-base-300 bg-base-100",
+    arrow && "collapse-arrow",
+    activeBorder ? "ui-collapsible--active-border open:border-primary" : "",
     className,
   ]
     .filter(Boolean)
@@ -96,35 +103,28 @@ export function Collapsible({
         onOpenChange?.(next);
       }}
     >
-      <summary>
+      {/* bg/cor/borda explícitos: o CSS antigo pintava o summary aberto com o accent. */}
+      {/* flex: o daisyUI põe display:block no summary e empilhava ícone,
+          título e valor que as telas montam lado a lado. */}
+      <summary className="collapse-title flex items-center gap-2.5 rounded-none border-0 bg-transparent text-base-content">
         {variant === "card" ? (
-          <>
-            <span className="ui-collapsible-heading">
-              <strong>{summary}</strong>
-              {description && <small>{description}</small>}
-            </span>
-            <svg
-              className="ui-collapsible-chevron"
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </>
+          <span className="ui-collapsible-heading">
+            <strong>{summary}</strong>
+            {description && <small>{description}</small>}
+          </span>
         ) : (
           summary
         )}
       </summary>
-      {variant === "card" ? (
-        <div className="ui-collapsible-body">{children}</div>
-      ) : (
-        children
-      )}
+      <div
+        className={
+          variant === "card"
+            ? "ui-collapsible-body collapse-content"
+            : "collapse-content"
+        }
+      >
+        {children}
+      </div>
     </details>
   );
 }

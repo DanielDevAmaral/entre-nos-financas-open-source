@@ -89,7 +89,7 @@ export function LoginGate({
             required
           />
         </label>
-        <button className="primary" disabled={busy}>
+        <button className="primary btn btn-primary" disabled={busy}>
           {busy ? "Entrando…" : "Entrar no nosso espaço"}
         </button>
       </form>

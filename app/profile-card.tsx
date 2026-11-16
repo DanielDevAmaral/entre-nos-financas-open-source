@@ -16,7 +16,7 @@ export function ProfileCard({
 }) {
   const id = useId();
   return (
-    <section className="profile-card" data-expanded={expanded}>
+    <section className="profile-card rounded-box border border-base-300 bg-base-100" data-expanded={expanded}>
       <h2 className="profile-card-title">
         <button
           type="button"

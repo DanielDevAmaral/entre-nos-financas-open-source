@@ -1,7 +1,7 @@
 "use client";
 import { IconBadge } from "./icon-badge";
 import type { ReactNode, Toned } from "./shared";
-import { toneAttr } from "./shared";
+import { cx, daisyTone, toneAttr } from "./shared";
 
 type CalloutProps = Toned & {
   /** Glifo/ícone da marca (emoji/SVG). */
@@ -21,7 +21,13 @@ type CalloutProps = Toned & {
  */
 export function Callout({ icon, title, meta, tone, children, details }: CalloutProps) {
   return (
-    <section className="ds-callout" {...toneAttr(tone)}>
+    <section
+      className={cx(
+        "ds-callout alert alert-soft items-start",
+        tone && daisyTone[tone] && `alert-${daisyTone[tone]}`,
+      )}
+      {...toneAttr(tone)}
+    >
       <IconBadge icon={icon} tone={tone} />
       <div>
         <h3>{title}</h3>

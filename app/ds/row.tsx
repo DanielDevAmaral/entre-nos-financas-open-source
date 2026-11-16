@@ -92,11 +92,13 @@ export function Row({
       </span>
     );
   }
-  const className = cx("ds-row", bordered && "bordered");
+  // list-row só age dentro de um `.list` do daisyUI; fora dele o grid antigo
+  // (.ds-row) continua valendo. list-col-grow marca a coluna principal.
+  const className = cx("ds-row list-row", bordered && "bordered");
   const content = (
     <>
       <span className="ds-row-lead">{lead}</span>
-      <span className="ds-row-main">
+      <span className="ds-row-main list-col-grow">
         {title ? <b>{title}</b> : null}
         {sub ? <small>{sub}</small> : null}
         {children}

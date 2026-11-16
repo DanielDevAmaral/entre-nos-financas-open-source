@@ -75,7 +75,7 @@ export function ChangeDueDialog({
           O vencimento fica sempre dentro de {monthTitle(month)}.
         </p>
         {problem && (
-          <p className="family-error" role="alert">
+          <p className="family-error alert alert-soft alert-error" role="alert">
             {problem}
           </p>
         )}

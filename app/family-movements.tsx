@@ -304,17 +304,17 @@ export function MovementsPanel({
         </aside>
       )}
       {actionError && (
-        <p role="alert" className="family-error">
+        <p role="alert" className="family-error alert alert-soft alert-error">
           {actionError}
         </p>
       )}
       {actionNotice && (
-        <p role="status" className="family-notice">
+        <p role="status" className="family-notice alert alert-soft alert-success">
           {actionNotice}
         </p>
       )}
       {totals.review > 0 && (
-        <aside className="movement-review">
+        <aside className="movement-review alert alert-soft alert-warning">
           <span>
             <strong>{totals.review} a conferir</strong>
             <small>Linhas de extratos importados, ainda fora dos totais.</small>
@@ -351,7 +351,7 @@ export function MovementsPanel({
           <Button
             type="button"
             variant="primary"
-            className="movement-add"
+            className="movement-add btn-circle"
             disabled={reader}
             onClick={onRecord}
             aria-label="Registrar movimento"
@@ -374,6 +374,9 @@ export function MovementsPanel({
               <Button
                 key={value}
                 type="button"
+                size="sm"
+                variant={filter === value ? "primary" : "quiet"}
+                className="rounded-full"
                 aria-pressed={filter === value}
                 onClick={() => {
                   setFilter(value);
@@ -411,7 +414,7 @@ export function MovementsPanel({
         </span>
       </div>
       {filtered.length === 0 && (
-        <section className="family-card movement-empty">
+        <section className="family-card movement-empty rounded-box border border-base-300 bg-base-100">
           <FamilyIcon name="movements" />
           <h3>Nenhum movimento por aqui</h3>
           <p>
@@ -497,7 +500,9 @@ export function MovementsPanel({
               return (
                 <div className="movement-row" key={row.id}>
                   <Collapsible
-                    className="movement-entry"
+                    // A lista do dia já tem borda e fundo: a linha não repete.
+                    className="movement-entry rounded-none border-0 bg-transparent"
+                    arrow={false}
                     summary={
                       <>
                         <span

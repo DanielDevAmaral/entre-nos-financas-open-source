@@ -26,7 +26,7 @@ export function FamilyAdministration() {
   const { busy, error, notice, run } = useAsyncAction();
   return (
     <section
-      className="family-card family-administration"
+      className="family-card rounded-box border border-base-300 bg-base-100 family-administration"
       aria-label="Administração de famílias"
     >
       <h2>Famílias que você administra</h2>
@@ -144,8 +144,8 @@ export function FamilyAdministration() {
           </Button>
         </form>
       </Collapsible>
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert" className="alert alert-soft alert-error">{error}</p>}
+      {notice && <p role="status" className="alert alert-soft alert-info">{notice}</p>}
     </section>
   );
 }

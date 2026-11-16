@@ -69,7 +69,7 @@ export function SinceDialog({
           />
         </label>
         {showError && (
-          <p className="family-error" id="since-error" role="alert">
+          <p className="family-error text-error text-sm" id="since-error" role="alert">
             {error}
           </p>
         )}

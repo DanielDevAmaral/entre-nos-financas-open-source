@@ -1,6 +1,6 @@
 "use client";
 import type { HTMLAttributes, ReactNode } from "react";
-import { cx, toneAttr, type Toned } from "./shared";
+import { cx, daisyTone, toneAttr, type Toned } from "./shared";
 
 type StatusChipProps = Omit<HTMLAttributes<HTMLSpanElement>, "children"> &
   Toned & {
@@ -25,7 +25,13 @@ export function StatusChip({
   className,
   ...rest
 }: StatusChipProps) {
-  const classes = cx("ds-chip", ghost && "ghost", className);
+  const color = tone ? daisyTone[tone] : null;
+  const classes = cx(
+    "ds-chip badge gap-1.5",
+    ghost ? "ghost badge-outline" : "badge-soft",
+    color && `badge-${color}`,
+    className,
+  );
   return (
     <span {...rest} className={classes} {...toneAttr(tone)}>
       {icon != null ? icon : <span className="ds-dot" />}

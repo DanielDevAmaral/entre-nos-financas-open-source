@@ -11,13 +11,15 @@ type DisclosureProps = {
 
 /**
  * Bloco colapsável nativo (details/summary): acessível de graça, sem estado
- * controlado. A setinha ↓/↑ e o estilo vêm do family.css.
+ * controlado. Usa o `collapse` do daisyUI no details; a setinha ↓/↑ (texto) e
+ * o estilo do gatilho continuam no family.css, por isso sem `collapse-arrow`.
  */
 export function Disclosure({ summary, open, children }: DisclosureProps) {
   return (
-    <details className="ds-disc" open={open}>
-      <summary>{summary}</summary>
-      {children}
+    <details className="ds-disc collapse" open={open}>
+      {/* collapse-title tem altura/padding grandes: zerados pra manter o gatilho compacto. */}
+      <summary className="collapse-title min-h-0 px-0 py-1.5">{summary}</summary>
+      <div className="collapse-content p-0">{children}</div>
     </details>
   );
 }

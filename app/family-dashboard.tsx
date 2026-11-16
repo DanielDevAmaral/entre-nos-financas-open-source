@@ -100,17 +100,18 @@ export function SpendingPie({
     : [];
   return (
     <section
-      className="family-spending"
+      className="family-spending rounded-box border border-base-300 bg-base-100 p-5"
       aria-labelledby="family-spending-title"
     >
       <h2 id="family-spending-title">Gastos por categoria</h2>
       <div
-        className="category-chart-tabs"
+        className="category-chart-tabs tabs tabs-box flex"
         role="group"
         aria-label="Origem dos valores do gráfico"
       >
         <button
           type="button"
+          className={"tab flex-1" + (mode === "registered" ? " tab-active" : "")}
           aria-pressed={mode === "registered"}
           onClick={() => {
             setMode("registered");
@@ -121,6 +122,7 @@ export function SpendingPie({
         </button>
         <button
           type="button"
+          className={"tab flex-1" + (mode === "planned" ? " tab-active" : "")}
           aria-pressed={mode === "planned"}
           onClick={() => {
             setMode("planned");
@@ -166,7 +168,7 @@ export function SpendingPie({
               <li key={r.id}>
                 <button
                   type="button"
-                  className="category-legend-button"
+                  className="category-legend-button btn btn-ghost h-auto"
                   aria-pressed={selected === r.id}
                   onClick={() => setSelected(selected === r.id ? null : r.id)}
                 >
@@ -212,7 +214,7 @@ export function SpendingPie({
               </li>
             ))}
           </ul>
-          <button type="button" onClick={() => setSelected(null)}>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSelected(null)}>
             Fechar detalhes da categoria
           </button>
         </div>

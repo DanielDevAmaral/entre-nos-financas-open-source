@@ -99,7 +99,7 @@ export function DecideStep({
             )}
           </div>
           {error && (
-            <p className="cop-err" role="alert">
+            <p className="cop-err alert alert-soft alert-error" role="alert">
               {error}
             </p>
           )}

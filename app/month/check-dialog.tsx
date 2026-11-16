@@ -109,7 +109,7 @@ export function CheckDialog({
             Atualiza o acompanhamento do mês sem repetir os movimentos
             bancários. Uma coincidência de valor é sugestão, não confirmação.
           </p>
-          <button className="primary" disabled={busy}>
+          <button className="primary btn btn-primary" disabled={busy}>
             {busy ? "Salvando…" : "Atualizar compromisso"}
           </button>
         </form>

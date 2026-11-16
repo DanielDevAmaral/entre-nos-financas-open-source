@@ -35,7 +35,13 @@ export function Panel({ title, meta, metaDot, flush, children }: PanelProps) {
       </div>
     ) : null;
   return (
-    <section className={flush ? "ds-panel flush" : "ds-panel"}>
+    <section
+      className={
+        flush
+          ? "ds-panel flush"
+          : "ds-panel rounded-box border border-base-300 bg-base-100 p-5 shadow-sm"
+      }
+    >
       {head}
       {children}
     </section>

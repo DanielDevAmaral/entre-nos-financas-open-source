@@ -489,7 +489,7 @@ export function HelpPanel({
     <section className="family-chat" aria-label="Conversa com Judite">
       <header className="chat-toolbar">
         <Button
-          className="chat-mode"
+          className="chat-mode h-auto min-h-12 py-2"
           aria-expanded={settings}
           onClick={() => setSettings((s) => !s)}
         >
@@ -527,7 +527,7 @@ export function HelpPanel({
         </Button>
       </header>
       {historyOpen && !hidden && (
-        <section className="chat-history" aria-label="Suas conversas salvas">
+        <section className="chat-history rounded-box border border-base-300 bg-base-100" aria-label="Suas conversas salvas">
           <div className="family-section">
             <h2>Suas conversas</h2>
             <Button
@@ -641,7 +641,7 @@ export function HelpPanel({
               </Button>
             )}
             {loading && (
-              <p className="chat-loading" role="status">
+              <p className="chat-loading alert alert-soft alert-info" role="status">
                 Carregando conversa…
               </p>
             )}
@@ -684,20 +684,20 @@ export function HelpPanel({
             )}
             {messages.map((m) => (
               <article
-                className={`chat-message chat-${m.role}`}
+                className={`chat-message chat-${m.role} chat ${m.role === "user" ? "chat-end" : "chat-start"}`}
                 key={m.id}
                 aria-label={m.role === "user" ? "Você" : "Judite"}
               >
                 {m.role === "assistant" && (
-                  <span className="chat-avatar" aria-hidden="true">
+                  <span className="chat-avatar chat-image avatar" aria-hidden="true">
                     ✧
                   </span>
                 )}
-                <div className="chat-message-body">
+                <div className={`chat-message-body chat-bubble ${m.role === "user" ? "chat-bubble-primary" : "bg-base-200 text-base-content"}`}>
                   <MessageText text={m.text} />
                   {m.action && (
                     <section
-                      className="chat-action"
+                      className="chat-action rounded-box border border-base-300 bg-base-100 text-base-content"
                       aria-label="Prévia da alteração"
                     >
                       <small>
@@ -771,7 +771,7 @@ export function HelpPanel({
               </article>
             ))}
             {busy && (
-              <div className="chat-thinking" role="status">
+              <div className="chat-thinking alert alert-soft alert-info" role="status">
                 <span aria-hidden="true">✧</span> Pensando no seu pedido…
               </div>
             )}
@@ -789,7 +789,7 @@ export function HelpPanel({
               </p>
             )}
             {error && (
-              <p className="family-error" role="alert">
+              <p className="family-error alert alert-soft alert-error" role="alert">
                 {error}{" "}
                 {conversation && (
                   <Button

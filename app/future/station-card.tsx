@@ -1,5 +1,6 @@
 "use client";
 import { useId, useState } from "react";
+import { Collapsible } from "../collapsible.tsx";
 import { monthLong } from "../../src/domain/future-months.ts";
 import { formatCents, maskMoney, toReais } from "../lib/cents.ts";
 import { CalcList, DisclosureButton, Icon } from "../ds/index.ts";
@@ -41,17 +42,20 @@ export function StationCard({ index }: { index: number }) {
         <ul className="fut-station-marks">
           {marks.map((m) => (
             <li key={m.id} className="fut-station-mark" data-missed={m.missed || undefined}>
-              <details>
-                <summary>
-                  <Icon name="flag" size={16} />
-                  <span>{maskMoney(m.title, f.hidden)}</span>
-                </summary>
+              <Collapsible
+                summary={
+                  <>
+                    <Icon name="flag" size={16} />
+                    <span>{maskMoney(m.title, f.hidden)}</span>
+                  </>
+                }
+              >
                 <ul className="fut-station-why">
                   {m.why.map((w) => (
                     <li key={w}>{maskMoney(w, f.hidden)}</li>
                   ))}
                 </ul>
-              </details>
+              </Collapsible>
             </li>
           ))}
         </ul>

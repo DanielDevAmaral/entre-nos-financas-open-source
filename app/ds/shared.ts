@@ -25,4 +25,13 @@ export function toneAttr(tone?: Tone): { "data-tone"?: Tone } {
   return tone ? { "data-tone": tone } : {};
 }
 
+/** Tom do DS -> sufixo de cor do daisyUI (badge-*, alert-*, ...). */
+export const daisyTone: Record<Tone, string | null> = {
+  ok: "success",
+  warn: "warning",
+  danger: "error",
+  accent: "accent",
+  neutral: null,
+};
+
 export type { ReactNode };

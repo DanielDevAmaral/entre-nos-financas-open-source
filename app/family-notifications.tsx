@@ -148,7 +148,7 @@ export function NotificationsPanel() {
   }
   return (
     <section
-      className="family-card notification-settings"
+      className="family-card rounded-box border border-base-300 bg-base-100 notification-settings"
       aria-label="Configurar notificações"
     >
       <h2>Notificações</h2>
@@ -157,17 +157,17 @@ export function NotificationsPanel() {
         valores ficam protegidos dentro do app.
       </p>
       {error && (
-        <p className="family-error" role="alert">
+        <p className="family-error alert alert-soft alert-error" role="alert">
           {error}
         </p>
       )}
       {notice && (
-        <p className="family-notice" role="status">
+        <p className="family-notice alert alert-soft alert-info" role="status">
           {notice}
         </p>
       )}
       {device && (
-        <div className="notification-device" role="status">
+        <div className="notification-device alert alert-soft alert-info" role="status">
           <strong>{device.platform} · este aparelho</strong>
           <p>
             {device.needsInstall
@@ -204,7 +204,7 @@ export function NotificationsPanel() {
         </p>
       )}
       {config && !config.schedulerReady && (
-        <p role="status" className="family-notice">
+        <p role="status" className="family-notice alert alert-soft alert-info">
           O agendamento diário precisa ser ativado pelo administrador. Você já
           pode ativar este aparelho e testar a entrega.
         </p>

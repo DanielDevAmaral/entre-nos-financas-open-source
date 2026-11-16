@@ -188,7 +188,7 @@ function ItemForm({
           Não gera um novo movimento.
         </p>
       )}
-      <button className="primary" disabled={busy || reader}>
+      <button className="primary btn btn-primary" disabled={busy || reader}>
         {busy ? "Salvando…" : "Salvar no nosso mês"}
       </button>
     </form>

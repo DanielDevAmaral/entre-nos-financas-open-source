@@ -1,5 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
+import { Collapsible } from "../collapsible.tsx";
 import { monthLong, type Decision } from "../../src/domain/future-months.ts";
 import { Button, DiffList, DisclosureButton, Icon, Segmented, type IconName } from "../ds/index.ts";
 import { cx } from "../ds/shared.ts";
@@ -85,11 +86,10 @@ export function Simulator() {
                       <p className="fut-sim-sug-what">
                         Testa: {maskMoney(d.action!.label.replace(/^Simular:?\s*/, ""), f.hidden)}
                       </p>
-                      <details className="fut-sim-sug-calc">
-                        <summary>Ver a conta</summary>
+                      <Collapsible className="fut-sim-sug-calc" summary="Ver a conta">
                         <p>{maskMoney(d.calc, f.hidden)}</p>
                         <p>{maskMoney(d.impact, f.hidden)}</p>
-                      </details>
+                      </Collapsible>
                     </div>
                     <Button variant="quiet" onClick={() => tryIt(d)} aria-label={`Testar: ${maskMoney(d.action!.label, f.hidden)}`}>
                       Testar
@@ -166,7 +166,7 @@ export function Simulator() {
               ) : null}
               <DiffList rows={diffRows(f.diff, f.hidden)} empty="Com essa mudança, nada muda no horizonte." />
               {confirming && f.canSave ? (
-                <p className="fut-sim-note" role="status">
+                <p className="fut-sim-note alert alert-soft alert-info" role="status">
                   Gravar os novos aportes a partir de {f.draftInput ? monthLong(f.draftInput.startMonth) : "agora"}? Os planos
                   anteriores ficam no histórico.
                 </p>
@@ -199,7 +199,7 @@ export function Simulator() {
                 ) : null}
               </div>
               {f.error ? (
-                <p role="alert" className="fut-sim-note">
+                <p role="alert" className="fut-sim-note alert alert-soft alert-error">
                   {f.error}
                 </p>
               ) : null}

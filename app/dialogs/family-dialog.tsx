@@ -2,7 +2,8 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 /**
- * Janela de diálogo do app (<dialog> nativo): título, botão fechar, bloqueio
+ * Janela de diálogo do app (<dialog> nativo com `modal` do daisyUI; a janela
+ * em si é o `modal-box`, que leva o family-dialog): título, botão fechar, bloqueio
  * de fechamento enquanto grava e erro da ação dentro da janela. Cada formulário
  * (item, conferência, mês, entrada, movimento) usa esta mesma janela.
  */
@@ -33,7 +34,7 @@ export function FamilyDialog({
   return (
     <dialog
       ref={dialog}
-      className="family-dialog"
+      className="modal modal-middle"
       onCancel={(event) => {
         if (busy) event.preventDefault();
         else onClose();
@@ -42,7 +43,10 @@ export function FamilyDialog({
       aria-labelledby={titleId}
     >
       {open && (
-        <>
+        // family-dialog vai no modal-box: o dialog agora cobre a tela inteira
+        // (é o fundo), então borda/raio/rolagem do CSS antigo ficam na janela.
+        // Padding e altura máxima seguem os valores antigos (sticky do título).
+        <div className="family-dialog modal-box p-[22px] max-[430px]:p-[18px] max-h-[calc(var(--chat-viewport-height,100dvh)-env(safe-area-inset-top)-env(safe-area-inset-bottom)-24px)]">
           <div className="family-section">
             <h2 id={titleId}>{title}</h2>
             <button aria-label="Fechar" disabled={busy} onClick={onClose}>
@@ -55,7 +59,7 @@ export function FamilyDialog({
               {error}
             </p>
           )}
-        </>
+        </div>
       )}
     </dialog>
   );

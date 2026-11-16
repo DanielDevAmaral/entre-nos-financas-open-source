@@ -94,7 +94,7 @@ export function GoalCard({
               </span>
             </div>
             {message && (
-              <p className="ds-caption" role="status">
+              <p className="ds-caption alert alert-soft alert-info" role="status">
                 {message}
               </p>
             )}

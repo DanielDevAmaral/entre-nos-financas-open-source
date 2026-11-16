@@ -95,11 +95,13 @@ export function StatBanner({
   const top = (
     <>
       <div className="ds-stat-top">
-        <span className="ds-eyebrow">{eyebrow ?? ""}</span>
+        <span className={cx("ds-eyebrow", !inverted && "stat-title whitespace-normal")}>
+          {eyebrow ?? ""}
+        </span>
         {trailing}
       </div>
       <div className={cx("ds-value", title && "title", neg && "is-neg")}>{value}</div>
-      {caption != null ? <p className="ds-caption">{caption}</p> : null}
+      {caption != null ? <p className={cx("ds-caption", !inverted && "stat-desc whitespace-normal")}>{caption}</p> : null}
       {rail != null ? <ProgressRail pct={rail} tone={railTone} /> : null}
       {children ? <div className="ds-stat-slot">{children}</div> : null}
     </>

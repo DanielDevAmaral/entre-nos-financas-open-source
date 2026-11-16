@@ -113,7 +113,7 @@ export function CategoryPicker({
         ))}
       </div>
       {!expanded && categories.length > 8 && (
-        <button type="button" onClick={() => setExpanded(true)}>
+        <button className="btn btn-sm btn-soft" type="button" onClick={() => setExpanded(true)}>
           Ver todas as categorias
         </button>
       )}

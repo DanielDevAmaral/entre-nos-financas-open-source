@@ -1,6 +1,6 @@
 "use client";
 import { useRef } from "react";
-import type { CSSProperties, KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 import { cx } from "./shared";
 
 /**
@@ -47,15 +47,14 @@ export function Segmented<T extends string | number>({
       ref={ref}
       role="radiogroup"
       aria-label={label}
-      className={cx("ds-reset", "ds-seg", size === "sm" && "is-sm")}
-      style={{ "--n": count, "--i": Math.max(0, idx) } as CSSProperties}
+      className={cx("tabs tabs-box w-fit", size === "sm" && "tabs-sm")}
       onKeyDown={onKeyDown}
     >
-      {idx >= 0 ? <span className="ds-seg-thumb" aria-hidden /> : null}
       {options.map((o, i) => (
         <button
           key={String(o.value)}
           type="button"
+          className={cx("tab", i === idx && "tab-active")}
           role="radio"
           aria-checked={i === idx}
           tabIndex={i === idx || (idx < 0 && i === 0) ? 0 : -1}

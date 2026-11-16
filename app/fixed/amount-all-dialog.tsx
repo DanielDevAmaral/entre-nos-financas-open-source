@@ -63,7 +63,7 @@ export function AmountAllDialog({
           />
         </label>
         {showError && (
-          <p className="family-error" id="amount-all-error" role="alert">
+          <p className="family-error text-error text-sm" id="amount-all-error" role="alert">
             {amount.error}
           </p>
         )}

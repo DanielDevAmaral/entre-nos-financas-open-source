@@ -129,7 +129,7 @@ export function BudgetFormDialog({
             ))}
           </select>
         </label>
-        <p className="budget-valid" role="status">
+        <p className="budget-valid text-success" role="status">
           {validFromText(draft.from, month, card ? fmt(card.ceiling) : null)}
         </p>
         <p className="fine">

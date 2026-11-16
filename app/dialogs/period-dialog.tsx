@@ -13,7 +13,7 @@ export function PeriodChip({
   const title = monthTitle(month);
   return (
     <button
-      className="family-period-chip"
+      className="family-period-chip btn btn-sm btn-soft rounded-full"
       aria-label={`Escolher mês: ${title}`}
       onClick={onClick}
     >
@@ -46,6 +46,7 @@ export function PeriodDialog({
       <div className="family-period-options">
         <div className="family-period-step">
           <button
+            className="btn btn-ghost btn-sm btn-circle"
             aria-label="Mês anterior"
             onClick={() => setMonth(moveMonth(month, -1))}
           >
@@ -53,6 +54,7 @@ export function PeriodDialog({
           </button>
           <strong>{monthTitle(month)}</strong>
           <button
+            className="btn btn-ghost btn-sm btn-circle"
             aria-label="Próximo mês"
             onClick={() => setMonth(moveMonth(month, 1))}
           >
@@ -73,10 +75,11 @@ export function PeriodDialog({
             }}
           />
         </label>
-        <button className="primary" onClick={onClose}>
+        <button className="primary btn btn-primary" onClick={onClose}>
           Ver este mês
         </button>
         <button
+          className="btn btn-soft"
           onClick={() => {
             setMonth(currentMonth());
             onClose();

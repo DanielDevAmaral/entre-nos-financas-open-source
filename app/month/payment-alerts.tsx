@@ -27,12 +27,12 @@ export function PaymentAlerts({
 }) {
   return (
     <section
-      className="family-card payment-alerts"
+      className="family-card payment-alerts rounded-box border border-base-300 bg-base-100"
       aria-label="Alarmes e vencimentos"
     >
       <div className="family-section">
         <h2>Alarmes e vencimentos</h2>
-        <button type="button" onClick={onConfigureAlarms}>
+        <button type="button" className="btn btn-soft btn-sm" onClick={onConfigureAlarms}>
           Configurar alarmes
         </button>
       </div>
@@ -113,8 +113,8 @@ export function PaymentAlerts({
         </p>
       )}
       {!!reminders.missingDates.length && (
-        <details>
-          <summary>
+        <details className="collapse collapse-arrow border border-base-300">
+          <summary className="collapse-title flex items-center gap-2">
             {reminders.missingDates.length} conta(s) sem vencimento — definir
             para receber alarmes
           </summary>

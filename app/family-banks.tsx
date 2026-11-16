@@ -105,7 +105,7 @@ export function BankPanel({
         : formatted(value, "BRL");
   return (
     <section
-      className="family-card family-banks"
+      className="family-card rounded-box border border-base-300 bg-base-100 family-banks"
       id="family-banks"
       aria-labelledby="family-banks-title"
     >
@@ -115,17 +115,17 @@ export function BankPanel({
         dinheiro no banco.
       </p>
       {error && (
-        <p role="alert" className="family-error">
+        <p role="alert" className="family-error alert alert-soft alert-error">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="family-notice">
+        <p role="status" className="family-notice alert alert-soft alert-info">
           {notice}
         </p>
       )}
       {!data ? (
-        <button
+        <button className="btn btn-sm btn-soft"
           disabled={busy}
           onClick={() => void load().catch((e) => setError(e.message))}
         >
@@ -163,7 +163,7 @@ export function BankPanel({
                     "Conferir",
                   ].map((label, index) => (
                     <li key={label}>
-                      <button
+                      <button className="btn btn-sm btn-soft"
                         type="button"
                         aria-current={step === index + 1 ? "step" : undefined}
                         disabled={busy}
@@ -310,7 +310,7 @@ export function BankPanel({
                       </Collapsible>
                     )}
                     {data.hasCredentials && (
-                      <button
+                      <button className="btn btn-sm btn-soft"
                         type="button"
                         disabled={busy}
                         onClick={() => setGuideStep(3)}
@@ -350,7 +350,7 @@ export function BankPanel({
                       existente.
                     </p>
                     {!data.hasCredentials && (
-                      <p role="status">
+                      <p role="status" className="alert alert-soft alert-info">
                         Primeiro proteja seu acesso na etapa 2.
                       </p>
                     )}
@@ -438,12 +438,12 @@ export function BankPanel({
                       outra vez.
                     </p>
                     {unmapped.length > 0 ? (
-                      <p role="status">
+                      <p role="status" className="alert alert-soft alert-info">
                         Faltam {unmapped.length} contas ou cartões seus para
                         vincular.
                       </p>
                     ) : (
-                      <p role="status">
+                      <p role="status" className="alert alert-soft alert-info">
                         {ownConnections.length
                           ? ownAccounts.length
                             ? "Suas contas disponíveis em reais estão vinculadas."
@@ -566,7 +566,7 @@ export function BankPanel({
                 </p>
               )}
               {c.error_code && (
-                <p className="family-error">
+                <p className="family-error alert alert-soft alert-error">
                   A leitura precisa de atenção. Confira a autorização no Meu
                   Pluggy e tente novamente. Seus registros foram preservados.
                 </p>
@@ -655,7 +655,7 @@ export function BankPanel({
                               defaultValue={a.label}
                             />
                           </Field>
-                          <button disabled={busy}>Vincular esta conta</button>
+                          <button className="btn btn-sm btn-primary" disabled={busy}>Vincular esta conta</button>
                         </form>
                       )
                     )}
@@ -663,7 +663,7 @@ export function BankPanel({
                 ))}
               {c.own && !reader && (
                 <div className="family-actions">
-                  <button
+                  <button className="btn btn-sm btn-soft"
                     disabled={busy || !c.enabled || !data.storageReady}
                     onClick={() =>
                       void work(async () => {
@@ -680,7 +680,7 @@ export function BankPanel({
                   >
                     Ler atualização disponível
                   </button>
-                  <button
+                  <button className="btn btn-sm btn-soft"
                     disabled={busy}
                     onClick={() =>
                       void work(
@@ -732,7 +732,7 @@ export function BankPanel({
                 receitas. Feriados e diferenças de valor precisam de revisão.
               </p>
               {!reader && (
-                <button
+                <button className="btn btn-sm btn-soft"
                   disabled={busy}
                   onClick={() =>
                     void work(
@@ -787,7 +787,7 @@ function RenewBank({
         parecidos não comprovam que são a mesma conta.
       </p>
       {error && (
-        <p role="alert" className="family-error">
+        <p role="alert" className="family-error alert alert-soft alert-error">
           {error}
         </p>
       )}
@@ -820,7 +820,7 @@ function RenewBank({
               spellCheck={false}
             />
           </Field>
-          <button disabled={busy || working || !ready}>
+          <button className="btn btn-sm btn-primary" disabled={busy || working || !ready}>
             Conferir nova autorização
           </button>
         </form>
@@ -886,7 +886,7 @@ function RenewBank({
           <Button type="submit" variant="primary" disabled={busy || working}>
             Confirmar renovação dos vínculos
           </Button>
-          <button
+          <button className="btn btn-sm btn-soft"
             type="button"
             disabled={working}
             onClick={() => setPreview(null)}

@@ -25,7 +25,11 @@ export function IconButton({
   return (
     <button
       type="button"
-      className={cx("ds-reset", "ds-iconbtn", size === "sm" && "is-sm")}
+      className={cx(
+        "ds-reset ds-iconbtn btn btn-ghost btn-circle",
+        size === "sm" && "is-sm btn-sm",
+        pressed && "btn-active",
+      )}
       aria-label={label}
       aria-pressed={pressed}
       disabled={disabled}

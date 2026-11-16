@@ -154,7 +154,7 @@ export function MovementForm({
           dinheiro não cria renda nem consumo.
         </p>
       )}
-      <button className="primary" disabled={busy}>
+      <button className="primary btn btn-primary" disabled={busy}>
         {busy ? "Salvando…" : "Registrar para nós dois"}
       </button>
     </form>

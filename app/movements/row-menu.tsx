@@ -41,7 +41,7 @@ export function RowMenu({
     <div className="row-menu" ref={root}>
       <button
         type="button"
-        className="row-menu-trigger"
+        className="row-menu-trigger btn btn-ghost btn-sm btn-circle"
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -50,7 +50,7 @@ export function RowMenu({
         <span aria-hidden="true">⋯</span>
       </button>
       {open && (
-        <ul className="row-menu-list" role="menu">
+        <ul className="row-menu-list menu bg-base-100 rounded-box border border-base-300 shadow-md" role="menu">
           {items.map((item) => (
             <li key={item.label} role="none">
               <button

@@ -116,7 +116,7 @@ export function MoveMonthDialog({
               </label>
             )}
             {problem && (
-              <p className="family-error" role="alert">
+              <p className="family-error alert alert-soft alert-error" role="alert">
                 {problem}
               </p>
             )}

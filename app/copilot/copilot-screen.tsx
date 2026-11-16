@@ -36,7 +36,7 @@ export function CopilotScreen({
     <div className="ds-list ds-stagger cop-screen">
       <Stepper label="Copiloto" caption={`Hoje, ${ddmm(today)}`} canPrev={false} canNext={false} />
       {error && (
-        <p role="alert" className="ds-caption">
+        <p role="alert" className="ds-caption alert alert-soft alert-error">
           {error}{" "}
           <Button variant="text" onClick={() => void reload()}>
             Tentar novamente
@@ -44,7 +44,7 @@ export function CopilotScreen({
         </p>
       )}
       {!goals && !error && (
-        <p role="status" className="ds-caption">
+        <p role="status" className="ds-caption alert alert-soft alert-info">
           Carregando suas reservas…
         </p>
       )}

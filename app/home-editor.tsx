@@ -151,7 +151,7 @@ export function HomeLayout({
     >
       {editing && (
         <div
-          className="home-edit-toolbar"
+          className="home-edit-toolbar rounded-box border border-base-300 bg-base-100"
           role="region"
           aria-label="Editar tela principal"
         >
@@ -179,7 +179,7 @@ export function HomeLayout({
               Concluir
             </Button>
           </div>
-          {message && <p role="alert">{message}</p>}
+          {message && <p role="alert" className="alert alert-soft alert-error">{message}</p>}
         </div>
       )}
       {visible.map((id, index) => {
@@ -333,7 +333,7 @@ export function HomeLayout({
         </Collapsible>
       )}
       {!editing && visible.length === 0 && (
-        <p className="family-card">
+        <p className="family-card rounded-box border border-base-300 bg-base-100 p-5">
           Sua tela está vazia. Toque no + e em “Editar tela” para adicionar
           cards.
         </p>
