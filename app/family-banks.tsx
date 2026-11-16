@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
+import { useAsyncAction } from "./use-async-action";
 import type { readBanks, renewBank } from "../src/server/banks.ts";
 import { pluggyItemId, bankSetupStage } from "../src/domain/bank-onboarding.ts";
 import { formatted, brDate } from "../src/domain/format.ts";
@@ -43,10 +44,10 @@ export function BankPanel({
   refresh: () => Promise<void>;
 }) {
   const [data, setData] = useState<Banks | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [notice, setNotice] = useState(""),
     [guideStep, setGuideStep] = useState<number | null>(null);
+  const { busy, error, notice, setError, setNotice, run } = useAsyncAction({
+    fallbackError: "Tente novamente.",
+  });
   const load = async () => setData(await api<Banks>("banks"));
   useEffect(() => {
     let ended = false;
@@ -65,25 +66,23 @@ export function BankPanel({
       window.removeEventListener("family-banks-updated", update);
     };
   }, []);
-  async function work(
+  function work(
     action: () => Promise<unknown>,
     message: string,
     financial = false,
   ) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await action();
-      await load();
-      if (financial) await refresh();
-      setNotice(message);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Tente novamente.");
-    } finally {
-      setBusy(false);
-    }
+    return run(
+      async () => {
+        await action();
+      },
+      async () => {
+        // Pós-sucesso: recarrega a lista e, se financeiro, os totais. Se algum
+        // falhar, o run() degrada suave (loga no console) e mantém o sucesso.
+        await load();
+        if (financial) await refresh();
+        setNotice(message);
+      },
+    );
   }
   const step = guideStep ?? (data ? bankSetupStage(data) : 1);
   const ownConnections =
@@ -704,12 +703,12 @@ export function BankPanel({
                   connection={c.id}
                   busy={busy}
                   ready={data.storageReady}
-                  completed={() =>
-                    work(
+                  completed={async () => {
+                    await work(
                       async () => {},
                       "Autorização renovada, mantendo as mesmas contas. Leia os movimentos e confira possíveis duplicidades.",
-                    )
-                  }
+                    );
+                  }}
                 />
               )}
             </article>
