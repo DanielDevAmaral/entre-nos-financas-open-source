@@ -179,7 +179,7 @@ export function cardBars(
       note(key, named.has(name) ? name : "Outras categorias", "categoria");
       return key;
     }
-    note(p.kind, p.kind === "estimado" ? "Gastos estimados" : "Valor informado pelo banco", p.kind);
+    note(p.kind, p.kind === "estimado" ? "Outras compras" : "Valor informado pelo banco", p.kind);
     return p.kind;
   };
   const cents = rows.map(() => new Map<string, bigint>());

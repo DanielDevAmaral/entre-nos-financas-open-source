@@ -275,7 +275,7 @@ function cardParts(card: CardFuture, month: string): { total: bigint; parts: Car
   if (rest > 0n)
     parts.push({
       key: `${card.card}:${month}:resto`,
-      label: bill && (bill.source === "banco" || bill.source === "manual") ? `Valor informado · ${card.name}` : "Gastos estimados",
+      label: bill && (bill.source === "banco" || bill.source === "manual") ? `Valor informado · ${card.name}` : "Outras compras",
       cents: rest,
       kind: bill && (bill.source === "banco" || bill.source === "manual") ? "fatura" : "estimado",
     });

@@ -101,7 +101,7 @@ test("cardBars: totais por coluna 1.300 (dez), 1.850 (jan) e 880 (jul/27)", () =
   assert.equal(bars.columns[0], "dez");
   assert.equal(bars.columnLabels[1], "janeiro de 2027: fatura de R$ 1.850");
   // Sem categoria nas compras do exemplo: parcelas e recorrentes ficam juntos.
-  assert.deepEqual(bars.layers.map((l) => l.label), ["Sem categoria", "Gastos estimados"]);
+  assert.deepEqual(bars.layers.map((l) => l.label), ["Sem categoria", "Outras compras"]);
   assert.equal(bars.layers[1].estimate, true);
   assert.equal(bars.values[0].length, bars.layers.length);
   // Óculos termina em fev/27: a fatura cai R$ 160 em mar/27 (índice 3); Geladeira em jun/27: cai R$ 260 em jul/27.
