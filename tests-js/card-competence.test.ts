@@ -319,3 +319,16 @@ test("não altera a entrada nem a data original", () => {
   assert.deepEqual(input, before);
   assert.equal(input.transactionDate, "2026-10-25");
 });
+
+test("parcela de compra anterior ao primeiro ciclo conhecido cai pela data da cobrança", () => {
+  // Seguro em 12x comprado em 09/06, ciclo (fecha 16, vence 26) só conhecido
+  // desde 17/10: o banco lista cada parcela no dia 16 de cada mês.
+  const late: CycleVersion = { ...C1, closing_day: 16, due_day: 26, due_month_offset: 0, valid_from: "2026-10-17", valid_until: null, first_due_month: "2026-11" };
+  const at = (date: string, k: number) =>
+    cardCompetence({ transactionDate: date, purchaseDate: "2026-06-09", installment: { number: k, total: 12 }, cycles: [late] });
+  assert.equal(at("2026-11-16", 6).month, "2026-11");
+  assert.equal(at("2027-05-16", 12).month, "2027-05");
+  assert.equal(at("2027-05-16", 12).source, "installment_cycle");
+  // Sem data de cobrança diferente da compra, continua sem competência.
+  assert.equal(at("2026-06-09", 6).month, null);
+});

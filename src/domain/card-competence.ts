@@ -157,10 +157,27 @@ export function cardCompetence(input: CompetenceInput): Competence {
   const purchase = input.purchaseDate ?? null;
   // A data de lançamento de uma parcela não indica a compra: sem a data da
   // compra, a parcela só tem competência por fatura explícita.
-  const inference: Inference =
+  let inference: Inference =
     shift > 0 && !purchase
       ? { failure: "Parcela sem data da compra nem fatura identificada." }
       : inferFromCycle(purchase ?? input.transactionDate, shift, input.cycles);
+  let byCharge = false;
+  // Compra anterior ao primeiro ciclo conhecido (ex.: seguro em 12x comprado
+  // antes do cadastro do fechamento): o banco lista cada parcela na data da
+  // cobrança, então ela cai na fatura do ciclo vigente nessa data.
+  if (
+    !("month" in inference) &&
+    shift > 0 &&
+    purchase &&
+    input.transactionDate !== purchase &&
+    !versionAt(input.cycles, purchase)
+  ) {
+    const charged = inferFromCycle(input.transactionDate, 0, input.cycles);
+    if ("month" in charged) {
+      inference = charged;
+      byCharge = true;
+    }
+  }
   const inferred = "month" in inference ? inference : null;
   const explicit = input.billDueDate
     ? { source: "bill" as const, date: input.billDueDate }
@@ -188,8 +205,9 @@ export function cardCompetence(input: CompetenceInput): Competence {
       month: inferred.month,
       dueDate: inferred.dueDate,
       source: shift > 0 ? "installment_cycle" : "cycle",
-      reason:
-        shift > 0
+      reason: byCharge
+        ? "Parcela pelo ciclo vigente na data da cobrança (compra antes do ciclo conhecido)."
+        : shift > 0
           ? "Parcela pelo ciclo vigente na data da compra."
           : "Ciclo vigente na data da compra.",
       conflict: null,
