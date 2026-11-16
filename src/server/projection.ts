@@ -441,7 +441,7 @@ async function readProjectionRaw(
     const [items, bills, scheduled, receipts] = await Promise.all([
       readItems(tx, user.familyId, months),
       readBills(tx, user.familyId, competence, months, copilot),
-      readScheduled(tx, user.familyId, snapshot.snapshotDate),
+      readScheduled(tx, user.familyId, snapshot.snapshotDate, today),
       readReceipts(tx, user.familyId, today),
     ]);
 

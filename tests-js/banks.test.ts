@@ -66,6 +66,21 @@ test("bank credentials use dedicated authenticated encryption bound to family an
   assert.throws(() =>
     normalizeObservation({ ...raw, accountId: randomUUID() }, account),
   );
+  // Compra internacional: vale o valor já convertido para a moeda da conta.
+  const usd = normalizeObservation(
+    { ...raw, currencyCode: "USD", amount: "20.00", amountInAccountCurrency: "112.35" },
+    account,
+  );
+  assert.deepEqual([usd.amount_cents, usd.currency], ["-11235", account.currencyCode]);
+  assert.equal(
+    normalizeObservation({ ...raw, currencyCode: "USD", amountInAccountCurrency: "112.3456" }, account).amount_cents,
+    "-11235",
+  );
+  // Sem conversão do banco, a moeda estrangeira segue (a leitura recusa a conta).
+  assert.equal(
+    normalizeObservation({ ...raw, currencyCode: "USD", amount: "20.00" }, account).currency,
+    "USD",
+  );
 });
 test("reader is fixed-origin, cursor-safe, bounded and has no upstream mutation except authentication", async () => {
   const item = randomUUID(),
@@ -422,7 +437,8 @@ test("family bank staging isolates secrets, requires account mapping and review,
     rowsA = [
       row("old", remoteA, -10.01),
       row("transfer-out", remoteA, -300, "DEBIT", "2026-10-06"),
-      { ...row("pending", remoteA, 10, "CREDIT"), status: "PENDING" },
+      // Agendado (data futura): PENDING com data passada já conta como confirmado.
+      { ...row("pending", remoteA, 10, "CREDIT", "2099-10-05"), status: "PENDING" },
     ];
     rowsB = [row("transfer-in", remoteB, 300, "CREDIT", "2026-10-06")];
     const read = async () => {

@@ -13,16 +13,21 @@ import type { Identity } from "./auth.ts";
 import { UserError } from "./imports.ts";
 import { saveIncomeRuleTx } from "./income-rules.ts";
 import { detectIncomeMatches, syncIncomeSeries } from "./income-sync.ts";
+import { effectiveProviderStatus, settledToday } from "./bank-settled.ts";
 export async function analyzeBanksTx(tx: Transaction, u: Identity) {
   await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [
     "bank-analysis:" + u.familyId,
   ]);
+  const today = settledToday();
   const bank = (
     await tx.query<Observation>(
       `SELECT b.*,transaction_date::text,amount_cents::text,a.kind AS account_kind,c.user_id AS owner_id FROM bank_transactions b JOIN accounts a ON a.id=b.local_account_id JOIN bank_accounts ba ON ba.id=b.bank_account_id JOIN bank_connections c ON c.id=ba.connection_id WHERE b.household_id=$1`,
       [u.familyId],
     )
-  ).rows;
+  ).rows.map((r) => ({
+    ...r,
+    provider_status: effectiveProviderStatus(r.provider_status, r.transaction_date, today),
+  }));
   const legs = (
     await tx.query<Evidence>(
       `SELECT e.id,e.description,e.transaction_date::text,l.account_id,l.currency,l.amount_cents::text,e.kind FROM economic_events e JOIN ledger_entries l ON l.event_id=e.id WHERE e.household_id=$1`,

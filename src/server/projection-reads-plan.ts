@@ -5,6 +5,7 @@ import type {
   ScheduledInput,
 } from "../domain/projection-cash.ts";
 import { includedInCashSql } from "./projection-reads.ts";
+import { scheduledSql, settledSql } from "./bank-settled.ts";
 import { loadSeriesContexts } from "./recurrence-match.ts";
 
 // F1a do Copiloto (leituras do plano): itens do plano, recebimentos previstos e
@@ -36,7 +37,7 @@ export async function readItems(
         CASE WHEN m.event_id IS NULL THEN NULL
           ELSE EXISTS(SELECT 1 FROM bank_transactions bt
             WHERE bt.household_id=m.household_id AND bt.event_id=m.event_id
-              AND bt.provider_status<>'PENDING') END AS event_covered
+              AND ${settledSql("bt")}) END AS event_covered
        FROM monthly_items m
        WHERE m.household_id=$1 AND NOT m.archived AND m.currency='BRL'
          AND to_char(m.month,'YYYY-MM')=ANY($2)`,
@@ -109,6 +110,7 @@ export async function readScheduled(
   tx: Transaction,
   familyId: string,
   snapshotDate: string | null,
+  today: string,
 ): Promise<ScheduledInput[]> {
   const rows = (
     await tx.query<{
@@ -121,8 +123,8 @@ export async function readScheduled(
        WHERE t.household_id=$1 AND ${includedInCashSql("a")} AND a.kind<>'card'
          AND t.status='pending' AND t.event_id IS NULL
          AND NOT t.changed AND NOT t.missing
-         AND t.provider_status='PENDING' AND t.amount_cents<0`,
-      [familyId],
+         AND ${scheduledSql("t", "$2::date")} AND t.amount_cents<0`,
+      [familyId, today],
     )
   ).rows;
   return rows.map((r) => ({

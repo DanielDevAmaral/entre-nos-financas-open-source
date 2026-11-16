@@ -2503,6 +2503,9 @@ dialog.guided-tour{position:fixed;inset:0;margin:0;padding:0;border:0;width:100v
 .movement-card-badge::before{content:"💳";font-size:9px}
 .movement-scheduled-badge{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:500;letter-spacing:.02em;color:var(--family-accent);background:var(--family-soft);border-radius:6px;padding:1px 6px}
 .movement-scheduled-badge::before{content:"⏳";font-size:9px}
+/* Lançamento ligado a uma conta fixa (série). */
+.movement-fixed-badge{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:10px;font-weight:600;letter-spacing:.02em;color:var(--family-text);background:var(--family-tint);border-radius:6px;padding:1px 6px;vertical-align:1px}
+.movement-fixed-badge::before{content:"↻";font-size:10px}
 /* Ações do movimento: botões de altura normal, hierarquia por cor/peso.
    Confirmar cheio (accent); Rejeitar discreto inline; sem caixões. Só tokens. */
 .movement-bank-actions{display:grid;gap:10px;margin-top:2px}
@@ -3330,3 +3333,8 @@ a.ds-row:focus-visible {
 .family-app .budget-reference .fine { margin: 0; }
 .family-app .budget-readonly { padding: 10px 12px; border-radius: var(--family-radius-sm); background: var(--family-soft); font-size: 14px; font-weight: 600; }
 .family-app .budget-valid { margin: 0; padding: 10px 12px; border-radius: var(--family-radius-sm); background: var(--family-tint); font-size: 13px; line-height: 1.5; }
+/* Composição do "Já gastou" em Movimentos: saiu da conta, agendado, no cartão. */
+.movement-spent-split{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:4px;font-size:11px;color:var(--family-muted)}
+.movement-spent-split li{display:flex;justify-content:space-between;gap:8px;min-width:0}
+.movement-spent-split li span{overflow-wrap:anywhere}
+.movement-spent-split b{font-weight:600;color:var(--family-text);white-space:nowrap}

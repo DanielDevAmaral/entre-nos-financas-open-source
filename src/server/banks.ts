@@ -12,6 +12,12 @@ import { accountFor, UserError } from "./imports.ts";
 import { createManualEventTx } from "./manual.ts";
 import { resolveCategory } from "./assisted.ts";
 import {
+  effectiveProviderStatus,
+  effectiveStatusSql,
+  settledSql,
+  settledToday,
+} from "./bank-settled.ts";
+import {
   PluggyReader,
   credentialsSchema,
   bankStorageReady,
@@ -709,7 +715,7 @@ export async function readBanks(
     ).rows;
     const rows = (
       await tx.query<BankTransaction>(
-        "SELECT b.id,b.bank_account_id,b.local_account_id,b.remote_id,b.provider_id,b.transaction_date::text,b.description,b.amount_cents::text,b.currency,b.provider_status,b.operation_type,b.status,b.event_id,b.version,b.changed,b.missing,b.latest_snapshot,b.analysis,a.name AS account_name,c.owner_label FROM bank_transactions b JOIN bank_accounts ba ON ba.id=b.bank_account_id JOIN bank_connections c ON c.id=ba.connection_id JOIN accounts a ON a.id=b.local_account_id WHERE b.household_id=$1 AND (b.status='pending' OR b.changed OR b.missing) AND ($3='' OR b.analysis->>'group'=$3) AND ($4::uuid IS NULL OR b.local_account_id=$4) ORDER BY b.transaction_date DESC,b.id LIMIT 31 OFFSET $2",
+        `SELECT b.id,b.bank_account_id,b.local_account_id,b.remote_id,b.provider_id,b.transaction_date::text,b.description,b.amount_cents::text,b.currency,${effectiveStatusSql("b")} AS provider_status,b.operation_type,b.status,b.event_id,b.version,b.changed,b.missing,b.latest_snapshot,b.analysis,a.name AS account_name,c.owner_label FROM bank_transactions b JOIN bank_accounts ba ON ba.id=b.bank_account_id JOIN bank_connections c ON c.id=ba.connection_id JOIN accounts a ON a.id=b.local_account_id WHERE b.household_id=$1 AND (b.status='pending' OR b.changed OR b.missing) AND ($3='' OR b.analysis->>'group'=$3) AND ($4::uuid IS NULL OR b.local_account_id=$4) ORDER BY b.transaction_date DESC,b.id LIMIT 31 OFFSET $2`,
         [u.familyId, offset, group, account || null],
       )
     ).rows;
@@ -796,6 +802,7 @@ export async function reviewBankTransaction(
       throw new UserError(
         "Esse movimento já está vinculado. Alterações posteriores do banco exigem conciliação; nenhum lançamento foi modificado.",
       );
+    let eventId: string | null = null;
     if (input.decision === "refresh") {
       if (!row.changed || !row.latest_snapshot || row.missing)
         throw new UserError("Não há uma nova versão disponível para revisar.");
@@ -831,7 +838,7 @@ export async function reviewBankTransaction(
         row.status !== "pending" ||
         row.changed ||
         row.missing ||
-        row.provider_status !== "POSTED"
+        effectiveProviderStatus(row.provider_status, row.transaction_date, settledToday()) !== "POSTED"
       )
         throw new UserError(
           "Aguarde a confirmação do banco e revise as alterações antes de registrar.",
@@ -1019,11 +1026,12 @@ export async function reviewBankTransaction(
           row.id,
         ],
       );
+      eventId = event;
     }
     await recordAudit(tx, u.familyId, u.userId, "bank.review", row.id, {
       decision: input.decision,
     });
-    return { ok: true };
+    return { ok: true, event_id: eventId };
   });
 }
 // Registra em lote APENAS os movimentos sem ambiguidade de um mês: a análise já
@@ -1048,7 +1056,7 @@ export async function reviewBankBatch(db: Database, u: Identity, raw: unknown) {
        FROM bank_transactions b
        JOIN accounts a ON a.id=b.local_account_id
        WHERE b.household_id=$1 AND b.status='pending'
-         AND NOT b.changed AND NOT b.missing AND b.provider_status='POSTED'
+         AND NOT b.changed AND NOT b.missing AND ${settledSql("b")}
          AND b.currency=$2
          AND to_char(b.transaction_date,'YYYY-MM')=$3
          AND a.kind<>'card'

@@ -28,19 +28,21 @@ export type OutflowView = {
   committed_cents: string;
 };
 
-type MonthItem = CommitmentItem & { category_id: string | null };
+type MonthItem = CommitmentItem & { id: string; category_id: string | null };
 
 // Tetos "a partir de" do mês consultado + comprometimento por categoria.
 // `spending` é o realizado já calculado pelo state.ts (cartão por competência,
 // pendentes automáticos); aqui só se soma o previsto em aberto dos itens.
 // `outflow` traz o mesmo comprometido para TODAS as categorias com saída
 // (com ou sem teto), para a barra e a lista usarem o mesmo número do teto.
+// `covered`: contas fixas já pagas por uma linha do banco (fixed-bank-cover).
 export async function readCommitments(
   tx: Transaction,
   familyId: string,
   month: string,
   currency: string,
   spending: ReadonlyMap<string, bigint>,
+  covered: ReadonlyMap<string, object> = new Map(),
 ): Promise<{ budgets: BudgetView[]; outflow: OutflowView[] }> {
   const ceilings = (
     await tx.query<
@@ -52,10 +54,10 @@ export async function readCommitments(
   ).rows;
   const items = (
     await tx.query<MonthItem>(
-      "SELECT category_id,purpose,planned_cents::text,paid_cents::text,archived,derived,event_id,status FROM monthly_items WHERE household_id=$1 AND currency=$2 AND month=$3::date AND NOT archived",
+      "SELECT id,category_id,purpose,planned_cents::text,paid_cents::text,archived,derived,event_id,status FROM monthly_items WHERE household_id=$1 AND currency=$2 AND month=$3::date AND NOT archived",
       [familyId, currency, month],
     )
-  ).rows;
+  ).rows.map((i) => ({ ...i, bank_cover: covered.get(i.id) ?? null }));
   return {
     budgets: budgetViews(ceilings, items, month, spending),
     outflow: categoryOutflow(spending, items).map(outflowView),

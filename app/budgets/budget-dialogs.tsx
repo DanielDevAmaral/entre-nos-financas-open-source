@@ -31,7 +31,7 @@ export function BudgetDialogs({
   reader: boolean;
   fmt: Money;
 }) {
-  const { events, accounts } = data.state;
+  const { events, accounts, spendingLines } = data.state;
   const opened = cards.find((c) => c.id === flow.detailId);
   const items = data.routine.items.filter((i) => i.currency === currency);
   return (
@@ -44,6 +44,7 @@ export function BudgetDialogs({
             currency,
             spent: opened.spent,
             events,
+            lines: spendingLines,
             accounts,
             items,
             fmt,

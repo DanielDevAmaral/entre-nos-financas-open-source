@@ -119,6 +119,31 @@ export function coverage(expected: string[], existing: Set<string>): "complete" 
   return expected.every((date) => existing.has(date)) ? "complete" : "pending";
 }
 
+/**
+ * Recua o início da série até a primeira data do mesmo calendário que não fica
+ * antes de `from`, sem mudar o dia de referência (dia 31 não vira 28 por cair
+ * num fevereiro). `from` depois do início devolve o próprio início.
+ */
+export function startBackTo(rule: RecurrenceRule, from: string): string {
+  assertRule(rule);
+  const startMs = parseDate(rule.startDate);
+  const fromMs = parseDate(from);
+  if (fromMs >= startMs) return rule.startDate;
+  if (rule.frequency === "day" || rule.frequency === "week") {
+    const step = (rule.frequency === "day" ? 1 : 7) * rule.every * DAY_MS;
+    return fmt(startMs - Math.floor((startMs - fromMs) / step) * step);
+  }
+  const stride = rule.frequency === "year" ? 12 * rule.every : rule.every;
+  const s = new Date(startMs);
+  const f = new Date(fromMs);
+  const months = (s.getUTCFullYear() - f.getUTCFullYear()) * 12 + s.getUTCMonth() - f.getUTCMonth();
+  for (let n = Math.floor(months / stride); n > 0; n--) {
+    const candidate = monthlyDate(rule.startDate, -n * stride);
+    if (candidate >= from && candidate.slice(8) === rule.startDate.slice(8)) return candidate;
+  }
+  return rule.startDate;
+}
+
 type EditableItem = {
   planned_cents: string | null;
   label: string;

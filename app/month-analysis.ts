@@ -67,7 +67,7 @@ function sumPlanned(items: MonthlyItem[]): bigint {
 const INCOME = (i: MonthlyItem) => i.purpose === "income";
 const OUTFLOW = (i: MonthlyItem) =>
   i.purpose === "expense" || i.purpose === "card" || i.purpose === "saving";
-const OPEN = (i: MonthlyItem) => i.status !== "done";
+const OPEN = (i: MonthlyItem) => i.status !== "done" && !i.bank_cover;
 
 /**
  * Analisa o mês a partir dos itens do plano. `today` é a data de referência

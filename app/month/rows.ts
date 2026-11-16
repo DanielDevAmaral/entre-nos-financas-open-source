@@ -72,7 +72,7 @@ export function planOpenRows(
   iconFor: IconFor,
 ): RowProps[] {
   return items
-    .filter((i) => i.status !== "done" && i.planned_cents !== null)
+    .filter((i) => i.status !== "done" && !i.bank_cover && i.planned_cents !== null)
     .sort((x, y) => Number(BigInt(y.planned_cents!) - BigInt(x.planned_cents!)))
     .map((i) => {
       const catName = i.category_id ? catById.get(i.category_id) : null;

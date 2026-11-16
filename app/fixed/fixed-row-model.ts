@@ -10,11 +10,16 @@ export type FixedNotice = {
 
 /**
  * form: despesa aprovada, abre o formulário.
+ * record: saída do banco já confirmada que conta nos totais sem estar registrada;
+ *   abre o formulário e registra o movimento ao criar a conta fixa.
  * pending: saída em "A conferir", leva à aprovação.
- * confirming: saída que já conta nos totais mas o banco ainda confirma; não está em "A conferir".
+ * confirming: saída agendada (data de hoje em diante) que o banco ainda confirma.
  */
-export type RowAction = "form" | "pending" | "confirming";
-type RowShape = Pick<Movement, "id" | "kind" | "amount" | "review">;
+export type RowAction = "form" | "record" | "pending" | "confirming";
+type RowShape = Pick<
+  Movement,
+  "id" | "kind" | "amount" | "review" | "scheduled" | "blocked" | "bankVersion" | "cardLabel"
+>;
 
 const EXPENSE_KINDS = ["expense", "fee", "card_purchase"];
 const FREQUENCIES: FixedFormValues["frequency"][] = [
@@ -30,7 +35,14 @@ export function rowAction(row: RowShape): RowAction | null {
   if (row.id.startsWith("event:"))
     return EXPENSE_KINDS.includes(row.kind ?? "") ? "form" : null;
   if (BigInt(row.amount) >= 0n) return null;
-  return row.review ? "pending" : "confirming";
+  if (row.review) return "pending";
+  const recordable =
+    row.id.startsWith("bankpending:") &&
+    (row.kind === "expense" || row.cardLabel !== undefined) &&
+    !row.scheduled &&
+    !row.blocked &&
+    row.bankVersion !== undefined;
+  return recordable ? "record" : "confirming";
 }
 
 /** Campos de um <form> (Object.fromEntries do FormData) para os valores do modelo. */
@@ -47,6 +59,8 @@ export function valuesFromForm(raw: Record<string, unknown>): FixedFormValues {
     amount: text("amount"),
     startDate: text("start_date"),
     categoryId: text("category_id"),
+    since: text("since_month"),
+    endDate: text("end_date"),
   };
 }
 

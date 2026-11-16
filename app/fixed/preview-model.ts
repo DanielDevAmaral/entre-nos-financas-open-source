@@ -134,11 +134,15 @@ function decisionsOf(groups: PreviewGroups, decisions: Decisions): Decisions {
   return chosen;
 }
 
-export function applyBody(preview: Preview, expectedCents: number, decisions: Decisions) {
+export function applyBody(
+  preview: Preview,
+  change: number | Record<string, unknown>,
+  decisions: Decisions,
+) {
   return {
     recurrence_id: preview.recurrence_id,
     from: preview.from,
-    changes: { expected_cents: expectedCents },
+    changes: typeof change === "number" ? { expected_cents: change } : change,
     decisions: decisionsOf(preview.groups, decisions),
     versions: versionsOf(preview.groups),
   };

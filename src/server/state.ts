@@ -21,8 +21,10 @@ import { readAutoCountedChecking, readPendingCardPurchases } from "./realized-sp
 import { shiftMonth } from "../domain/card-cycle.ts";
 import { fixedEventIds } from "./fixed-events.ts";
 import { readCommitments } from "./budgets.ts";
+import { readBankCover, type BankCover } from "./fixed-bank-cover.ts";
 import { UNCATEGORIZED } from "../domain/budget.ts";
 import { AUTO_OUTFLOW_SQL } from "../domain/bank-analysis.ts";
+import { scheduledSql, settledSql, settledToday } from "./bank-settled.ts";
 export type EventRow = {
   id: string;
   kind: Kind;
@@ -186,7 +188,40 @@ export async function readState(
     );
     let income = 0n,
       expense = 0n;
+    // Composição do "Já gastou" (soma = expense): o que já saiu da conta, o
+    // que está agendado (data depois de hoje) e o que está na fatura do cartão
+    // (sai da conta quando a fatura for paga).
+    const today = settledToday();
+    let expenseLeft = 0n,
+      expenseScheduled = 0n,
+      expenseCard = 0n;
+    const addCash = (date: string, value: bigint) => {
+      if (date > today) expenseScheduled += value;
+      else expenseLeft += value;
+    };
     const spending = new Map<string, bigint>();
+    // Contas fixas já pagas por uma linha do banco: deixam de ser "a pagar"
+    // (budgets) e a linha usa a categoria da conta fixa (escolha do usuário).
+    const bankCover =
+      currency === "BRL"
+        ? await readBankCover(tx, user.familyId, [month.slice(0, 7)])
+        : new Map<string, BankCover & { category_id: string | null }>();
+    const coverCategory = new Map(
+      [...bankCover.values()]
+        .filter((c) => c.category_id !== null)
+        .map((c) => [c.bank_transaction_id, c.category_id as string]),
+    );
+    // Linhas do gasto por categoria que NÃO estão em `events` (cartão por
+    // competência, compra pendente do banco, débito automático): o detalhe do
+    // teto lista cada uma em vez de agrupar a diferença.
+    const spendingLines: {
+      category_id: string;
+      source: "card" | "card_pending" | "auto";
+      description: string;
+      account_name: string;
+      transaction_date: string;
+      amount_cents: string;
+    }[] = [];
     // Lançamentos em conta de cartão pesam pela competência (mês de vencimento
     // da fatura), não pela data da compra; a timeline acima não muda.
     const cardAccounts = new Set(
@@ -197,6 +232,7 @@ export async function readState(
       const effect = economicEffect(event.kind, BigInt(event.amount_cents));
       income += effect.income;
       expense += effect.expense;
+      addCash(event.transaction_date, effect.expense);
       // Sem categoria também entra (UNCATEGORIZED), para a soma fechar com o total.
       const catKey = event.category_id ?? UNCATEGORIZED;
       spending.set(catKey, (spending.get(catKey) ?? 0n) + effect.expense);
@@ -276,8 +312,18 @@ export async function readState(
       const effect = economicEffect(e.kind, BigInt(e.amount_cents));
       income += effect.income;
       expense += effect.expense;
+      expenseCard += effect.expense;
       const catKey = e.category_id ?? UNCATEGORIZED;
       spending.set(catKey, (spending.get(catKey) ?? 0n) + effect.expense);
+      if (effect.expense)
+        spendingLines.push({
+          category_id: catKey,
+          source: "card",
+          description: e.description,
+          account_name: e.account_name,
+          transaction_date: e.transaction_date,
+          amount_cents: effect.expense.toString(),
+        });
       if (effect.expense && e.transaction_date.slice(0, 7) !== monthKey) {
         cardDueOtherMonthCents += effect.expense;
         cardDueOtherMonthItems.push({
@@ -305,7 +351,10 @@ export async function readState(
       // Categoria pela regra aprendida ou pela descrição; sem match de categoria
       // existente, vai para "uncategorized" para a soma fechar com o total.
       const categoryName = resolveCategory(merchantRules, p.description).name;
-      const catId = categoryIdByName.get(categoryName) ?? "uncategorized";
+      const catId =
+        coverCategory.get(p.id) ??
+        categoryIdByName.get(categoryName) ??
+        "uncategorized";
       // Filtro de categoria da tela: a compra pendente só conta quando a
       // categoria resolvida é a filtrada (a query de banco não a conhece).
       if (categoryId && catId !== categoryId) continue;
@@ -315,7 +364,16 @@ export async function readState(
         cardBudgetUnconfigured.add(p.local_account_id);
       const value = -BigInt(p.amount_cents); // despesa positiva (estorno abate)
       expense += value;
+      expenseCard += value;
       spending.set(catId, (spending.get(catId) ?? 0n) + value);
+      spendingLines.push({
+        category_id: catId,
+        source: "card_pending",
+        description: p.description,
+        account_name: p.account_name,
+        transaction_date: p.transaction_date,
+        amount_cents: value.toString(),
+      });
       // Compra que vence neste mês mas foi feita em outro -> não está na
       // timeline deste mês. Guarda para a explicação da divergência (Opção A
       // com detalhe expansível).
@@ -349,19 +407,57 @@ export async function readState(
       if (cents < 0n) {
         const value = -cents; // despesa positiva
         expense += value;
+        addCash(p.transaction_date, value);
         const categoryName = resolveCategory(merchantRules, p.description).name;
-        const catId = categoryIdByName.get(categoryName) ?? "uncategorized";
+        const catId =
+          coverCategory.get(p.id) ??
+          categoryIdByName.get(categoryName) ??
+          "uncategorized";
         spending.set(catId, (spending.get(catId) ?? 0n) + value);
+        spendingLines.push({
+          category_id: catId,
+          source: "auto",
+          description: p.description,
+          account_name:
+            accounts.find((a) => a.id === p.local_account_id)?.name ?? "",
+          transaction_date: p.transaction_date,
+          amount_cents: value.toString(),
+        });
       } else {
         income += cents; // entrada
       }
     }
+    // Entradas previstas que ainda não chegaram (salário, aluguel recebido...),
+    // pela DATA esperada de chegada (não pelo mês de planejamento: um salário
+    // do dia 23 planejado para o mês seguinte chega neste mês na conta).
+    // item de entrada vivo do mês, em aberto. Sai do "previsto" quando foi
+    // conferido (evento ligado), pago à mão, ou quando o crédito do banco já
+    // foi achado (ocorrência detected, ou review com crédito do banco ligado).
+    const incomeExpected = (
+      await tx.query<{ label: string; due_date: string | null; cents: string }>(
+        `SELECT i.label, COALESCE(o.expected_date, i.due_date)::text AS due_date,
+                GREATEST(i.planned_cents - COALESCE(i.paid_cents, 0), 0)::text AS cents
+           FROM monthly_items i
+           LEFT JOIN recurrence_occurrences o ON o.household_id=i.household_id AND o.monthly_item_id=i.id
+          WHERE i.household_id=$1 AND i.currency=$3 AND i.purpose='income'
+            AND (CASE WHEN o.expected_date IS NOT NULL
+                      THEN o.expected_date>=$2::date AND o.expected_date<($2::date + interval '1 month')
+                      ELSE i.month=$2 END)
+            AND NOT i.archived AND NOT i.derived AND i.planned_cents IS NOT NULL
+            AND (i.event_id IS NULL OR i.status='partial') AND i.status<>'done'
+            AND COALESCE(o.match_state, 'planned')<>'detected'
+            AND NOT (COALESCE(o.match_state, 'planned')='review' AND o.match_bank_transaction_id IS NOT NULL)
+          ORDER BY COALESCE(o.expected_date, i.due_date), i.label`,
+        [user.familyId, month, currency],
+      )
+    ).rows.filter((r) => BigInt(r.cents) > 0n);
     const { budgets, outflow } = await readCommitments(
       tx,
       user.familyId,
       month,
       currency,
       spending,
+      bankCover,
     );
     const batches = (
       await tx.query<BatchView>(
@@ -635,7 +731,7 @@ export async function readState(
         autospend: boolean;
         scheduled: boolean;
       }>(
-        `SELECT t.id,t.version,t.transaction_date::text,t.description,t.amount_cents::text,a.name AS account_name,a.kind AS account_kind,t.analysis->>'group' AS "group",coalesce(t.analysis->>'group','')='duplicate' AS duplicate,(t.provider_status<>'POSTED' OR t.changed OR t.missing) AS blocked,(a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')) AS autospend,(t.provider_status='PENDING' AND a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')) AS scheduled FROM bank_transactions t JOIN accounts a ON a.id=t.local_account_id WHERE t.household_id=$1 AND t.status='pending' AND t.currency=$2 AND t.transaction_date>=$3::date AND t.transaction_date<($3::date+interval '1 month') AND ($4::uuid IS NULL OR t.local_account_id=$4) ORDER BY t.transaction_date DESC,t.id`,
+        `SELECT t.id,t.version,t.transaction_date::text,t.description,t.amount_cents::text,a.name AS account_name,a.kind AS account_kind,t.analysis->>'group' AS "group",coalesce(t.analysis->>'group','')='duplicate' AS duplicate,(NOT ${settledSql("t")} OR t.changed OR t.missing) AS blocked,(a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer','investment')) AS autospend,(${scheduledSql("t")} AND a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer','investment')) AS scheduled FROM bank_transactions t JOIN accounts a ON a.id=t.local_account_id WHERE t.household_id=$1 AND t.status='pending' AND NOT t.missing AND t.currency=$2 AND t.transaction_date>=$3::date AND t.transaction_date<($3::date+interval '1 month') AND ($4::uuid IS NULL OR t.local_account_id=$4) ORDER BY t.transaction_date DESC,t.id`,
         [user.familyId, currency, month, accountId ?? null],
       )
     ).rows.map((r) => {
@@ -685,6 +781,7 @@ export async function readState(
       categories,
       events: events.map((e) => ({ ...e, fixed: fixedIds.has(e.id) })),
       competenceSpending,
+      spendingLines,
       budgets,
       outflow,
       batches,
@@ -703,7 +800,12 @@ export async function readState(
       importTotals,
       summary: {
         income_cents: income.toString(),
+        income_expected_cents: incomeExpected.reduce((s, r) => s + BigInt(r.cents), 0n).toString(),
+        income_expected: incomeExpected,
         expense_cents: expense.toString(),
+        expense_left_cents: expenseLeft.toString(),
+        expense_scheduled_cents: expenseScheduled.toString(),
+        expense_card_cents: expenseCard.toString(),
         result_cents: (income - expense).toString(),
         savings_basis_points: savings(income, expense),
         event_count: events.length,

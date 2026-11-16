@@ -21,6 +21,7 @@ import { CategoryIcon } from "./family-categories";
 import { FamilyIcon } from "./family-extras";
 import { Button } from "./button";
 import { MovementRowActions } from "./movements/row-actions";
+import { rowAction } from "./fixed/fixed-row-model.ts";
 
 const filters: [MovementFilter, string][] = [
   ["all", "Todos"],
@@ -109,6 +110,8 @@ export function MovementsPanel({
     eventId?: string;
   };
   const [categorizing, setCategorizing] = useState<Categorizing | null>(null);
+  // Linha cujo "Tornar conta fixa" foi aberto pelo diálogo de categoria.
+  const [fixingId, setFixingId] = useState<string | null>(null);
   const categoryDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (categorizing) categoryDialog.current?.showModal();
@@ -282,6 +285,7 @@ export function MovementsPanel({
             : r.blocked,
         cardLabel: r.account_kind === "card" ? r.account_name : undefined,
         scheduled: r.scheduled,
+        bankVersion: r.version,
       })),
     ],
     [state.events, state.bankRows, state.bankPending],
@@ -316,6 +320,23 @@ export function MovementsPanel({
           </span>
           <small>Entradas</small>
           <strong>{money(totals.income)}</strong>
+          <ul className="movement-spent-split">
+            {BigInt(totals.income) !== 0n && BigInt(state.summary.income_expected_cents) !== 0n && (
+              <li>
+                <span>Já entrou</span>
+                <b>{money(totals.income)}</b>
+              </li>
+            )}
+            {state.summary.income_expected.map((r, i) => (
+              <li key={i}>
+                <span>
+                  Previsto · {r.label}
+                  {r.due_date ? ` · ${brDate(r.due_date).slice(0, 5)}` : ""}
+                </span>
+                <b>{money(r.cents)}</b>
+              </li>
+            ))}
+          </ul>
         </div>
         <div>
           <span
@@ -327,40 +348,22 @@ export function MovementsPanel({
           </span>
           <small>Já gastou</small>
           <strong>{money(state.summary.expense_cents)}</strong>
-        </div>
-        <p>
-          Já gastou é o mesmo número da tela Mês: o cartão conta no mês em que
-          a fatura vence. Transferências e pagamentos de fatura não são novos
-          gastos; movimentos a conferir ficam fora dos totais.
-        </p>
-      </section>
-      {state.cardDueOtherMonth.count > 0 && (
-        <details className="movement-card-due">
-          <summary>
-            Já gastou inclui{" "}
-            <strong>{money(state.cardDueOtherMonth.cents)}</strong> de{" "}
-            {state.cardDueOtherMonth.count} compra(s) no cartão feita(s) antes
-            que vencem este mês. A lista abaixo segue a data da compra.
-          </summary>
-          <ul>
-            {state.cardDueOtherMonth.items.map((c, i) => (
-              <li key={i}>
-                <span className="movement-card-due-info">
-                  <span className="movement-card-due-desc">
-                    {c.description}
-                  </span>
-                  <small>
-                    {brDate(c.transaction_date)} · {c.category}
-                  </small>
-                </span>
-                <span className="movement-card-due-value">
-                  {money(c.amount_cents)}
-                </span>
-              </li>
-            ))}
+          <ul className="movement-spent-split">
+            {[
+              ["Saiu da conta", state.summary.expense_left_cents],
+              ["Agendado", state.summary.expense_scheduled_cents],
+              ["No cartão, sai ao pagar a fatura", state.summary.expense_card_cents],
+            ]
+              .filter(([, cents]) => BigInt(cents) !== 0n)
+              .map(([label, cents]) => (
+                <li key={label}>
+                  <span>{label}</span>
+                  <b>{money(cents)}</b>
+                </li>
+              ))}
           </ul>
-        </details>
-      )}
+        </div>
+      </section>
       {state.cardBudgetUnconfigured.length > 0 && (
         <aside className="movement-card-unconfigured" role="note">
           <strong>Compras de cartão no mês da compra</strong>
@@ -655,6 +658,11 @@ export function MovementsPanel({
                           ) : (
                             row.account
                           )}
+                          {row.fixed && (
+                            <span className="movement-fixed-badge">
+                              Conta fixa
+                            </span>
+                          )}
                         </small>
                         {row.review && (
                           <em>
@@ -728,6 +736,8 @@ export function MovementsPanel({
                     )}
                   </details>
                   <MovementRowActions
+                    fixedOpen={fixingId === row.id}
+                    onFixedClose={() => setFixingId(null)}
                     row={row}
                     categories={state.categories}
                     reader={reader}
@@ -886,6 +896,22 @@ export function MovementsPanel({
                 Salvar categoria
               </Button>
             </form>
+            {(() => {
+              const target = rows.find((r) => r.id === categorizing.id);
+              return !reader && target && rowAction(target) ? (
+                <Button
+                  variant="quiet"
+                  icon="↻"
+                  disabled={busy}
+                  onClick={() => {
+                    setCategorizing(null);
+                    setFixingId(target.id);
+                  }}
+                >
+                  Tornar conta fixa
+                </Button>
+              ) : null;
+            })()}
           </>
         )}
       </dialog>

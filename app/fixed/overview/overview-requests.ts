@@ -50,6 +50,8 @@ export function formRequest(
       every: base.every,
       start_date: base.start_date,
       match_text: s.merchant_key,
+      ...(base.since_month ? { since_month: base.since_month } : {}),
+      ...(base.end_date ? { end_date: base.end_date } : {}),
     },
   };
 }

@@ -19,10 +19,16 @@ export type FixedFormValues = {
   amount: string;
   startDate: string;
   categoryId: string;
+  /** "Desde" (YYYY-MM), vazio = só a partir do início. Meses antes do início entram como pagos. */
+  since?: string;
+  /** Último dia da conta fixa (YYYY-MM-DD), vazio = sem fim. */
+  endDate?: string;
 };
 
 export type FixedOrigin = {
   eventId: string;
+  /** Leitura do banco ainda não registrada: o formulário a registra antes de criar. */
+  bank?: { id: string; version: number; kind: "card_purchase" | "expense" };
   description: string;
   account: string;
   date: string;
@@ -30,7 +36,7 @@ export type FixedOrigin = {
 };
 
 export type FixedFormErrors = Partial<
-  Record<"label" | "amount" | "every" | "startDate", string>
+  Record<"label" | "amount" | "every" | "startDate" | "since" | "endDate", string>
 >;
 
 export type FixedPayload = {
@@ -42,6 +48,8 @@ export type FixedPayload = {
   label: string;
   category_id?: string;
   confirm?: boolean;
+  since_month?: string;
+  end_date?: string;
 };
 
 export type FixedConflict = { recurrence_id: string; label: string };
@@ -54,12 +62,21 @@ const MAX_EVERY = 366;
 const PREVIEW_COUNT = 3;
 
 export function fixedOrigin(
-  row: Pick<Movement, "id" | "description" | "account" | "date" | "category" | "amount">,
+  row: Pick<Movement, "id" | "description" | "account" | "date" | "category" | "amount" | "bankVersion" | "cardLabel">,
   categories: { id: string; name: string }[],
 ): FixedOrigin {
   const abs = BigInt(row.amount);
+  const bank =
+    row.id.startsWith("bankpending:") && row.bankVersion !== undefined
+      ? {
+          id: row.id.slice("bankpending:".length),
+          version: row.bankVersion,
+          kind: row.cardLabel !== undefined ? ("card_purchase" as const) : ("expense" as const),
+        }
+      : undefined;
   return {
-    eventId: row.id.slice("event:".length),
+    eventId: bank ? "" : row.id.slice("event:".length),
+    bank,
     description: row.description,
     account: row.account,
     date: row.date,
@@ -116,6 +133,12 @@ export function validateFixed(
     errors.startDate = "Escolha a data em que a conta começa.";
   else if (v.startDate < origin.date)
     errors.startDate = "O início não pode ser antes da data da transação.";
+  const since = v.since ?? "";
+  if (since && (!/^\d{4}-\d{2}$/.test(since) || (isIsoDate(v.startDate) && since > v.startDate.slice(0, 7))))
+    errors.since = "Escolha um mês igual ou anterior ao início.";
+  const end = v.endDate ?? "";
+  if (end && (!isIsoDate(end) || (isIsoDate(v.startDate) && end < v.startDate)))
+    errors.endDate = "O fim não pode ser antes do início.";
   return errors;
 }
 
@@ -137,6 +160,8 @@ export function fixedPayload(
     label: v.label.trim(),
     ...(v.categoryId ? { category_id: v.categoryId } : {}),
     ...(confirm ? { confirm: true } : {}),
+    ...(v.since && v.since < v.startDate.slice(0, 7) ? { since_month: v.since } : {}),
+    ...(v.endDate ? { end_date: v.endDate } : {}),
   };
 }
 

@@ -25,9 +25,26 @@ test("qual ação a linha oferece", () => {
   assert.equal(rowAction(shape("bankpending:1", "income", "100", false)), null);
 });
 
-test("saída do banco que já conta nos totais só espera confirmação", () => {
+test("saída do banco: confirmada vira conta fixa registrando; agendada só espera", () => {
+  const bank = { bankVersion: 3 };
+  assert.equal(rowAction({ ...shape("bankpending:1", "expense", "-100", false), ...bank }), "record");
+  assert.equal(
+    rowAction({ ...shape("bankpending:1", "expense", "-100", false), ...bank, scheduled: true }),
+    "confirming",
+  );
+  assert.equal(
+    rowAction({ ...shape("bankpending:1", "expense", "-100", false), ...bank, blocked: true }),
+    "confirming",
+  );
+  // Sem cartão e sem tipo (ex.: transferência) não é registrada por aqui.
+  assert.equal(rowAction({ ...shape("bankpending:2", null, "-100", false), ...bank }), "confirming");
+  // Compra de cartão do banco: registra como compra e vira conta fixa.
+  assert.equal(
+    rowAction({ ...shape("bankpending:3", null, "-100", false), ...bank, cardLabel: "Nubank" }),
+    "record",
+  );
+  // Sem versão da leitura não há como registrar.
   assert.equal(rowAction(shape("bankpending:1", "expense", "-100", false)), "confirming");
-  assert.equal(rowAction(shape("bankpending:2", null, "-100", false)), "confirming");
 });
 
 test("já ser conta fixa vem do erro tipado com recurrence_id", () => {
@@ -67,6 +84,8 @@ test("lê os campos do formulário e ignora valores inesperados", () => {
       amount: "55,90",
       startDate: "2026-11-10",
       categoryId: "abc",
+      since: "",
+      endDate: "",
     },
   );
   const fallback = valuesFromForm({ frequency: "x", unit: 3 });

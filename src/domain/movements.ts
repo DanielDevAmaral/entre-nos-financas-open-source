@@ -25,9 +25,74 @@ export type Movement = {
   // debitada pelo banco). A linha já conta como gasto do mês (somado no
   // servidor) e não pede aprovação; a timeline mostra o selo "Agendado".
   scheduled?: boolean;
+  // Versão da leitura do banco (linhas "bankpending:"), para registrá-la.
+  bankVersion?: number;
   // Verdadeiro quando o lançamento é despesa ligada a uma conta fixa (série).
   fixed?: boolean;
 };
+/** Linha do banco conectado ainda não salva como lançamento (state.bankPending). */
+export type BankPendingRow = {
+  id: string;
+  version: number;
+  transaction_date: string;
+  description: string;
+  amount_cents: string;
+  account_name: string;
+  account_kind: string;
+  group: string | null;
+  autospend: boolean;
+  scheduled: boolean;
+  suggested_category: string;
+};
+/**
+ * Movimento do banco na timeline. Nunca pede aprovação: o que o banco leu já
+ * aconteceu e conta sozinho; a única ação é remover.
+ *  - Repetição de um lançamento existente (duplicate/history) junta-se a ele e
+ *    não aparece de novo: retorna null.
+ *  - Transferência própria e aplicação/resgate são neutras.
+ *  - Pagamento de fatura é neutro (a saída é a competência das compras).
+ *  - Compra de cartão fica com kind=null: o gasto é somado pela fatura no
+ *    servidor; aqui só aparece com o rótulo do cartão.
+ *  - O resto conta pelo sinal: saída é gasto, crédito é entrada.
+ */
+export function bankMovement(r: BankPendingRow): Movement | null {
+  if (r.group === "duplicate" || r.group === "history") return null;
+  const card = r.account_kind === "card";
+  const outflow = BigInt(r.amount_cents) < 0n;
+  const kind = r.autospend
+    ? "expense"
+    : card
+      ? null
+      : r.group === "card"
+        ? "card_payment"
+        : r.group === "transfer"
+          ? "transfer"
+          : r.group === "investment"
+            ? outflow
+              ? "investment_buy"
+              : "investment_sell"
+            : outflow
+              ? "expense"
+              : "income";
+  return {
+    id: "bankpending:" + r.id,
+    date: r.transaction_date,
+    description: r.description,
+    account: r.account_name,
+    category:
+      card || kind === "expense" || kind === "income"
+        ? r.suggested_category
+        : null,
+    amount: r.amount_cents,
+    kind,
+    review: false,
+    duplicate: false,
+    source: "bank",
+    cardLabel: card ? r.account_name : undefined,
+    scheduled: r.scheduled,
+    bankVersion: r.version,
+  };
+}
 export type MovementFilter =
   "all" | "income" | "expense" | "transfer" | "card" | "review" | "fixed";
 export function movementGroup(row: Movement): MovementFilter {

@@ -3,6 +3,7 @@ import { AmountStartFields } from "./amount-start-fields";
 import { FieldError } from "./field-error";
 import type { FixedFormErrors, FixedFormValues } from "./fixed-form-model.ts";
 import { FrequencyFields } from "./frequency-fields";
+import { PeriodFields } from "./period-fields";
 
 type FieldsProps = {
   initial: FixedFormValues;
@@ -52,6 +53,7 @@ export function FixedFormFields({
         minDate={originDate}
         categories={categories}
       />
+      <PeriodFields initial={initial} errors={errors} idPrefix="fixed" />
       <p className="fine">Conta: {account}. A conta e a categoria vieram do movimento.</p>
       {next && (
         <p className="fine" role="status">
