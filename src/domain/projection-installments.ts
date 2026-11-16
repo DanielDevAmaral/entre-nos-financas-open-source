@@ -130,13 +130,17 @@ export function deriveInstallments(
   };
 
   for (const group of groups.values()) {
-    const bases = [
-      ...new Set(group.filter((l) => l.k < l.n).map((l) => l.cents)),
-    ];
+    // Bases das parcelas com k<n. O banco arredonda: a 1ª parcela costuma levar
+    // os centavos que sobram (266,67 e depois 266,66), então valores a até n-1
+    // centavos de uma base já vista são a mesma compra, não outra série.
+    const bases: bigint[] = [];
+    for (const l of [...group].filter((x) => x.k < x.n).sort((a, b) => a.k - b.k))
+      if (!bases.some((b) => absBig(l.cents - b) <= BigInt(l.n - 1))) bases.push(l.cents);
     const first = group[0]!;
     for (const line of group) {
       let valorBase: bigint;
-      if (line.k < line.n) valorBase = line.cents;
+      if (line.k < line.n)
+        valorBase = bases.find((b) => absBig(line.cents - b) <= BigInt(line.n - 1)) ?? line.cents;
       else {
         // Última parcela: casa na base cujo |cents - base| <= n-1; se nenhuma,
         // fica como sua própria base (não funde).

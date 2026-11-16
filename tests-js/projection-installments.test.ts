@@ -89,6 +89,22 @@ test("banco lança a 4/10: a derivada 4 some e 2026-12 não vem de estimativa", 
   assert.equal(byBill.get("card1|2027-01"), 6000n);
 });
 
+test("1ª parcela com o centavo do arredondamento (266,67 e 266,66): uma compra só, sem derivar de novo", () => {
+  const { series, byBill } = deriveInstallments(
+    [
+      line({ id: "A1", k: 1, n: 3, cents: 26667n, purchaseDate: "2026-11-02", transactionDate: "2026-11-02" }),
+      line({ id: "A2", k: 2, n: 3, cents: 26666n, purchaseDate: "2026-11-02", transactionDate: "2026-12-16" }),
+      line({ id: "A3", k: 3, n: 3, cents: 26666n, purchaseDate: "2026-11-02", transactionDate: "2027-01-16" }),
+    ],
+    cycles,
+    "2026-11",
+  );
+  assert.equal(series.length, 1);
+  assert.deepEqual(series[0]!.observed, [1, 2, 3]);
+  assert.equal(series[0]!.derived.length, 0);
+  assert.equal(byBill.size, 0);
+});
+
 test("duas linhas 3/10 idênticas: 2 séries com keys distintas e byBill dobra", () => {
   const { series, byBill } = deriveInstallments(
     [line({ id: "L1" }), line({ id: "L2" })],
