@@ -58,6 +58,101 @@
 /* ---------------------------------------------------------- Icon */
 :root .ds-icon { flex: none; }
 
+/* ---------------------------------------------------------- Button
+   Par do IconButton. Vence as regras antigas (.family-app .ds-button, .family-app
+   .primary, (0,2,0)) pela especificidade (0,3,0) do ":root .ds-button.x". */
+:root .ds-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--family-line);
+  border-radius: var(--family-radius-md);
+  background: var(--family-surface);
+  color: var(--family-text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color var(--ds-dur-fast) var(--ds-ease),
+    border-color var(--ds-dur-fast) var(--ds-ease),
+    color var(--ds-dur-fast) var(--ds-ease),
+    opacity var(--ds-dur-fast) var(--ds-ease),
+    transform var(--ds-dur-press) var(--ds-ease);
+}
+:root .ds-button:hover:not(:disabled) { background: var(--family-surface-2); }
+:root .ds-button:active:not(:disabled) { transform: scale(0.98); }
+:root .ds-button:focus-visible { outline: 2px solid var(--family-accent); outline-offset: 3px; }
+:root .ds-button.primary { background: var(--family-accent); border-color: var(--family-accent); color: var(--family-on-accent); font-weight: 600; }
+:root .ds-button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--family-accent) 88%, var(--family-text));
+  border-color: color-mix(in srgb, var(--family-accent) 88%, var(--family-text));
+}
+:root .ds-button.quiet { background: var(--family-soft); border-color: transparent; }
+:root .ds-button.quiet:hover:not(:disabled) { background: color-mix(in srgb, var(--family-soft) 90%, var(--family-text)); }
+:root .ds-button.text-button {
+  min-height: 36px;
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--family-accent);
+  font-weight: 600;
+}
+:root .ds-button.text-button:hover:not(:disabled) { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+:root .ds-button.is-sm { position: relative; min-height: 36px; padding: 0 12px; font-size: 13px; }
+:root .ds-button.is-sm::after { content: ""; position: absolute; inset: -4px 0; }
+:root .ds-button:disabled { cursor: not-allowed; }
+:root .ds-button:disabled:not(.is-success):not(.is-error) { opacity: 0.5; }
+:root .ds-button.is-loading { cursor: progress; }
+:root .ds-button.is-success { background: var(--family-success-bg); border-color: var(--family-success); color: var(--family-success); opacity: 1; }
+:root .ds-button.is-error { background: var(--family-danger-bg); border-color: var(--family-danger); color: var(--family-danger); opacity: 1; }
+:root .ds-button-icon,
+:root .ds-button-glyph { display: inline-flex; flex: none; line-height: 1; }
+:root .ds-button-icon > svg { width: 16px; height: 16px; }
+:root .ds-button-spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: ds-button-spin 0.6s linear infinite;
+}
+@keyframes ds-button-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  :root .ds-button-spinner { animation: none; border-top-color: currentColor; opacity: 0.6; }
+}
+
+/* ---------------------------------------------------------- DisclosureButton */
+:root .ds-discbtn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  border-radius: var(--family-radius-sm);
+}
+:root .ds-discbtn-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 50%;
+  color: var(--family-muted);
+  transition:
+    transform var(--ds-dur) var(--ds-ease),
+    background-color var(--ds-dur-fast) var(--ds-ease),
+    color var(--ds-dur-fast) var(--ds-ease);
+}
+:root .ds-discbtn:hover .ds-discbtn-icon { background: var(--family-soft); color: var(--family-text); }
+:root .ds-discbtn[aria-expanded="true"] .ds-discbtn-icon { transform: rotate(180deg); }
+
 /* ---------------------------------------------------------- IconButton */
 :root .ds-iconbtn {
   position: relative;

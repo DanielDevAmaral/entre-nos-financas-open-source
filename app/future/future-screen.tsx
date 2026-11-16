@@ -1,6 +1,6 @@
 "use client";
 import { maskMoney } from "../lib/cents.ts";
-import { Button } from "../button.tsx";
+import { Button } from "../ds/index.ts";
 import { CardBillChart } from "./card-bill-chart.tsx";
 import { FutureProvider, useFutureContext } from "./future-context.tsx";
 import { FutureDraftBar } from "./future-draft-bar.tsx";

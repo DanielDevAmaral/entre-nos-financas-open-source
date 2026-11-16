@@ -1,6 +1,6 @@
 "use client";
 import { useId, useState } from "react";
-import { AnimatedMoney, CalcList, ChangedText, Icon } from "../ds/index.ts";
+import { AnimatedMoney, CalcList, ChangedText, DisclosureButton } from "../ds/index.ts";
 import { Collapse } from "../ds/collapse.tsx";
 import { cx } from "../ds/shared.ts";
 import { toReais } from "../lib/cents.ts";
@@ -25,12 +25,12 @@ export function CardMonthPanel({ index }: { index: number }) {
   const change = billChange(result, index, f.hidden);
   return (
     <aside className={cx("ds-reset", "fut-card-month-panel")} aria-live="polite">
-      <button
-        type="button"
-        className="ds-reset fut-fold-head fut-card-month-head"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((o) => !o)}
+      <DisclosureButton
+        className="fut-card-month-head"
+        expanded={open}
+        controls={id}
+        onToggle={() => setOpen((o) => !o)}
+        action={{ open: "Ver itens da fatura", close: "Recolher itens da fatura" }}
       >
         <span className="fut-card-month-sum">
           <span className="fut-card-month-title">
@@ -41,11 +41,7 @@ export function CardMonthPanel({ index }: { index: number }) {
             {change ? <small>{change}</small> : null}
           </span>
         </span>
-        <span className="fut-fold-icon" aria-hidden>
-          <Icon name="down" size={18} />
-        </span>
-        <span className="sr-only">{open ? "Recolher itens da fatura" : "Ver itens da fatura"}</span>
-      </button>
+      </DisclosureButton>
       <Collapse id={id} open={open}>
         <div className="fut-card-month-body">
           <CalcList lines={cardMonthLines(result, index)} hidden={f.hidden} />

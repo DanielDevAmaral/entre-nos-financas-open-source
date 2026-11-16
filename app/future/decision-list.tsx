@@ -1,9 +1,8 @@
 "use client";
 import type { Decision } from "../../src/domain/future-months.ts";
-import { Icon, type IconName } from "../ds/index.ts";
+import { Button, Icon, type IconName } from "../ds/index.ts";
 import { IconBadge } from "../ds/icon-badge.tsx";
 import { cx, type Tone } from "../ds/shared.ts";
-import { Button } from "../button.tsx";
 import { maskMoney } from "../lib/cents.ts";
 import { useFutureContext } from "./future-context.tsx";
 

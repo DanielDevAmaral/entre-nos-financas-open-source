@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import { monthLong } from "../../src/domain/future-months.ts";
 import { formatCents, maskMoney, toReais } from "../lib/cents.ts";
-import { CalcList, Icon } from "../ds/index.ts";
+import { CalcList, DisclosureButton, Icon } from "../ds/index.ts";
 import { Callout } from "../ds/callout.tsx";
 import { Collapse } from "../ds/collapse.tsx";
 import { cx } from "../ds/shared.ts";
@@ -59,20 +59,17 @@ export function StationCard({ index }: { index: number }) {
       <section className="fut-cash" aria-label="O mês dia a dia">
         {timeline.rows.length > 0 ? (
           <>
-            <button
-              type="button"
-              className={cx("ds-reset", "fut-fold-head", "fut-cash-summary", timeline.negative && "is-negative")}
-              aria-expanded={listOpen}
-              aria-controls={listId}
-              onClick={() => setListOpen((o) => !o)}
+            <DisclosureButton
+              className={cx("fut-cash-summary", timeline.negative && "is-negative")}
+              expanded={listOpen}
+              controls={listId}
+              onToggle={() => setListOpen((o) => !o)}
+              action={{ open: "Ver as contas por data", close: "Recolher as contas por data" }}
+              iconSize={16}
             >
               {timeline.negative ? <Icon name="alert" size={16} /> : null}
               <span className="fut-cash-summary-text">{timeline.summary}</span>
-              <span className="fut-fold-icon" aria-hidden>
-                <Icon name="down" size={16} />
-              </span>
-              <span className="sr-only">{listOpen ? "Recolher as contas por data" : "Ver as contas por data"}</span>
-            </button>
+            </DisclosureButton>
             <Collapse id={listId} open={listOpen}>
               <ol className="ds-reset fut-cash-list">
                 {timeline.rows.map((r) => (

@@ -1,9 +1,8 @@
 "use client";
 import { useId, useState } from "react";
-import { AmountStepper, Icon } from "../ds/index.ts";
+import { AmountStepper, Button, Icon } from "../ds/index.ts";
 import { cx } from "../ds/shared.ts";
 import { formatCents, fromReais } from "../lib/cents.ts";
-import { Button } from "../button.tsx";
 import { useFutureContext } from "./future-context.tsx";
 import {
   INSTALLMENT_CHOICES,

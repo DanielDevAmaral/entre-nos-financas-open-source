@@ -2,6 +2,8 @@
 export { Icon } from "./icon.tsx";
 export type { IconName } from "./icon.tsx";
 export { IconButton } from "./icon-button.tsx";
+export { Button, type ButtonProps, type ButtonVariant, type ButtonState } from "./button.tsx";
+export { DisclosureButton } from "./disclosure-button.tsx";
 export { Segmented } from "./segmented.tsx";
 export { AnimatedMoney, ChangedText } from "./animated-money.tsx";
 export { AmountStepper } from "./amount-stepper.tsx";

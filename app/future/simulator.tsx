@@ -1,10 +1,9 @@
 "use client";
 import { useRef, useState } from "react";
 import { monthLong, type Decision } from "../../src/domain/future-months.ts";
-import { DiffList, Icon, Segmented, type IconName } from "../ds/index.ts";
+import { Button, DiffList, DisclosureButton, Icon, Segmented, type IconName } from "../ds/index.ts";
 import { cx } from "../ds/shared.ts";
 import { maskMoney } from "../lib/cents.ts";
-import { Button } from "../button.tsx";
 import { ContributionControl } from "./contribution-control.tsx";
 import { EverydayControl } from "./everyday-control.tsx";
 import { useFutureContext } from "./future-context.tsx";
@@ -110,11 +109,12 @@ export function Simulator() {
                 const open = kind === c.kind;
                 return (
                   <li key={c.kind} className="fut-sim-choice" data-open={open || undefined}>
-                    <button
-                      type="button"
-                      className="ds-reset fut-sim-choice-head"
-                      aria-expanded={open}
-                      onClick={() => setKind(open ? null : c.kind)}
+                    <DisclosureButton
+                      className="fut-sim-choice-head"
+                      expanded={open}
+                      controls={`fut-sim-panel-${c.kind}`}
+                      onToggle={() => setKind(open ? null : c.kind)}
+                      iconSize={16}
                     >
                       <span className="fut-sim-choice-icon" aria-hidden>
                         <Icon name={c.icon} size={18} />
@@ -123,10 +123,9 @@ export function Simulator() {
                         <span className="fut-sim-choice-title">{c.title}</span>
                         <span className="fut-sim-choice-answers">{c.answers}</span>
                       </span>
-                      <Icon name={open ? "up" : "down"} size={16} />
-                    </button>
+                    </DisclosureButton>
                     {open ? (
-                      <div className="fut-sim-panel">
+                      <div id={`fut-sim-panel-${c.kind}`} className="fut-sim-panel">
                         {c.kind === "goal" && chosenGoal ? (
                           <>
                             {goals.length > 1 ? (

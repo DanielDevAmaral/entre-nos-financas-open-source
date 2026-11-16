@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Button } from "../button.tsx";
+import { Button } from "./button.tsx";
 
 type DraftBarProps = {
   open: boolean;
