@@ -12,6 +12,12 @@ import { accountFor, UserError } from "./imports.ts";
 import { createManualEventTx } from "./manual.ts";
 import { resolveCategory } from "./assisted.ts";
 import {
+  effectiveProviderStatus,
+  effectiveStatusSql,
+  settledSql,
+  settledToday,
+} from "./bank-settled.ts";
+import {
   PluggyReader,
   credentialsSchema,
   bankStorageReady,
@@ -552,8 +558,18 @@ async function storeObservations(
     await tx.query(
       `INSERT INTO bank_transactions(id,household_id,bank_account_id,local_account_id,remote_id,provider_id,transaction_date,description,amount_cents,currency,provider_status,operation_type,payload_hash,last_seen_run,card_meta)
    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$16)
-   ON CONFLICT(bank_account_id,remote_id) DO UPDATE SET latest_snapshot=CASE WHEN bank_transactions.payload_hash<>excluded.payload_hash THEN $15::jsonb ELSE NULL END,
-   changed=(bank_transactions.payload_hash<>excluded.payload_hash OR (bank_transactions.status IN ('linked','recorded') AND excluded.provider_status<>'POSTED')),
+   ON CONFLICT(bank_account_id,remote_id) DO UPDATE SET
+   /* Ainda não salvo (pending, sem evento): segue a versão nova do banco direto,
+      sem pedir revisão. Já salvo: preserva o lançamento e marca a mudança. */
+   provider_id=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.provider_id ELSE bank_transactions.provider_id END,
+   transaction_date=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.transaction_date ELSE bank_transactions.transaction_date END,
+   description=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.description ELSE bank_transactions.description END,
+   amount_cents=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.amount_cents ELSE bank_transactions.amount_cents END,
+   currency=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.currency ELSE bank_transactions.currency END,
+   operation_type=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.operation_type ELSE bank_transactions.operation_type END,
+   payload_hash=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.payload_hash ELSE bank_transactions.payload_hash END,
+   latest_snapshot=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN NULL WHEN bank_transactions.payload_hash<>excluded.payload_hash THEN $15::jsonb ELSE NULL END,
+   changed=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN false ELSE (bank_transactions.payload_hash<>excluded.payload_hash OR (bank_transactions.status IN ('linked','recorded') AND excluded.provider_status<>'POSTED')) END,
    provider_status=excluded.provider_status,card_meta=excluded.card_meta,missing=false,last_seen_run=excluded.last_seen_run,
    version=bank_transactions.version+CASE WHEN bank_transactions.payload_hash<>excluded.payload_hash OR bank_transactions.provider_status<>excluded.provider_status OR bank_transactions.missing THEN 1 ELSE 0 END,updated_at=now()`,
       [
@@ -709,7 +725,7 @@ export async function readBanks(
     ).rows;
     const rows = (
       await tx.query<BankTransaction>(
-        "SELECT b.id,b.bank_account_id,b.local_account_id,b.remote_id,b.provider_id,b.transaction_date::text,b.description,b.amount_cents::text,b.currency,b.provider_status,b.operation_type,b.status,b.event_id,b.version,b.changed,b.missing,b.latest_snapshot,b.analysis,a.name AS account_name,c.owner_label FROM bank_transactions b JOIN bank_accounts ba ON ba.id=b.bank_account_id JOIN bank_connections c ON c.id=ba.connection_id JOIN accounts a ON a.id=b.local_account_id WHERE b.household_id=$1 AND (b.status='pending' OR b.changed OR b.missing) AND ($3='' OR b.analysis->>'group'=$3) AND ($4::uuid IS NULL OR b.local_account_id=$4) ORDER BY b.transaction_date DESC,b.id LIMIT 31 OFFSET $2",
+        `SELECT b.id,b.bank_account_id,b.local_account_id,b.remote_id,b.provider_id,b.transaction_date::text,b.description,b.amount_cents::text,b.currency,${effectiveStatusSql("b")} AS provider_status,b.operation_type,b.status,b.event_id,b.version,b.changed,b.missing,b.latest_snapshot,b.analysis,a.name AS account_name,c.owner_label FROM bank_transactions b JOIN bank_accounts ba ON ba.id=b.bank_account_id JOIN bank_connections c ON c.id=ba.connection_id JOIN accounts a ON a.id=b.local_account_id WHERE b.household_id=$1 AND (b.status='pending' OR b.changed OR b.missing) AND ($3='' OR b.analysis->>'group'=$3) AND ($4::uuid IS NULL OR b.local_account_id=$4) ORDER BY b.transaction_date DESC,b.id LIMIT 31 OFFSET $2`,
         [u.familyId, offset, group, account || null],
       )
     ).rows;
@@ -796,6 +812,7 @@ export async function reviewBankTransaction(
       throw new UserError(
         "Esse movimento já está vinculado. Alterações posteriores do banco exigem conciliação; nenhum lançamento foi modificado.",
       );
+    let eventId: string | null = null;
     if (input.decision === "refresh") {
       if (!row.changed || !row.latest_snapshot || row.missing)
         throw new UserError("Não há uma nova versão disponível para revisar.");
@@ -818,20 +835,17 @@ export async function reviewBankTransaction(
         ],
       );
     } else if (input.decision === "ignore") {
-      if (input.note.length < 8)
-        throw new UserError(
-          "Explique por que este movimento deve ficar fora dos totais.",
-        );
+      // Remover é a única ação sobre o que o banco leu; o motivo é opcional.
       await tx.query(
         "UPDATE bank_transactions SET status='ignored',changed=false,missing=false,review_note=$1,version=version+1 WHERE id=$2",
-        [input.note, row.id],
+        [input.note || "Removido em Movimentos.", row.id],
       );
     } else {
       if (
         row.status !== "pending" ||
         row.changed ||
         row.missing ||
-        row.provider_status !== "POSTED"
+        effectiveProviderStatus(row.provider_status, row.transaction_date, settledToday()) !== "POSTED"
       )
         throw new UserError(
           "Aguarde a confirmação do banco e revise as alterações antes de registrar.",
@@ -1019,11 +1033,12 @@ export async function reviewBankTransaction(
           row.id,
         ],
       );
+      eventId = event;
     }
     await recordAudit(tx, u.familyId, u.userId, "bank.review", row.id, {
       decision: input.decision,
     });
-    return { ok: true };
+    return { ok: true, event_id: eventId };
   });
 }
 // Registra em lote APENAS os movimentos sem ambiguidade de um mês: a análise já
@@ -1048,7 +1063,7 @@ export async function reviewBankBatch(db: Database, u: Identity, raw: unknown) {
        FROM bank_transactions b
        JOIN accounts a ON a.id=b.local_account_id
        WHERE b.household_id=$1 AND b.status='pending'
-         AND NOT b.changed AND NOT b.missing AND b.provider_status='POSTED'
+         AND NOT b.changed AND NOT b.missing AND ${settledSql("b")}
          AND b.currency=$2
          AND to_char(b.transaction_date,'YYYY-MM')=$3
          AND a.kind<>'card'
@@ -1095,6 +1110,38 @@ export async function syncOwnBanks(db: Database, u: Identity) {
   );
   let checked = 0,
     failed = 0;
+  // Regras de classificação novas (analysis.version) valem também para o que
+  // já foi lido: reanalisa uma vez, sem esperar a próxima leitura do banco.
+  const stale = await asUser(db, u.userId, async (tx) => {
+    const old = await tx.query(
+      "SELECT 1 FROM bank_transactions WHERE household_id=$1 AND coalesce((analysis->>'version')::int,0)<2 LIMIT 1",
+      [u.familyId],
+    );
+    if (!old.rows.length) return false;
+    // Alterações do banco ainda à espera de revisão: segue a versão nova (a
+    // mesma regra que storeObservations aplica daqui para frente).
+    const waiting = await tx.query<{ id: string; latest_snapshot: BankObservation }>(
+      "SELECT id,latest_snapshot FROM bank_transactions WHERE household_id=$1 AND status='pending' AND event_id IS NULL AND changed AND NOT missing AND latest_snapshot IS NOT NULL",
+      [u.familyId],
+    );
+    for (const { id, latest_snapshot: v } of waiting.rows)
+      await tx.query(
+        "UPDATE bank_transactions SET provider_id=$1,transaction_date=$2,description=$3,amount_cents=$4,currency=$5,operation_type=$6,payload_hash=$7,latest_snapshot=NULL,changed=false,version=version+1 WHERE id=$8",
+        [
+          v.provider_id,
+          v.transaction_date,
+          v.description,
+          v.amount_cents,
+          v.currency,
+          v.operation_type,
+          observationHash(v),
+          id,
+        ],
+      );
+    await analyzeBanksTx(tx, u);
+    return true;
+  });
+  if (stale) checked++;
   for (const row of ids.rows)
     try {
       const result = await syncBank(db, u, { id: row.id });

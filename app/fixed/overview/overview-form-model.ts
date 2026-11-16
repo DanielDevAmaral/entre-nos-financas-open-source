@@ -19,7 +19,7 @@ export type FormDefaults = {
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const RELEVANT: Record<FormMode, ReadonlySet<string>> = {
-  create: new Set(["label", "amount", "every", "startDate"]),
+  create: new Set(["label", "amount", "every", "startDate", "since", "endDate"]),
   convert: new Set(["every", "startDate"]),
 };
 

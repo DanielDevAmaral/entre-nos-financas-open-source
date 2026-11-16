@@ -16,6 +16,18 @@ import {
   loadCardCompetence,
   readCardEvents,
 } from "./card-competence.ts";
+import { readBankCover, type BankCover } from "./fixed-bank-cover.ts";
+
+const coverView = (c: (BankCover & { category_id: string | null }) | undefined): BankCover | null =>
+  c
+    ? {
+        bank_transaction_id: c.bank_transaction_id,
+        source: c.source,
+        description: c.description,
+        transaction_date: c.transaction_date,
+        cents: c.cents,
+      }
+    : null;
 export type MonthlyItem = {
   id: string;
   month: string;
@@ -36,6 +48,8 @@ export type MonthlyItem = {
   event_id: string | null;
   derived: boolean;
   version: number;
+  /** Conta fixa já paga pelo banco (fatura ou Pix), ainda sem lançamento ligado. */
+  bank_cover?: BankCover | null;
   funding?: {
     expected_date: string;
     receipt_mode?: string;
@@ -148,12 +162,14 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
       items.filter((i) => seriesContexts.has(i.id)),
       seriesContexts,
     );
+    const bankCover = await readBankCover(tx, user.familyId, [month]);
     return {
       receipts,
       items: items.map((item) => ({
         ...item,
         recurrence: itemRecurrence(seriesContexts.get(item.id)),
         funding: funding.find((f) => f.monthly_item_id === item.id),
+        bank_cover: coverView(bankCover.get(item.id)),
         candidates: (seriesSuggestions.get(item.id) ??
           candidates
           .filter(

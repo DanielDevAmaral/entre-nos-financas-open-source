@@ -24,6 +24,8 @@ export function MovementRowActions({
   onReject,
   onGoToReview,
   refresh,
+  fixedOpen = false,
+  onFixedClose,
 }: {
   row: Movement;
   categories: { id: string; name: string; fixed?: boolean }[];
@@ -35,9 +37,15 @@ export function MovementRowActions({
   onReject: (note: string, close: () => void) => void;
   onGoToReview: () => void;
   refresh: () => Promise<void>;
+  /** Aberto de fora (atalho no diálogo de categoria). */
+  fixedOpen?: boolean;
+  onFixedClose?: () => void;
 }) {
   const [dialog, setDialog] = useState<"reject" | "fixed" | null>(null);
-  const close = () => setDialog(null);
+  const close = () => {
+    setDialog(null);
+    onFixedClose?.();
+  };
   const items: RowMenuItem[] = [];
   if (!reader && rowAction(row))
     items.push({
@@ -47,7 +55,7 @@ export function MovementRowActions({
     });
   if (!reader && canReject)
     items.push({
-      label: "Rejeitar",
+      label: "Remover",
       icon: "✕",
       tone: "danger",
       onSelect: () => setDialog("reject"),
@@ -58,7 +66,7 @@ export function MovementRowActions({
       <FixedRowAction
         row={row}
         categories={categories}
-        open={dialog === "fixed"}
+        open={dialog === "fixed" || fixedOpen}
         onClose={close}
         onGoToReview={onGoToReview}
         refresh={refresh}

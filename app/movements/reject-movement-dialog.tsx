@@ -5,10 +5,10 @@ import { FamilyDialog } from "../dialogs/family-dialog";
 type ButtonState = "idle" | "loading" | "success" | "error";
 
 /**
- * Diálogo de "Rejeitar" um movimento do banco: pede o motivo antes de deixar o
- * movimento fora dos totais. Quem abre é o menu "⋯" da linha. Quem chama faz a
- * gravação e fecha o diálogo pelo `close` recebido em onConfirm, só quando der
- * certo.
+ * Diálogo de "Remover" um movimento do banco: a única ação sobre o que o banco
+ * leu (tudo o mais conta sozinho). O motivo é opcional. Quem abre é o menu "⋯"
+ * da linha. Quem chama faz a gravação e fecha o diálogo pelo `close` recebido
+ * em onConfirm, só quando der certo.
  */
 export function RejectMovementDialog({
   open,
@@ -28,7 +28,7 @@ export function RejectMovementDialog({
   return (
     <FamilyDialog
       open={open}
-      title="Deixar fora dos totais?"
+      title="Remover este movimento?"
       busy={busy}
       error={open ? error : ""}
       onClose={onClose}
@@ -37,19 +37,17 @@ export function RejectMovementDialog({
         onSubmit={(e) => {
           e.preventDefault();
           const note = String(new FormData(e.currentTarget).get("note") ?? "");
-          onConfirm(note, onClose);
+          onConfirm(note.trim(), onClose);
         }}
       >
         <p className="fine">
-          O movimento continua guardado, mas para de contar nos gastos e
-          entradas do mês.
+          Ele para de contar nos gastos e entradas do mês. A leitura do banco
+          continua guardada.
         </p>
         <label>
-          Por que deixar fora dos totais?
+          Motivo (opcional)
           <input
             name="note"
-            required
-            minLength={8}
             maxLength={1000}
             placeholder="Ex.: não é um gasto da família"
           />
@@ -59,9 +57,9 @@ export function RejectMovementDialog({
             type="submit"
             variant="primary"
             state={state}
-            busyLabel="Rejeitando…"
+            busyLabel="Removendo…"
           >
-            Confirmar rejeição
+            Remover
           </Button>
           <Button
             type="button"

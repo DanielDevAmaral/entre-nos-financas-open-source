@@ -18,11 +18,11 @@ import { usePeriodData } from "../hooks/use-period-data.ts";
 import { api } from "../lib/api.ts";
 import { formValues } from "../lib/form.ts";
 
-const BANK_HASHES = ["#family-banks", "#bank-onboarding", "#bank-review-title"];
+const BANK_HASHES = ["#family-banks", "#bank-onboarding"];
 
 /**
  * Nosso espaço: perfil, casal, bancos, contas fixas, avisos, privacidade e
- * instalação. Abre o cartão pedido em `?painel=` (e a conta em `?conta=`); o
+ * instalação. Abre o cartão pedido em `?painel=`; o
  * link antigo com #family-banks também abre os bancos.
  */
 export function SpaceScreen() {
@@ -36,7 +36,6 @@ export function SpaceScreen() {
   const [profilePanel, setProfilePanel] = useState<string | null>(
     () => params.get("painel"),
   );
-  const bankReviewAccount = params.get("conta") ?? "";
   const toggleProfile = (panel: string) =>
     setProfilePanel((current) => (current === panel ? null : panel));
   useEffect(() => {
@@ -145,15 +144,13 @@ export function SpaceScreen() {
             )}
             <ProfileCard
               title="Bancos conectados"
-              description="Conectar contas e conferir movimentos"
+              description="Conectar contas e ler movimentos"
               expanded={profilePanel === "banks"}
               onToggle={() => toggleProfile("banks")}
             >
               {data ? (
                 <BankPanel
-                  initialAccount={bankReviewAccount}
                   accounts={data.state.accounts}
-                  categories={data.state.categories}
                   reader={session.reader}
                   hidden={session.hidden}
                   refresh={period.reload}

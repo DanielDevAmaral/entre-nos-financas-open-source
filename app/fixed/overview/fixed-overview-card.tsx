@@ -95,7 +95,13 @@ export function FixedOverviewCard({
       {isEmptyOverview(overview) && <p className="fine">{EMPTY_TEXT}</p>}
       {groups.monthly.length > 0 && (
         <Panel flush title="Neste mês">
-          <OverviewSeriesList series={groups.monthly} today={today} hidden={hidden} />
+          <OverviewSeriesList
+            series={groups.monthly}
+            today={today}
+            hidden={hidden}
+            editable={editableItemIds(items)}
+            onEdit={writer ? (itemId) => setDialog({ kind: "edit", itemId }) : null}
+          />
         </Panel>
       )}
       {groups.frequent.length > 0 && (
@@ -114,7 +120,13 @@ export function FixedOverviewCard({
       )}
       {groups.other.length > 0 && (
         <Panel flush title="Em outros meses">
-          <OverviewSeriesList series={groups.other} today={today} hidden={hidden} />
+          <OverviewSeriesList
+            series={groups.other}
+            today={today}
+            hidden={hidden}
+            editable={editableItemIds(items)}
+            onEdit={writer ? (itemId) => setDialog({ kind: "edit", itemId }) : null}
+          />
         </Panel>
       )}
       {overview.suggestions.length > 0 && (

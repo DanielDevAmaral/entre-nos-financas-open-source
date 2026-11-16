@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  bankMovement,
   movementTotals,
   visibleMovements,
   type Movement,
@@ -68,4 +69,43 @@ test("filtro Fixas: movimentos ligados a conta fixa, de qualquer grupo", () => {
     visibleMovements(rows, "", "fixed", "").map((r) => r.id).sort(),
     ["aluguel", "carro"],
   );
+});
+
+test("bank rows never wait for approval: they count by sign, own transfers and investments are neutral, repeats join the existing entry", () => {
+  const bank = (group: string | null, amount: string, extra = {}) => ({
+    id: "b",
+    version: 1,
+    transaction_date: "2026-11-10",
+    description: "LOJA",
+    amount_cents: amount,
+    account_name: "Itau",
+    account_kind: "checking",
+    group,
+    autospend: false,
+    scheduled: false,
+    suggested_category: "Mercado",
+    ...extra,
+  });
+  const rows = [
+    bankMovement(bank("expense", "-1000")),
+    bankMovement(bank("income", "5000")),
+    bankMovement(bank("pending", "-300")),
+    bankMovement(bank("transfer", "-2000")),
+    bankMovement(bank("investment", "-4000")),
+    bankMovement(bank("card", "-7000")),
+  ].map((r) => r!);
+  assert.ok(rows.every((r) => !r.review));
+  assert.deepEqual(
+    rows.map((r) => r.kind),
+    ["expense", "income", "expense", "transfer", "investment_buy", "card_payment"],
+  );
+  const totals = movementTotals(rows);
+  assert.equal(totals.expense, "1300");
+  assert.equal(totals.income, "5000");
+  assert.equal(totals.review, 0);
+  assert.equal(bankMovement(bank("duplicate", "-1000")), null);
+  assert.equal(bankMovement(bank("history", "-1000")), null);
+  const card = bankMovement(bank("expense", "-900", { account_kind: "card" }))!;
+  assert.equal(card.kind, null);
+  assert.equal(card.cardLabel, "Itau");
 });

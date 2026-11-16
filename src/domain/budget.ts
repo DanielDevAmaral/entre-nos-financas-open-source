@@ -12,6 +12,8 @@ export type CommitmentItem = {
   event_id: string | null;
   /** Ausente nos testes antigos; só "partial" muda a regra do vínculo com evento. */
   status?: string;
+  /** Conta fixa já paga pelo banco (fatura ou Pix): o gasto conta pela linha do banco. */
+  bank_cover?: object | null;
 };
 
 export type Commitment = {
@@ -46,6 +48,7 @@ export function openPlannedCents(items: readonly CommitmentItem[]): bigint {
     if (i.purpose !== "expense" && i.purpose !== "benefit") continue;
     if (i.archived || i.derived) continue;
     if (i.event_id !== null && i.status !== "partial") continue;
+    if (i.bank_cover) continue;
     const left = BigInt(i.planned_cents ?? "0") - BigInt(i.paid_cents ?? "0");
     if (left > 0n) total += left;
   }

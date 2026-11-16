@@ -31,7 +31,6 @@ export function MovementsPage() {
             key={month}
             state={data.state}
             currency={currency}
-            month={month}
             hidden={session.hidden}
             reader={session.reader}
             onRecord={() => {

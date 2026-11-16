@@ -6,7 +6,8 @@ import type { Identity } from "./auth.ts";
 import { merchantKey } from "./assisted.ts";
 import { UserError } from "./imports.ts";
 import { canWrite } from "./reserves.ts";
-import { occurrencesBetween } from "../domain/recurrence.ts";
+import { occurrencesBetween, startBackTo } from "../domain/recurrence.ts";
+import { populateSeries } from "./recurrence-backfill.ts";
 import { insertSeries, validateSeries } from "./recurrence-series.ts";
 import {
   generatedItem,
@@ -33,6 +34,8 @@ const inputSchema = z
     category_id: z.uuid().optional(),
     confirm: z.boolean().optional(),
     today: isoDate.optional(),
+    since_month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+    end_date: isoDate.optional(),
   })
   .strict();
 
@@ -110,12 +113,13 @@ export async function createFromEvent(db: Database, user: Identity, raw: unknown
       expected_cents: String(input.expected_cents ?? event.cents),
       frequency: input.frequency, every: input.every ?? 1,
       start_date: input.start_date ?? event.transaction_date,
-      end_date: null, date_rule: "exact", planning_offset: 0,
+      end_date: input.end_date ?? null, date_rule: "exact", planning_offset: 0,
       match_text: merchantKey(event.description) || null,
     };
     if (row.start_date < event.transaction_date) {
       throw new UserError("O início da conta fixa não pode ser antes da transação de origem.");
     }
+    if (input.since_month) row.start_date = startBackTo(toRule(row), `${input.since_month}-01`);
     await validateSeries(tx, user.familyId, row);
     const conflict = await findConflicts(tx, row, today);
     if (!input.confirm && conflict.length) return { conflict };
@@ -138,9 +142,13 @@ export async function createFromEvent(db: Database, user: Identity, raw: unknown
       created++;
       sourceLinked = true;
     }
-    const windowStart = previousMonthStart(today);
-    const syncFrom = row.start_date > windowStart ? row.start_date : windowStart;
-    created += await syncSeries(tx, user.userId, row, syncFrom, horizonEnd(today), resolver);
+    if (input.since_month) {
+      created += await populateSeries(tx, user.userId, row, today, resolver);
+    } else {
+      const windowStart = previousMonthStart(today);
+      const syncFrom = row.start_date > windowStart ? row.start_date : windowStart;
+      created += await syncSeries(tx, user.userId, row, syncFrom, horizonEnd(today), resolver);
+    }
     await recordAudit(tx, user.familyId, user.userId, "recurrence.from_event", row.id, {
       event_id: event.id,
       created,

@@ -11,8 +11,11 @@ import {
 } from "./fixed-status.ts";
 
 export type FixedAction =
+  | "edit-series"
   | "only-this"
   | "this-and-next"
+  | "all"
+  | "since"
   | "move-month"
   | "change-due"
   | "skip"
@@ -83,12 +86,15 @@ export function actionMenu(
   const name = monthName(item.month);
   const open = !isRealized(item);
   const entries: ActionEntry[] = [
+    { id: "edit-series", title: "Editar conta fixa", hint: "Nome, valor, categoria, frequência e fim, desta em diante", enabled: true },
     { id: "only-this", title: "Editar só esta", hint: `Muda apenas ${name}`, enabled: true },
     { id: "this-and-next", title: "Esta e as próximas", hint: `Muda ${name} e os meses seguintes`, enabled: true },
+    { id: "all", title: "Todas", hint: "Muda o valor em todos os meses, também nos anteriores", enabled: true },
+    { id: "since", title: "Desde quando é fixa", hint: "Inclui meses anteriores, como pagos", enabled: true },
     { id: "move-month", title: "Mudar o mês em que conta", hint: "Faz esta conta cair em outro mês", enabled: open },
     { id: "change-due", title: "Mudar o vencimento", hint: `Troca o dia, sempre dentro de ${name}`, enabled: open },
     { id: "skip", title: "Pular esta", hint: `Não conta em ${name} e não volta`, enabled: open },
-    { id: "end", title: "Encerrar", hint: `Para de criar esta conta a partir de ${name}`, enabled: true },
+    { id: "end", title: "Encerrar", hint: "Escolha até quando ela vale", enabled: true },
   ];
   return { summary, entries, blockedNote: open ? null : blockedNote(item) };
 }

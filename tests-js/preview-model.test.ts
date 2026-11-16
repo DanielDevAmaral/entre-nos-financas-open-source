@@ -146,9 +146,10 @@ test("textos do diálogo por modo", () => {
     intro: "Vale para Condomínio a partir de 15/11/2026, incluindo esta. O que já passou não muda.",
     confirm: "Atualizar esta e as próximas",
   });
-  const end = previewCopy("end", s);
+  const end = previewCopy("end", { ...s, end: "2026-11-14" });
   assert.equal(end.title, "Encerrar Condomínio");
-  assert.equal(end.confirm, "Encerrar a partir de novembro");
+  assert.equal(end.confirm, "Encerrar em 14/11/2026");
+  assert.equal(end.intro, "Condomínio vale até 14/11/2026. Depois disso deixa de ser criado. O que já passou não muda.");
 });
 
 test("aviso de sucesso conta o que mudou e o que ficou", () => {
@@ -158,7 +159,7 @@ test("aviso de sucesso conta o que mudou e o que ficou", () => {
     "Pronto. 4 contas atualizadas. 1 ajuste seu mantido. As contas pagas e as puladas ficaram como estavam.",
   );
   assert.equal(
-    previewDone("end", s, groups, {}),
-    "Condomínio encerrado a partir de novembro. As contas já pagas ficaram no histórico.",
+    previewDone("end", { ...s, end: "2026-11-14" }, groups, {}),
+    "Condomínio encerrado em 14/11/2026. As contas já pagas ficaram no histórico.",
   );
 });

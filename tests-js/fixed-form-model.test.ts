@@ -142,3 +142,18 @@ test("nome e repetição personalizada são validados", () => {
     );
   assert.equal(validateFixed(values({ every: "0" }), origin).every, undefined);
 });
+
+test("desde e termina em: opcionais, validados e enviados só quando preenchidos", () => {
+  assert.equal(validateFixed(values({ since: "", endDate: "" }), origin).since, undefined);
+  assert.equal(validateFixed(values({ since: "2026-08" }), origin).since, undefined);
+  assert.ok(validateFixed(values({ since: "2026-12" }), origin).since);
+  assert.ok(validateFixed(values({ since: "agosto" }), origin).since);
+  assert.ok(validateFixed(values({ endDate: "2026-11-01" }), origin).endDate);
+  assert.equal(validateFixed(values({ endDate: "2027-03-31" }), origin).endDate, undefined);
+  const payload = fixedPayload(values({ since: "2026-08", endDate: "2027-03-31" }), origin);
+  assert.equal(payload?.since_month, "2026-08");
+  assert.equal(payload?.end_date, "2027-03-31");
+  const plain = fixedPayload(values({ since: "2026-11", endDate: "" }), origin);
+  assert.equal(plain?.since_month, undefined);
+  assert.equal(plain?.end_date, undefined);
+});

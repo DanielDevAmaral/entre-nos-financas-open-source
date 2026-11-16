@@ -10,7 +10,9 @@ export type FixedState =
   | "paid"
   | "reconciled"
   | "awaiting"
-  | "partial";
+  | "partial"
+  | "card"
+  | "bank";
 
 export type StatusItem = Pick<
   MonthItem,
@@ -21,7 +23,7 @@ export type StatusItem = Pick<
   | "due_date"
   | "candidates"
   | "currency"
->;
+> & { bank_cover?: MonthItem["bank_cover"] };
 
 export type AmountDifference = { detail: string; chip: string; tone: Tone };
 
@@ -36,6 +38,8 @@ const BADGES: Record<FixedState, { tone: Tone; label: string; mark: string }> = 
   reconciled: { tone: "ok", label: "Conciliado com o banco", mark: "✓" },
   awaiting: { tone: "warn", label: "Aguardando conferência", mark: "?" },
   partial: { tone: "warn", label: "Pago em parte", mark: "½" },
+  card: { tone: "ok", label: "Na fatura do cartão", mark: "✓" },
+  bank: { tone: "ok", label: "No banco", mark: "✓" },
 };
 
 /** Conta fixa = despesa que pertence a uma série; entradas da série seguem em Entradas. */
@@ -59,6 +63,7 @@ export function fixedState(item: StatusItem): FixedState {
   if (item.event_id) return "reconciled";
   if (item.status === "done") return "paid";
   if (item.status === "partial") return "partial";
+  if (item.bank_cover) return item.bank_cover.source === "card" ? "card" : "bank";
   return item.candidates.length > 0 ? "awaiting" : "planned";
 }
 
@@ -76,6 +81,7 @@ export function isRealized(item: StatusItem): boolean {
 /** Valor que a linha mostra: o pago quando já foi pago, senão o previsto. */
 export function shownCents(item: StatusItem): string | null {
   const state = fixedState(item);
+  if (item.bank_cover) return item.bank_cover.cents;
   return (state === "paid" || state === "reconciled") &&
     item.paid_cents !== null
     ? item.paid_cents
@@ -109,6 +115,13 @@ export function fixedSubtitle(
   hidden = false,
 ): string {
   const state = fixedState(item);
+  if (item.bank_cover) {
+    const when = brDate(item.bank_cover.transaction_date);
+    if (state === "card") return `Compra de ${when} já está na fatura`;
+    return item.bank_cover.transaction_date > today
+      ? `Agendado no banco para ${when}`
+      : `Saiu da conta em ${when}`;
+  }
   if (state === "awaiting") {
     const found = BigInt(item.candidates[0].amount_cents);
     return `Achamos um movimento de ${money((found < 0n ? -found : found).toString(), item.currency, hidden)} no banco. Confira.`;

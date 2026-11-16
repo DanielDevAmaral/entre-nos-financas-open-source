@@ -43,6 +43,7 @@ function detail(over: Partial<DetailInput>) {
     currency: "BRL",
     spent: 0n,
     events: [],
+    lines: [],
     accounts: [{ id: "a1", kind: "checking" }],
     items: [],
     fmt,
@@ -98,4 +99,39 @@ test("compra de cartão fora da lista de eventos fecha a conta numa linha à par
   });
   assert.deepEqual(d.spentRows.map((r) => r.cents), [10000n, 20000n]);
   assert.equal(d.spentRows[1].key, "outros");
+});
+
+test("cada compra de cartão, pendente e débito automático vira uma linha própria", () => {
+  const line = (over: Record<string, unknown>) =>
+    ({
+      category_id: "c1",
+      source: "card",
+      description: "KIRO",
+      account_name: "Nubank",
+      transaction_date: "2026-10-20",
+      amount_cents: "5000",
+      ...over,
+    }) as never;
+  const d = detail({
+    spent: 30000n,
+    events: [event({ amount_cents: "-10000" }) as never],
+    lines: [
+      line({}),
+      line({ source: "card_pending", description: "WELLHUB", amount_cents: "12000" }),
+      line({ source: "auto", description: "ENEL", account_name: "Itaú", amount_cents: "3000" }),
+      line({ category_id: "outra", amount_cents: "99900" }),
+    ],
+  });
+  assert.deepEqual(
+    d.spentRows.map((r) => [r.title, r.cents]),
+    [
+      ["ESTAPAR", 10000n],
+      ["KIRO", 5000n],
+      ["WELLHUB", 12000n],
+      ["ENEL", 3000n],
+    ],
+  );
+  assert.equal(d.spentRows[1].sub, "Cartão · Nubank · 20/10/2026");
+  assert.equal(d.spentRows[2].sub, "Cartão, ainda pendente no banco · Nubank · 20/10/2026");
+  assert.ok(!d.spentRows.some((r) => r.key === "outros"));
 });

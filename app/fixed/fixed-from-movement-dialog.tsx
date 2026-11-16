@@ -27,7 +27,7 @@ export function FixedFromMovementDialog({
   refresh: () => Promise<void>;
 }) {
   const action = useAction();
-  const pending = mode !== "form";
+  const pending = mode === "pending" || mode === "confirming";
   return (
     <FamilyDialog
       open={open}

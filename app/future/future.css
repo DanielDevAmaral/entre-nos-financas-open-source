@@ -52,7 +52,7 @@
 :root .fut-station-ahead { font-size: 0.8125rem; color: var(--family-muted); }
 :root .fut-station-marks { display: grid; gap: 8px; }
 :root .fut-station-mark {
-  padding: 8px 12px;
+  padding: 4px 12px;
   border-radius: var(--family-radius-md);
   background: var(--family-tint);
   color: var(--family-text);
@@ -65,7 +65,8 @@
   gap: 8px;
   min-height: 44px;
   cursor: pointer;
-  font-weight: 600;
+  font-weight: 400;
+  font-size: 12px;
 }
 :root .fut-station-why { display: grid; gap: 4px; padding: 0 0 8px 24px; list-style: disc; color: var(--family-muted); font-size: 0.875rem; }
 @media (prefers-reduced-motion: no-preference) {

@@ -27,11 +27,14 @@ function item(over: Partial<MenuItem>): MenuItem {
 const enabled = (menu: ReturnType<typeof actionMenu>) =>
   Object.fromEntries(menu.entries.map((e) => [e.id, e.enabled]));
 
-test("conta em aberto: as seis ações habilitadas, sem aviso de bloqueio", () => {
+test("conta em aberto: todas as ações habilitadas, sem aviso de bloqueio", () => {
   const menu = actionMenu(item({}), false, false);
   assert.deepEqual(enabled(menu), {
+    "edit-series": true,
     "only-this": true,
     "this-and-next": true,
+    all: true,
+    since: true,
     "move-month": true,
     "change-due": true,
     skip: true,
@@ -50,8 +53,11 @@ test("conta paga: mês, vencimento e pular bloqueados com o motivo; editar e enc
   const paid = item({ status: "done", planned_cents: "8500", paid_cents: "10000" });
   const menu = actionMenu(paid, false, false);
   assert.deepEqual(enabled(menu), {
+    "edit-series": true,
     "only-this": true,
     "this-and-next": true,
+    all: true,
+    since: true,
     "move-month": false,
     "change-due": false,
     skip: false,
@@ -88,7 +94,7 @@ test("textos usam o nome do mês da conta", () => {
   const hints = Object.fromEntries(menu.entries.map((e) => [e.id, e.hint]));
   assert.equal(hints["only-this"], "Muda apenas dezembro");
   assert.equal(hints["change-due"], "Troca o dia, sempre dentro de dezembro");
-  assert.equal(hints["end"], "Para de criar esta conta a partir de dezembro");
+  assert.equal(hints["end"], "Escolha até quando ela vale");
   assert.equal(monthName("2027-01-01"), "janeiro");
 });
 

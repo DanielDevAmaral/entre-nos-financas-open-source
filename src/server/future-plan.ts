@@ -31,6 +31,7 @@ import {
   type RecurrenceRow,
 } from "./recurrence-sync.ts";
 import type { Wire } from "./copilot.ts";
+import { readBankCover } from "./fixed-bank-cover.ts";
 
 // Copiloto "Futuro": monta, por família, a entrada de projectFuture a partir
 // dos leitores que o app já tem (saldo, recorrências, faturas e parcelas,
@@ -43,6 +44,7 @@ type OccurrenceRow = {
   recurrence_id: string;
   occurrence_date: string;
   match_state: string;
+  item_id: string;
   month: string;
   planned_cents: string | null;
   paid_cents: string | null;
@@ -95,9 +97,18 @@ async function readSeriesAndItems(
   tx: Transaction,
   familyId: string,
   months: string[],
+  today: string,
 ) {
   const horizon = new Set(months);
   const resolver = await loadDatesResolver(tx, familyId);
+  // Conta fixa cujo Pix/débito já saiu da conta (linha do banco ainda sem
+  // lançamento): já está fora do saldo de partida, então conta como paga.
+  // Agendado (data futura) segue a pagar; cartão segue pela fatura (match).
+  const cover = await readBankCover(tx, familyId, months.slice(0, 1));
+  const leftAccount = (itemId: string) => {
+    const c = cover.get(itemId);
+    return c !== undefined && c.source === "checking" && c.transaction_date <= today;
+  };
   const rules = (
     await tx.query<RecurrenceRow>(
       `SELECT ${RECURRENCE_COLUMNS} FROM recurrences WHERE household_id=$1 AND NOT paused`,
@@ -106,7 +117,7 @@ async function readSeriesAndItems(
   ).rows;
   const occurrences = (
     await tx.query<OccurrenceRow>(
-      `SELECT o.recurrence_id,o.occurrence_date::text,o.match_state,i.month::text AS month,
+      `SELECT o.recurrence_id,o.occurrence_date::text,o.match_state,i.id AS item_id,i.month::text AS month,
          i.planned_cents::text,i.paid_cents::text,i.status,i.event_id,i.archived
        FROM recurrence_occurrences o
        JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id
@@ -143,7 +154,11 @@ async function readSeriesAndItems(
         // Ocorrência cancelada (item arquivado) não volta pela regra.
         if (item.archived) continue;
         const planned = item.planned_cents ?? r.expected_cents;
-        const settled = item.status === "done" || item.event_id !== null || item.match_state === "detected";
+        const settled =
+          item.status === "done" ||
+          item.event_id !== null ||
+          item.match_state === "detected" ||
+          leftAccount(item.item_id);
         month = monthKey(item.month);
         if (r.purpose === "income") {
           if (settled) continue;
@@ -459,7 +474,7 @@ export async function readFuture(
 
     const snapshot = await readCashSnapshot(tx, user.familyId);
     const goals = await readGoals(tx, user.familyId, today);
-    const series = await readSeriesAndItems(tx, user.familyId, list);
+    const series = await readSeriesAndItems(tx, user.familyId, list, today);
     const cards = await readCards(tx, user.familyId, today, list, series.cardRecurring);
 
     // Dia a dia: não é projetado (decisão da pessoa, 15/11/2026). A folga do

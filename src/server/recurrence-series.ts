@@ -5,13 +5,15 @@ import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
 import { UserError } from "./imports.ts";
 import { canWrite } from "./reserves.ts";
-import { isManuallyEdited, nthOccurrence, occurrencesBetween } from "../domain/recurrence.ts";
+import { isManuallyEdited, nthOccurrence, occurrencesBetween, startBackTo } from "../domain/recurrence.ts";
+import { populateSeries } from "./recurrence-backfill.ts";
 import {
   generatedItem,
   horizonEnd,
   loadDatesResolver,
   loadRecurrence,
   lockRecurrences,
+  saoPauloToday,
   syncSeries,
   toRule,
   type RecurrenceRow,
@@ -37,6 +39,8 @@ const createSchema = z
     start_date: isoDate,
     paused: z.boolean(),
     today: isoDate.optional(),
+    // "Desde" (mês): a conta já valia antes do início; recua o início e preenche o passado.
+    since_month: z.string().regex(/^\d{4}-\d{2}$/).optional(),
   })
   .partial({ category_id: true, account_id: true, end_date: true, match_text: true, every: true, date_rule: true, planning_offset: true, today: true, paused: true })
   .strict();
@@ -90,17 +94,22 @@ export async function createRecurrence(db: Database, user: Identity, raw: unknow
 }
 
 export async function createRecurrenceTx(tx: Transaction, user: Identity, raw: unknown) {
-  const { today, ...input } = createSchema.parse(raw);
+  const { today, since_month, ...input } = createSchema.parse(raw);
   const row: RecurrenceRow = {
     id: randomUUID(), household_id: user.familyId, paused: false,
     category_id: null, account_id: null, end_date: null, match_text: null, every: 1, date_rule: "exact", planning_offset: 0,
     ...input,
     expected_cents: String(input.expected_cents),
   };
+  if (since_month) row.start_date = startBackTo(toRule(row), `${since_month}-01`);
   await lockRecurrences(tx, user.familyId);
   await validateSeries(tx, user.familyId, row);
   await insertSeries(tx, user.userId, row, null);
-  const created = row.paused ? 0 : await syncSeries(tx, user.userId, row, row.start_date, horizonEnd(today));
+  const created = row.paused
+    ? 0
+    : since_month
+      ? await populateSeries(tx, user.userId, row, today ?? saoPauloToday())
+      : await syncSeries(tx, user.userId, row, row.start_date, horizonEnd(today));
   await recordAudit(tx, user.familyId, user.userId, "recurrence.create", row.id, { purpose: row.purpose, created });
   return { recurrence_id: row.id, created };
 }

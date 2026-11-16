@@ -7,6 +7,7 @@ import type {
   ReceiptRef,
 } from "../domain/next-action.ts";
 import { readRealizedSpend } from "./realized-spend.ts";
+import { sumBy } from "../domain/insights.ts";
 
 type Scope = { familyId: string; today: string };
 
@@ -76,15 +77,9 @@ export async function readOverdue(
   }));
 }
 
-function sumByCategory(
-  rows: readonly { cents: bigint; categoryName: string | null }[],
-): Map<string, bigint> {
-  const totals = new Map<string, bigint>();
-  for (const r of rows)
-    if (r.categoryName)
-      totals.set(r.categoryName, (totals.get(r.categoryName) ?? 0n) + r.cents);
-  return totals;
-}
+// Categoria sem nome fica de fora (diferente do Panorama, que a agrupa).
+const byName = (rows: readonly { cents: bigint; categoryName: string | null }[]) =>
+  sumBy(rows, (r) => r.categoryName || null, (r) => r.cents);
 
 export async function readSpendProfile(
   tx: Transaction,
@@ -98,10 +93,10 @@ export async function readSpendProfile(
     to: addDays(p.today, 1),
   });
 
-  const prior = sumByCategory(
+  const prior = byName(
     rows.filter((r) => r.date >= priorStart && r.date < monthStart),
   );
-  const current = sumByCategory(rows.filter((r) => r.date >= monthStart));
+  const current = byName(rows.filter((r) => r.date >= monthStart));
   const elapsed = BigInt(
     Math.round(
       (Date.parse(p.today + "T12:00:00Z") -

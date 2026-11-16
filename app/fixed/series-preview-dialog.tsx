@@ -25,6 +25,17 @@ import {
 } from "./preview-model.ts";
 import { useSeriesPreview } from "./use-series-preview.ts";
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function dayShift(date: string, days: number): string {
+  return new Date(Date.parse(date + "T00:00:00Z") + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+function endProblem(value: string, seriesStart: string): string {
+  if (!ISO_DATE.test(value) || Number.isNaN(Date.parse(value + "T00:00:00Z"))) return "Escolha o último dia.";
+  return value < seriesStart ? "O fim não pode ser antes do início da conta." : "";
+}
+
 /** "Esta e as próximas" e "Encerrar": mesma prévia, mesma regra de decidir cada ajuste à mão. */
 export function SeriesPreviewDialog({
   mode,
@@ -33,6 +44,7 @@ export function SeriesPreviewDialog({
   action,
   onBack,
   onDone,
+  changes,
 }: {
   mode: PreviewMode;
   item: SeriesItem;
@@ -40,24 +52,34 @@ export function SeriesPreviewDialog({
   action: Action;
   onBack: () => void;
   onDone: (message: string) => void;
+  /** Mudanças prontas do "Editar conta fixa": sem o campo de valor aqui. */
+  changes?: Record<string, unknown>;
 }) {
-  const { occurrence_date: from, id } = item.recurrence;
+  const { occurrence_date: occurrence, id, start_date: seriesStart } = item.recurrence;
+  // Encerrar: o último dia vem do campo; o padrão é a véspera desta ocorrência.
+  // A prévia só muda quando a data digitada é válida.
+  const [endText, setEndText] = useState(dayShift(occurrence, -1));
+  const [endFrom, setEndFrom] = useState(occurrence);
+  const endError = mode === "end" ? endProblem(endText, seriesStart) : "";
+  const from = mode === "end" ? endFrom : occurrence;
   const { preview, error, loading, reload } = useSeriesPreview(id, from);
   const [decisions, setDecisions] = useState<Decisions>({});
   const [amountText, setAmountText] = useState(
     item.planned_cents ? plainMoney(item.planned_cents) : "",
   );
   const amount = newAmount(amountText);
-  const subject = { label: item.label, month: item.month, from };
+  const subject = { label: item.label, month: item.month, from, end: mode === "end" ? dayShift(from, -1) : undefined };
   const copy = previewCopy(mode, subject);
-  const amountOk = mode === "end" || "cents" in amount;
+  const amountOk = mode === "end" ? !endError : changes !== undefined || "cents" in amount;
   const ready =
     !!preview && amountOk && canConfirm(preview.groups, decisions);
 
   const confirm = () => {
     if (!preview || !ready) return;
     void action.work(async () => {
-      if (mode === "next" && "cents" in amount)
+      if (mode === "next" && changes)
+        await api("recurrences/apply", applyBody(preview, changes, decisions));
+      else if (mode === "next" && "cents" in amount)
         await api("recurrences/apply", applyBody(preview, amount.cents, decisions));
       else await api("recurrences/end", endBody(preview, decisions));
       onDone(previewDone(mode, subject, preview.groups, decisions));
@@ -74,7 +96,7 @@ export function SeriesPreviewDialog({
   return (
     <FamilyDialog
       open
-      title={copy.title}
+      title={changes ? "Editar conta fixa" : copy.title}
       busy={action.busy}
       error={action.error}
       onClose={onBack}
@@ -86,7 +108,31 @@ export function SeriesPreviewDialog({
         }}
       >
         <p className="fine">{copy.intro}</p>
-        {mode === "next" && (
+        {mode === "end" && (
+          <label>
+            Último dia da conta fixa
+            <input
+              name="end_date"
+              type="date"
+              min={seriesStart}
+              value={endText}
+              aria-invalid={endError !== ""}
+              aria-describedby="series-end-error"
+              onChange={(e) => {
+                const value = e.target.value;
+                setEndText(value);
+                setDecisions({});
+                if (!endProblem(value, seriesStart)) setEndFrom(dayShift(value, 1));
+              }}
+            />
+          </label>
+        )}
+        {mode === "end" && endError && (
+          <p className="family-error" id="series-end-error" role="alert">
+            {endError}
+          </p>
+        )}
+        {mode === "next" && !changes && (
           <label>
             Novo valor
             <input
@@ -98,7 +144,7 @@ export function SeriesPreviewDialog({
             />
           </label>
         )}
-        {mode === "next" && "error" in amount && (
+        {mode === "next" && !changes && "error" in amount && (
           <p className="family-error" role="alert">
             {amount.error}
           </p>
@@ -127,7 +173,7 @@ export function SeriesPreviewDialog({
               rows={previewRows(
                 preview.groups,
                 mode,
-                changeText(item.planned_cents, amount, item.currency, hidden),
+                changes ? "" : changeText(item.planned_cents, amount, item.currency, hidden),
               ).map((row) => ({
                 icon: String(row.count),
                 tone: row.tone,

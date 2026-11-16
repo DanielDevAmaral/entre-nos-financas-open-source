@@ -50,7 +50,7 @@ export type Analysis = {
   staged_ids: string[];
   related_ids: string[];
   evidence: string[];
-  version: 1;
+  version: 2;
 };
 const distance = (a: string, b: string) =>
   Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
@@ -159,6 +159,9 @@ export function analyzeObservations(
           (o.transaction_date === r.transaction_date &&
             normalize(o.description) === text)),
     );
+    // Repetição entre leituras do banco: a primeira (menor id) conta, as demais
+    // juntam-se a ela. Assim o movimento entra uma vez só, nunca zero vezes.
+    const later = repeats.some((o) => o.id < r.id);
     const a: Analysis = {
       group: "unclear",
       reason: "A descrição não permite determinar a finalidade com segurança.",
@@ -167,19 +170,13 @@ export function analyzeObservations(
       staged_ids: old.map((e) => e.id),
       related_ids: [],
       evidence: old.map((e) => e.filename || "Extrato original"),
-      version: 1,
+      version: 2,
     };
     if (exact.length) {
       a.group = "history";
       a.reason = `${exact.length} lançamento(s) com a mesma conta, data, moeda e valor.`;
       a.decision =
         "Confira a descrição e vincule ao histórico, se for o mesmo movimento. Não é uma duplicidade comprovada.";
-    } else if (old.length) {
-      a.group = "statement";
-      a.reason =
-        "O extrato original contém movimento da mesma conta, data e valor.";
-      a.decision =
-        "Confira o original antes de registrar; a prévia antiga ainda não é um lançamento.";
     } else if (near.length) {
       a.group = "duplicate";
       a.event_ids = near.map((e) => e.id);
@@ -188,15 +185,14 @@ export function analyzeObservations(
       a.decision =
         "Confira a diferença de data antes de vincular ou registrar outro movimento.";
     }
-    if (repeats.length) {
+    if (later) {
       a.group = "duplicate";
       a.related_ids = repeats.map((o) => o.id);
       a.reason =
-        "Há outros movimentos bancários com identificador ou dados iguais.";
-      a.decision =
-        "Confira se são duas operações legítimas. Nada foi descartado automaticamente.";
+        "Há outro movimento bancário com identificador ou dados iguais; conta uma vez só.";
+      a.decision = "Se forem duas operações diferentes, remova a junção.";
     }
-    if (investment(text) && !exact.length && !old.length && !repeats.length) {
+    if (investment(text) && !exact.length && !later) {
       a.group = "investment";
       a.reason = "A descrição indica aplicação ou resgate.";
       a.decision =
@@ -215,8 +211,7 @@ export function analyzeObservations(
     if (
       pair.length &&
       !exact.length &&
-      !old.length &&
-      !repeats.length &&
+      !later &&
       !investment(text)
     ) {
       a.group =
@@ -242,19 +237,17 @@ export function analyzeObservations(
           ? "Confirme a conta de origem e o cartão. Pagamento de fatura não é uma nova despesa."
           : "Confirme origem e destino. Transferência própria não é receita nem despesa.";
       a.evidence = pair.map((o) => `${o.transaction_date} · ${o.description}`);
-    } else if (card(text) && !exact.length && !old.length && !repeats.length) {
+    } else if (card(text) && !exact.length && !later) {
       a.group = "card";
       a.reason =
         "A descrição indica pagamento de cartão, mas falta confirmar a contrapartida.";
       a.decision =
         "Escolha a conta/cartão correspondente; evite contar a fatura como uma nova despesa.";
     }
+    // Sem classificação melhor, conta pelo sinal: saída é gasto, crédito é
+    // entrada. Nada fica parado esperando conferência; remover desfaz.
     if (a.group === "unclear") {
-      if (/ESTORNO|REEMBOLSO|DEVOLUCAO|CANCELAMENTO|AJUSTE/.test(text)) {
-        a.reason = "Possível devolução ou estorno.";
-        a.decision =
-          "Identifique a despesa original antes de classificar como entrada.";
-      } else if (
+      if (
         BigInt(r.amount_cents) > 0n &&
         incomeRules.some(
           (rule) =>
@@ -265,30 +258,29 @@ export function analyzeObservations(
         a.group = "income";
         a.reason =
           "Entrada compatível com uma regra de recebimento desta família.";
-        a.decision =
-          "Confira valor, data e mês de destino da regra; não duplique a receita.";
-      } else if (BigInt(r.amount_cents) > 0n && r.account_kind !== "card") {
-        // Crédito em conta não-cartão sem indício de transferência própria,
-        // fatura, investimento ou estorno (todos tratados antes): é entrada.
-        // Transferência própria já virou "transfer" no bloco pair/peers acima;
-        // estorno/devolução/cancelamento cai no primeiro ramo deste if.
+        a.decision = "Conta como entrada no mês de destino da regra.";
+      } else if (BigInt(r.amount_cents) > 0n) {
+        // Crédito sem transferência própria, fatura ou investimento (tratados
+        // antes): entrada, inclusive estorno.
         a.group = "income";
-        a.reason = "Crédito em conta corrente sem contrapartida de transferência.";
-        a.decision =
-          "Confira a origem antes de registrar; estorno ou transferência própria não é renda.";
-      } else if (BigInt(r.amount_cents) < 0n && !transfer(text)) {
+        a.reason = "Crédito sem contrapartida em outra conta de vocês.";
+        a.decision = "Conta como entrada. Se não for, remova.";
+      } else if (BigInt(r.amount_cents) < 0n) {
         a.group = "expense";
         a.reason =
-          "Saída sem indício de transferência, fatura ou investimento.";
-        a.decision = "Confira a categoria antes de registrar.";
+          "Saída sem indício de transferência própria, fatura ou investimento.";
+        a.decision = "Conta como gasto. Se não for, remova.";
       }
     }
-    if (r.provider_status !== "POSTED" || r.changed || r.missing) {
+    // Status "pendente" do banco não segura nada: só o movimento que já foi
+    // salvo e depois mudou (ou sumiu) fica marcado. Os não salvos seguem a
+    // versão nova do banco ao serem lidos (storeObservations).
+    if (r.changed || r.missing) {
       a.group = "pending";
-      a.reason =
-        "O banco ainda não confirmou o movimento ou alterou a evidência.";
-      a.decision =
-        "Aguarde ou revise a versão do banco antes de qualquer lançamento.";
+      a.reason = r.missing
+        ? "O banco deixou de retornar este movimento; ele saiu dos totais."
+        : "O banco alterou um movimento já salvo.";
+      a.decision = "Nada a fazer; o lançamento salvo foi preservado.";
     }
     a.semantic = investment(text)
       ? "Aplicação ou resgate"
@@ -299,7 +291,7 @@ export function analyzeObservations(
           : a.group === "income"
             ? "Recebimento previsto pela família"
             : /WISE|WIZE/.test(text) && BigInt(r.amount_cents) > 0n
-              ? "Recebimento via Wise: conferir vínculo com o trabalho"
+              ? "Recebimento via Wise"
               : undefined;
     result.set(r.id, a);
   }

@@ -3,6 +3,7 @@ import { AmountStartFields } from "../amount-start-fields";
 import { FieldError } from "../field-error";
 import type { FixedFormErrors, FixedFormValues } from "../fixed-form-model.ts";
 import { FrequencyFields } from "../frequency-fields";
+import { PeriodFields } from "../period-fields";
 import type { FormMode } from "./overview-form-model.ts";
 
 /**
@@ -59,6 +60,9 @@ export function SeriesFormFields({
         withAmount={mode === "create"}
         withCategory={mode === "create"}
       />
+      {mode === "create" && (
+        <PeriodFields initial={initial} errors={errors} idPrefix="overview" />
+      )}
       {next && (
         <p className="fine" role="status">
           Próximas: {next}

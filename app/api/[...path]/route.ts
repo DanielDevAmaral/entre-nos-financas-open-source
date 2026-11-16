@@ -60,6 +60,7 @@ import {
   reviewBankTransaction,
   reviewBankBatch,
 } from "../../../src/server/banks.ts";
+import { readBankInvestments } from "../../../src/server/bank-investments.ts";
 import { createManualEvent } from "../../../src/server/manual.ts";
 import { resolveAction } from "../../../src/server/chat-actions.ts";
 import {
@@ -95,6 +96,8 @@ import {
   endRecurrence,
   setPaused,
 } from "../../../src/server/recurrence-series.ts";
+import { setAmountAll, setSince } from "../../../src/server/recurrence-period.ts";
+import { linkEventToSeries } from "../../../src/server/recurrence-link.ts";
 import { syncRecurrences } from "../../../src/server/recurrence-sync.ts";
 import { readFixedOverview } from "../../../src/server/recurrence-overview.ts";
 import { convertLegacyItem } from "../../../src/server/recurrence-convert.ts";
@@ -482,6 +485,10 @@ async function handleRequest(
       return json(await pauseBank(db, user, await bodyJson(request)));
     if (route === "banks/read" && request.method === "POST")
       return json(await syncBank(db, user, await bodyJson(request)));
+    if (route === "banks/investments" && request.method === "GET")
+      return json(
+        await readBankInvestments(db, user, { id: url.searchParams.get("id") }),
+      );
     if (route === "banks/read-due" && request.method === "POST")
       return json(await syncOwnBanks(db, user));
     if (route === "banks/review" && request.method === "POST")
@@ -633,6 +640,12 @@ async function handleRequest(
       return json(await applyFromDate(db, user, await bodyWithoutToday(request)));
     if (route === "recurrences/end" && request.method === "POST")
       return json(await endRecurrence(db, user, await bodyJson(request)));
+    if (route === "recurrences/since" && request.method === "POST")
+      return json(await setSince(db, user, await bodyWithoutToday(request)));
+    if (route === "recurrences/amount-all" && request.method === "POST")
+      return json(await setAmountAll(db, user, await bodyJson(request)));
+    if (route === "recurrences/link-event" && request.method === "POST")
+      return json(await linkEventToSeries(db, user, await bodyJson(request)));
     if (route === "recurrences/pause" && request.method === "POST")
       return json(await setPaused(db, user, await bodyJson(request)));
     if (route === "recurrences/cancel" && request.method === "POST")

@@ -201,11 +201,13 @@ test("3. detecção: detected só com data e valor iguais e transação postada,
   assert.equal(none.state, "planned");
   assert.equal(none.note, PLANNED_NOTE);
   assert.equal(none.bank_transaction_id, null);
-  for (const m of ["2026-06", "2026-07", "2026-08"]) {
+  for (const m of ["2026-07", "2026-08"]) {
     const r = pick(rows, m);
-    assert.equal(r.state, "review", m + " pendente/alterada/ausente nunca detected");
+    assert.equal(r.state, "review", m + " alterada/ausente nunca detected");
     assert.equal(r.note, DIVERGENT_NOTE);
   }
+  // PENDING com data passada já saiu da conta: conta como confirmado.
+  assert.equal(pick(rows, "2026-06").state, "detected");
   assert.equal(pick(rows, "2026-09").state, "planned");
   // Nada é confirmado: o item segue aberto.
   assert.equal(detected.item?.status, "open");

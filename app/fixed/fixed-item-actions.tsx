@@ -13,12 +13,18 @@ import type { SeriesItem } from "./fixed-status.ts";
 import { MoveMonthDialog } from "./move-month-dialog";
 import { SeriesPreviewDialog } from "./series-preview-dialog";
 import { SkipOccurrenceDialog } from "./skip-occurrence-dialog";
+import { AmountAllDialog } from "./amount-all-dialog";
+import { SinceDialog } from "./since-dialog";
+import { SeriesEditDialog } from "./series-edit-dialog";
 
-type View = "menu" | "done" | "only" | "next" | "end" | "move" | "due" | "skip";
+type View = "menu" | "done" | "edit" | "only" | "next" | "all" | "since" | "end" | "move" | "due" | "skip";
 
 const VIEW_OF: Record<FixedAction, View> = {
+  "edit-series": "edit",
   "only-this": "only",
   "this-and-next": "next",
+  all: "all",
+  since: "since",
   "move-month": "move",
   "change-due": "due",
   skip: "skip",
@@ -126,6 +132,11 @@ export function FixedItemActions({
       {view === "next" && (
         <SeriesPreviewDialog mode="next" hidden={hidden} {...sub} />
       )}
+      {view === "edit" && (
+        <SeriesEditDialog categories={categories} hidden={hidden} {...sub} />
+      )}
+      {view === "all" && <AmountAllDialog {...sub} />}
+      {view === "since" && <SinceDialog {...sub} />}
       {view === "end" && (
         <SeriesPreviewDialog mode="end" hidden={hidden} {...sub} />
       )}

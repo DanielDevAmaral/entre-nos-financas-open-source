@@ -35,12 +35,16 @@ type DetailEvent = Pick<
   | "category_id"
 >;
 
+export type DetailLine = Data["state"]["spendingLines"][number];
+
 export type DetailInput = {
   categoryId: string;
   currency: string;
   /** Realizado da categoria, como o servidor calculou. */
   spent: bigint;
   events: readonly DetailEvent[];
+  /** Gasto que não está em `events` (cartão, pendente, automático). */
+  lines: readonly DetailLine[];
   accounts: readonly { id: string; kind: string }[];
   items: readonly MonthItem[];
   fmt: Money;
@@ -77,14 +81,36 @@ function spentRows(input: DetailInput): DetailRow[] {
       planned: item ? planned : null,
     });
   }
-  // Compra de cartão (pela fatura) e lançamento automático entram no gasto do
-  // servidor mas não na lista de eventos: o resto fecha a conta.
+  // Compra de cartão (pela fatura), compra pendente do banco e débito
+  // automático entram no gasto do servidor mas não na lista de eventos: vêm
+  // em `lines`, uma por lançamento.
+  const sourceLabel = {
+    card: "Cartão",
+    card_pending: "Cartão, ainda pendente no banco",
+    auto: "Débito automático",
+  } as const;
+  for (const l of input.lines) {
+    if (l.category_id !== input.categoryId) continue;
+    const cents = BigInt(l.amount_cents);
+    if (cents === 0n) continue;
+    const where = l.account_name ? ` · ${l.account_name}` : "";
+    rows.push({
+      key: `${l.source}:${l.transaction_date}:${l.description}:${rows.length}`,
+      title: l.description,
+      sub: `${sourceLabel[l.source]}${where} · ${brDate(l.transaction_date)}`,
+      cents,
+      fixed: false,
+      diff: null,
+      planned: null,
+    });
+  }
+  // Rede de segurança: se ainda sobrar diferença, ela aparece em vez de sumir.
   const rest = input.spent - rows.reduce((s, r) => s + r.cents, 0n);
   if (rest !== 0n)
     rows.push({
       key: "outros",
-      title: "Compras no cartão e outros lançamentos",
-      sub: "Já entram no gasto da categoria",
+      title: "Outros ajustes",
+      sub: "Diferença que não veio de um lançamento identificado",
       cents: rest,
       fixed: false,
       diff: null,

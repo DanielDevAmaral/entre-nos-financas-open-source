@@ -6,6 +6,7 @@ import { addDays } from "../domain/day.ts";
 import { shiftMonth } from "../domain/card-cycle.ts";
 import {
   balanceSeries,
+  categoryByMonth,
   categoryPeriods,
   dailySpend,
   fixedSplit,
@@ -128,6 +129,10 @@ export async function readInsights(
       summary: monthSummary(months, month),
       balance,
       categories: categoryPeriods(spend, today),
+      categoryMonths: categoryByMonth(
+        spend,
+        months.map((m) => m.month),
+      ),
       fixed: fixedSplit(spend, { month, fixedEvents }),
       days: dailySpend(spend, today),
       places: {

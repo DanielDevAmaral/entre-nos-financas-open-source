@@ -5,6 +5,7 @@ import { openDatabase, asUser } from "../src/server/db.ts";
 import { createFamily, issueSession, identity } from "../src/server/auth.ts";
 import {
   balanceSeries,
+  categoryByMonth,
   categoryPeriods,
   dailySpend,
   fixedSplit,
@@ -13,8 +14,20 @@ import {
   type Spend,
 } from "../src/domain/insights.ts";
 import { readInsights } from "../src/server/insights.ts";
-import { daysReading, inOutReading, placesReading, sortPlaces } from "../app/insights/model.ts";
+import {
+  categoryTrend,
+  categoryTrendReading,
+  daysReading,
+  inOutReading,
+  monthBreakdown,
+  placesReading,
+  sortPlaces,
+  trendChartValues,
+} from "../app/insights/model.ts";
 import { moneyOf } from "../app/copilot/money.ts";
+import { readSpendProfile } from "../src/server/copilot-reads.ts";
+import { setupWorld, spend as manualSpend } from "./no-double-count-helpers.ts";
+import { negativeRow } from "./value-contracts-helpers.ts";
 
 const TODAY = "2026-11-11";
 const s = (
@@ -185,4 +198,170 @@ test("readInsights: lê meses, gastos, lugares e saldo da família", async () =>
   } finally {
     await db.close();
   }
+});
+
+test("categoryPeriods: negativo preservado, sem categoria agrupada e líquido zero some", () => {
+  const spend = [
+    s("2026-11-03", 100, "A", "Mercado"),
+    s("2026-11-04", -30, "A", "Mercado"),
+    s("2026-11-05", 50, "B", null),
+    s("2026-11-06", -20, "C", "Vestuário"),
+    s("2026-11-12", 999, "D", "Mercado"), // depois de hoje: fora do mês até hoje
+    s("2026-10-02", 40, "A", "Mercado"),
+    s("2026-10-20", 500, "A", "Mercado"), // depois do dia 11: fora da comparação
+    s("2026-10-05", 20, "B", null),
+    s("2026-09-15", 70, "E", "Lazer"),
+    s("2026-09-16", -70, "E", "Lazer"), // líquido zero: não aparece
+    s("2026-08-20", 10, "A", "Mercado"),
+  ];
+  const r = categoryPeriods(spend, TODAY);
+  assert.deepEqual(r.month, [
+    { name: "Mercado", cents: 7000n, prev: 4000n },
+    { name: "Sem categoria", cents: 5000n, prev: 2000n },
+    { name: "Vestuário", cents: -2000n, prev: 0n },
+  ]);
+  assert.deepEqual(r.lastMonth, [
+    { name: "Mercado", cents: 54000n, prev: null },
+    { name: "Sem categoria", cents: 2000n, prev: null },
+  ]);
+  assert.deepEqual(r.quarter, [
+    { name: "Mercado", cents: 55000n, prev: null },
+    { name: "Sem categoria", cents: 2000n, prev: null },
+  ]);
+});
+
+test("readSpendProfile: categoria sem nome fica de fora e estorno abate o excesso", async () => {
+  const db = await openDatabase();
+  try {
+    const w = await setupWorld(db, "spend-profile", TODAY);
+    await manualSpend(w, { date: "2026-09-10", description: "MERCADO", cents: 56000, category: w.market });
+    await manualSpend(w, { date: "2026-09-01", description: "ANTIGO", cents: 99999, category: w.market }); // antes da janela
+    await manualSpend(w, { date: "2026-11-05", description: "MERCADO", cents: 20000, category: w.market });
+    await manualSpend(w, { date: "2026-11-04", description: "ALUGUEL", cents: 3000, category: w.housing });
+    const uncategorized = await manualSpend(w, { date: "2026-11-06", description: "SEM CATEGORIA", cents: 90000, category: w.market });
+    await db.query("UPDATE economic_events SET category_id=NULL WHERE id=$1", [uncategorized]);
+    await negativeRow(w, { date: "2026-11-07", cents: 1000, category: w.housing });
+    const { overspent } = await asUser(db, w.user.userId, (tx) =>
+      readSpendProfile(tx, { familyId: w.user.familyId, today: TODAY }),
+    );
+    assert.deepEqual(overspent, [
+      { category: "Alimentação", over: 9000n },
+      { category: "Moradia", over: 2000n },
+    ]);
+  } finally {
+    await db.close();
+  }
+});
+
+test("categoryByMonth: agrupa por mês, mantém negativo e omite líquido zero", () => {
+  const spend = [
+    s("2026-10-02", 40, "A", "Mercado"),
+    s("2026-10-03", 10, "B", null),
+    s("2026-11-03", 100, "A", "Mercado"),
+    s("2026-11-04", -130, "C", "Lazer"),
+    s("2026-11-05", 20, "C", "Lazer"),
+    s("2026-11-06", 5, "D", "Zero"),
+    s("2026-11-07", -5, "D", "Zero"),
+    s("2026-07-01", 999, "E", "Fora"), // mês fora da lista
+  ];
+  assert.deepEqual(categoryByMonth(spend, ["2026-10", "2026-11"]), [
+    { month: "2026-10", name: "Mercado", cents: 4000n },
+    { month: "2026-10", name: "Sem categoria", cents: 1000n },
+    { month: "2026-11", name: "Mercado", cents: 10000n },
+    { month: "2026-11", name: "Lazer", cents: -11000n },
+  ]);
+});
+
+test("readInsights: categoryMonths fecha com a saída de cada mês, estorno incluso", async () => {
+  const db = await openDatabase();
+  try {
+    const w = await setupWorld(db, "category-months", TODAY);
+    await manualSpend(w, { date: "2026-10-10", description: "MERCADO", cents: 10000, category: w.market });
+    await manualSpend(w, { date: "2026-11-03", description: "ALUGUEL", cents: 5000, category: w.housing });
+    await negativeRow(w, { date: "2026-11-07", cents: 8000, category: w.market });
+    const r = await readInsights(db, w.user, { today: TODAY });
+    for (const m of r.months) {
+      const sum = r.categoryMonths.filter((c) => c.month === m.month).reduce((t, c) => t + c.cents, 0n);
+      assert.equal(sum, m.out, m.month);
+    }
+    assert.equal(r.months.at(-1)!.out, -3000n);
+    assert.ok(r.categoryMonths.some((c) => c.name === "Alimentação" && c.cents === -8000n));
+  } finally {
+    await db.close();
+  }
+});
+
+const trendWire = (extra: { month: string; name: string; cents: string }[] = []) =>
+  ({
+    today: TODAY,
+    months: ["2026-09", "2026-10", "2026-11"].map((month) => ({ month, in: "0", out: "0" })),
+    categoryMonths: [
+      ["2026-09", "Mercado", "30000"],
+      ["2026-09", "Restaurantes", "10000"],
+      ["2026-09", "Lazer", "1000"],
+      ["2026-09", "Sem categoria", "2000"],
+      ["2026-10", "Mercado", "30000"],
+      ["2026-10", "Restaurantes", "30000"],
+      ["2026-10", "Lazer", "1000"],
+      ["2026-10", "Sem categoria", "2000"],
+      ["2026-11", "Mercado", "20000"],
+      ["2026-11", "Restaurantes", "5000"],
+      ["2026-11", "Lazer", "1000"],
+      ...extra.map((e) => [e.month, e.name, e.cents]),
+    ].map(([month, name, cents]) => ({ month, name, cents })),
+  }) as never;
+
+test("categoryTrend: à vista, Sem categoria própria, resto em Outras e média dos fechados", () => {
+  const w = trendWire();
+  const t = categoryTrend(w, "tri");
+  assert.deepEqual(t.layers, ["Mercado", "Restaurantes", "Sem categoria", "Outras"]);
+  assert.deepEqual(t.cents, [
+    [30000n, 10000n, 2000n, 1000n],
+    [30000n, 30000n, 2000n, 1000n],
+    [20000n, 5000n, 0n, 1000n],
+  ]);
+  // Média só de Set e Out: o mês atual fica de fora.
+  assert.deepEqual(t.average, [30000n, 20000n, 2000n, 1000n]);
+  assert.deepEqual(trendChartValues(t)[2], [200, 50, 0, 10]);
+});
+
+test("categoryTrend: fecha com o total de cada mês, inclusive com estorno", () => {
+  const extra = [{ month: "2026-11", name: "Vestuário", cents: "-3000" }];
+  const w = trendWire(extra) as { categoryMonths: { month: string; cents: string }[] };
+  const t = categoryTrend(w as never, "tri");
+  t.months.forEach((month, i) => {
+    const expected = w.categoryMonths.filter((r) => r.month === month).reduce((s, r) => s + BigInt(r.cents), 0n);
+    assert.equal(t.cents[i].reduce((s, c) => s + c, 0n), expected, month);
+  });
+  // O desenho ignora o valor negativo; o dado não.
+  assert.equal(t.cents[2][t.layers.indexOf("Outras")], -2000n);
+  assert.equal(trendChartValues(t)[2][t.layers.indexOf("Outras")], 0);
+});
+
+test("monthBreakdown e categoryTrendReading: só destacam o que destoa", () => {
+  const money = moneyOf(false);
+  const t = categoryTrend(trendWire(), "tri");
+  const oct = monthBreakdown(t, 1, TODAY);
+  assert.deepEqual(oct.map((r) => [r.name, r.percent, r.above]), [
+    ["Mercado", 47, false],
+    ["Restaurantes", 47, true],
+    ["Sem categoria", 3, false],
+    ["Outras", 1, false],
+  ]);
+  // O mês atual nunca leva a etiqueta de acima da média.
+  assert.ok(monthBreakdown(t, 2, TODAY).every((r) => !r.above));
+  assert.equal(
+    categoryTrendReading(t, money, TODAY),
+    `Mercado pesa 60% das saídas do período. Em Out, Restaurantes ficou ${money(10000n)} acima da média.`,
+  );
+  const calm = categoryTrend(
+    { today: TODAY, months: [{ month: "2026-10" }], categoryMonths: [
+      { month: "2026-10", name: "A", cents: "10000" },
+      { month: "2026-10", name: "B", cents: "10000" },
+      { month: "2026-10", name: "C", cents: "10000" },
+      { month: "2026-10", name: "D", cents: "10000" },
+    ] } as never,
+    "tri",
+  );
+  assert.equal(categoryTrendReading(calm, money, TODAY), "");
 });

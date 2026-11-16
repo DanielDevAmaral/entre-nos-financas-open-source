@@ -40,14 +40,24 @@ export function monthSummary(months: readonly MonthFlow[], currentMonth: string)
 
 export type CategoryRow = { name: string; cents: bigint; prev: bigint | null };
 
-function byCategory(rows: readonly Spend[]): Map<string, bigint> {
+export const NO_CATEGORY = "Sem categoria";
+
+// Soma `cents` por chave; chave null pula a linha.
+export function sumBy<T>(
+  rows: readonly T[],
+  key: (r: T) => string | null,
+  cents: (r: T) => bigint,
+): Map<string, bigint> {
   const out = new Map<string, bigint>();
   for (const r of rows) {
-    const name = r.categoryName ?? "Sem categoria";
-    out.set(name, (out.get(name) ?? 0n) + r.cents);
+    const k = key(r);
+    if (k !== null) out.set(k, (out.get(k) ?? 0n) + cents(r));
   }
   return out;
 }
+
+const byCategory = (rows: readonly Spend[]) =>
+  sumBy(rows, (r) => r.categoryName ?? NO_CATEGORY, (r) => r.cents);
 
 function daysIn(month: string): number {
   const [y, m] = month.split("-").map(Number);
@@ -77,6 +87,19 @@ export function categoryPeriods(spend: readonly Spend[], today: string) {
       byCategory(spend.filter((r) => monthOf(r.date) >= quarterFrom && monthOf(r.date) < month)),
     ),
   };
+}
+
+// Gasto de cada categoria em cada um dos `months`. Fecha com a saída mensal:
+// a soma das categorias de um mês é a mesma de MonthFlow.out, estorno incluso.
+export function categoryByMonth(
+  spend: readonly Spend[],
+  months: readonly string[],
+): { month: string; name: string; cents: bigint }[] {
+  return months.flatMap((month) =>
+    [...byCategory(spend.filter((r) => monthOf(r.date) === month))]
+      .filter(([, cents]) => cents !== 0n)
+      .map(([name, cents]) => ({ month, name, cents })),
+  );
 }
 
 // Fixo x dia a dia do mês: fixo = gasto cujo evento é conta fixa (conciliado

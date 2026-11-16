@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
 import type { PGlite } from "@electric-sql/pglite";
 import { asUser } from "../src/server/db.ts";
 import { saveCardCycle } from "../src/server/card-cycle.ts";
@@ -58,7 +59,13 @@ export async function bankWorld(db: PGlite, tag: string, today = TODAY): Promise
 }
 
 export const stateOf = (w: World, month: string) => readState(w.db, w.user, month + "-01", "BRL", undefined, undefined, false);
-export const stateSpent = async (w: World, month: string) => (await stateOf(w, month)).summary.expense_cents;
+export const stateSpent = async (w: World, month: string) => {
+  const { summary } = await stateOf(w, month);
+  // Invariante: a composição da tela Movimentos sempre fecha com o total.
+  const parts = [summary.expense_left_cents, summary.expense_scheduled_cents, summary.expense_card_cents];
+  assert.equal(parts.reduce((s, c) => s + BigInt(c), 0n).toString(), summary.expense_cents);
+  return summary.expense_cents;
+};
 export const realized = (w: World, from: string, to: string) =>
   asUser(w.db, w.user.userId, (tx) => readRealizedSpend(tx, { familyId: w.user.familyId, from, to }));
 export const total = (rows: readonly { cents: bigint }[]) => rows.reduce((s, r) => s + r.cents, 0n);

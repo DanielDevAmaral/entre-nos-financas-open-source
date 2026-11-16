@@ -8,6 +8,7 @@ import type { CardMeta } from "./card-competence.ts";
 // trouxe e ainda está pendente. Só leitura, por família (RLS + household_id).
 
 export type PendingCardPurchase = {
+  id: string;
   description: string;
   amount_cents: string;
   transaction_date: string;
@@ -18,6 +19,7 @@ export type PendingCardPurchase = {
 };
 
 export type AutoCountedChecking = {
+  id: string;
   description: string;
   amount_cents: string;
   local_account_id: string;
@@ -46,14 +48,14 @@ export async function readPendingCardPurchases(
 ): Promise<PendingCardPurchase[]> {
   return (
     await tx.query<PendingCardPurchase>(
-      `SELECT t.description,t.amount_cents::text,t.transaction_date::text,t.local_account_id,t.bank_account_id,a.name AS account_name,t.card_meta
+      `SELECT t.id,t.description,t.amount_cents::text,t.transaction_date::text,t.local_account_id,t.bank_account_id,a.name AS account_name,t.card_meta
                FROM bank_transactions t
                JOIN accounts a ON a.id=t.local_account_id
                WHERE t.household_id=$1 AND a.kind='card'
                  AND t.status='pending' AND t.event_id IS NULL
                  AND NOT t.changed AND NOT t.missing
                  AND t.currency='BRL' AND t.amount_cents<>0
-                 AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')
+                 AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer','investment')
                  AND NOT (t.operation_type ~* 'PAGAMENTO_FATURA' OR t.description ~* 'PAGAMENTO.*FATURA')
                  AND ($4::uuid IS NULL OR t.local_account_id=$4)
                  /* amount_cents<0 = compra; >0 = estorno que abate o gasto
@@ -87,14 +89,14 @@ export async function readAutoCountedChecking(
 ): Promise<AutoCountedChecking[]> {
   return (
     await tx.query<AutoCountedChecking>(
-      `SELECT t.description,t.amount_cents::text,t.local_account_id,t.transaction_date::text
+      `SELECT t.id,t.description,t.amount_cents::text,t.local_account_id,t.transaction_date::text
                FROM bank_transactions t
                JOIN accounts a ON a.id=t.local_account_id
                WHERE t.household_id=$1 AND a.kind<>'card'
                  AND t.status='pending' AND t.event_id IS NULL
                  AND NOT t.missing AND NOT t.changed
                  AND t.currency='BRL' AND t.amount_cents<>0
-                 AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer')
+                 AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer','investment')
                  AND (
                    (t.amount_cents<0 AND (coalesce(t.analysis->>'group','')='expense' OR ${AUTO_OUTFLOW_SQL}))
                    OR (t.amount_cents>0 AND coalesce(t.analysis->>'group','')='income')

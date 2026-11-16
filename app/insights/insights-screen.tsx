@@ -49,7 +49,7 @@ export function InsightsScreen({
       {data && tab === "io" && (
         <>
           <SummaryCards data={data} money={money} />
-          <InOutPanel data={data} money={money} hidden={hidden} />
+          <InOutPanel data={data} money={money} hidden={hidden} colorByName={colorByName} />
           <BalancePanel data={data} money={money} hidden={hidden} />
         </>
       )}

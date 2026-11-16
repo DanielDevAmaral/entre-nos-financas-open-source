@@ -1,6 +1,7 @@
 // Modelo puro do Panorama: recortes por período, ordenação dos lugares e as
 // leituras curtas de cada bloco. Sem React; recebe o fio de GET family/insights.
 import type { InsightsWire } from "../../src/server/insights.ts";
+import { NO_CATEGORY, sumBy } from "../../src/domain/insights.ts";
 import { ddmm } from "../month/format.ts";
 
 export type Money = (cents: bigint) => string;
@@ -99,4 +100,100 @@ export function placesReading(list: Place[], money: Money): string {
   const visits = small.reduce((a, p) => a + p.visits, 0);
   const names = small.map((p) => p.label).join(" e ");
   return `${names} ${small.length > 1 ? "somam" : "soma"} ${money(total)}: muitas compras pequenas, ${visits} vezes no período.`;
+}
+
+// Saídas por categoria: barras empilhadas por mês. A matriz fecha com
+// months[].out (estorno incluso); só o desenho ignora valor negativo.
+export const OTHERS = "Outras";
+// Mesmos limites de "Saídas por categoria" em app/budgets/outflow-model.ts
+// (MAIN_MAX e MAIN_MIN_PERCENT, que lá não são exportados).
+const MAIN_MAX = 5;
+const MAIN_MIN_PERCENT = 5n;
+const HEAVY_SHARE = 30n;
+
+export type CategoryTrend = {
+  months: string[];
+  layers: string[];
+  /** [mês][camada] em centavos; pode ser negativo. */
+  cents: bigint[][];
+  /** Média por camada só dos meses fechados do período. */
+  average: bigint[];
+};
+
+const total = (l: Iterable<bigint>) => [...l].reduce((a, b) => a + b, 0n);
+const byMonthName = (rows: InsightsWire["categoryMonths"]) =>
+  sumBy(rows, (r) => r.name, (r) => BigInt(r.cents));
+
+// Pelo menos R$ 50 e 25% além do habitual da categoria.
+export const aboveAverage = (cents: bigint, avg: bigint) =>
+  avg > 0n && cents - avg >= 5000n && cents * 4n > avg * 5n;
+
+// À vista: as 5 maiores do período com pelo menos 5% das saídas, mais "Sem
+// categoria" (sempre à vista); o resto vira "Outras".
+export function categoryTrend(w: InsightsWire, range: MonthRange): CategoryTrend {
+  const months = monthsIn(w, range).map((m) => m.month);
+  const rows = w.categoryMonths.filter((r) => months.includes(r.month));
+  const byName = byMonthName(rows);
+  const all = total(byName.values());
+  const main = [...byName]
+    .filter(([name, c]) => name !== NO_CATEGORY && c > 0n && c * 100n >= all * MAIN_MIN_PERCENT)
+    .sort(([, a], [, b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .slice(0, MAIN_MAX)
+    .map(([name]) => name);
+  const named = (byName.get(NO_CATEGORY) ?? 0n) !== 0n ? [...main, NO_CATEGORY] : main;
+  const perMonth = months.map((month) => {
+    const cells = byMonthName(rows.filter((r) => r.month === month));
+    const shown = named.map((n) => cells.get(n) ?? 0n);
+    return { shown, others: total(cells.values()) - total(shown) };
+  });
+  const hasOthers = perMonth.some((m) => m.others !== 0n);
+  const cents = perMonth.map((m) => (hasOthers ? [...m.shown, m.others] : m.shown));
+  const layers = hasOthers ? [...named, OTHERS] : named;
+  const closed = months.flatMap((m, i) => (m < w.today.slice(0, 7) ? [i] : []));
+  const n = BigInt(closed.length);
+  const average = layers.map((_, l) => (n === 0n ? 0n : total(closed.map((i) => cents[i][l])) / n));
+  return { months, layers, cents, average };
+}
+
+/** Valores do gráfico em reais; o desenho não empilha valor negativo. */
+export const trendChartValues = (t: CategoryTrend): number[][] =>
+  t.cents.map((row) => row.map((c) => Math.max(0, Number(c)) / 100));
+
+export function monthBreakdown(t: CategoryTrend, i: number, today: string) {
+  const month = t.months[i];
+  const sum = total(t.cents[i] ?? []);
+  return t.layers
+    .map((name, l) => {
+      const cents = t.cents[i][l];
+      return {
+        name,
+        cents,
+        percent: sum > 0n ? Math.max(0, Number((cents * 100n) / sum)) : 0,
+        above: month < today.slice(0, 7) && name !== OTHERS && aboveAverage(cents, t.average[l]),
+      };
+    })
+    .filter((r) => r.cents !== 0n)
+    .sort((a, b) => (a.cents < b.cents ? 1 : a.cents > b.cents ? -1 : 0));
+}
+
+// Só fala quando destoa: uma categoria que pesa muito no período e/ou o mês
+// fechado que mais passou da média.
+export function categoryTrendReading(t: CategoryTrend, money: Money, today: string): string {
+  const parts: string[] = [];
+  const totals = t.layers.map((_, l) => total(t.cents.map((row) => row[l])));
+  const all = total(totals);
+  const named = t.layers.flatMap((name, l) => (name === OTHERS ? [] : [{ name, l }]));
+  const top = named.reduce<(typeof named)[number] | null>((a, b) => (!a || totals[b.l] > totals[a.l] ? b : a), null);
+  if (top && all > 0n && (totals[top.l] * 100n) / all >= HEAVY_SHARE)
+    parts.push(`${top.name} pesa ${(totals[top.l] * 100n) / all}% das saídas do período.`);
+  let worst: { month: string; name: string; diff: bigint } | null = null;
+  for (const [i, month] of t.months.entries()) {
+    if (month >= today.slice(0, 7)) continue;
+    for (const { name, l } of named) {
+      const diff = t.cents[i][l] - t.average[l];
+      if (aboveAverage(t.cents[i][l], t.average[l]) && (!worst || diff > worst.diff)) worst = { month, name, diff };
+    }
+  }
+  if (worst) parts.push(`Em ${shortMonth(worst.month)}, ${worst.name} ficou ${money(worst.diff)} acima da média.`);
+  return parts.join(" ");
 }

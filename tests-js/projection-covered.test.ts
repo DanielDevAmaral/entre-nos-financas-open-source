@@ -68,8 +68,10 @@ test("item pago: lançamento PENDING mantém item:<id>:paid; POSTED o remove", a
           [itemId, user.familyId, "Item " + providerStatus, eventId, user.userId],
         );
         await tx.query(
+          // Data futura: só um PENDING agendado segue "não coberto"; com data
+          // passada ele já conta como confirmado (bank-settled.ts).
           `INSERT INTO bank_transactions(id,household_id,bank_account_id,local_account_id,remote_id,transaction_date,description,amount_cents,currency,provider_status,payload_hash,last_seen_run,status,event_id)
-           VALUES($1,$2,$3,$4,$5,'2026-11-09','PAGO',-10000,'BRL',$6,'synthetic',$7,'linked',$8)`,
+           VALUES($1,$2,$3,$4,$5,'2099-11-09','PAGO',-10000,'BRL',$6,'synthetic',$7,'linked',$8)`,
           [
             randomUUID(),
             user.familyId,

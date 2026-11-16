@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState, type FormEvent } from "react";
-import { reviewGroups, type ReviewGroup } from "../src/domain/bank-analysis.ts";
 import type { readBanks, renewBank } from "../src/server/banks.ts";
 import { pluggyItemId, bankSetupStage } from "../src/domain/bank-onboarding.ts";
 import { formatted, brDate } from "../src/domain/format.ts";
@@ -13,7 +12,6 @@ type LocalAccount = {
   currency: string;
   kind: string;
 };
-type Category = { id: string; name: string };
 async function api<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
@@ -35,51 +33,25 @@ function fields(e: FormEvent<HTMLFormElement>) {
 }
 export function BankPanel({
   accounts,
-  categories,
   reader,
   hidden,
   refresh,
-  initialAccount = "",
 }: {
   accounts: LocalAccount[];
-  categories: Category[];
   reader: boolean;
   hidden: boolean;
   refresh: () => Promise<void>;
-  initialAccount?: string;
 }) {
   const [data, setData] = useState<Banks | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
-    [offset, setOffset] = useState(0),
-    [group, setGroup] = useState(""),
-    [account, setAccount] = useState(initialAccount),
-    [selected, setSelected] = useState<string | null>(null),
     [guideStep, setGuideStep] = useState<number | null>(null);
-  const load = async (page = offset, filter = group) => {
-    const result = await api<Banks>(
-      "banks?offset=" +
-        page +
-        "&group=" +
-        encodeURIComponent(filter) +
-        "&account=" +
-        encodeURIComponent(account),
-    );
-    setData(result);
-    setOffset(page);
-  };
+  const load = async () => setData(await api<Banks>("banks"));
   useEffect(() => {
     let ended = false;
     const update = () =>
-      void api<Banks>(
-        "banks?offset=" +
-          offset +
-          "&group=" +
-          encodeURIComponent(group) +
-          "&account=" +
-          encodeURIComponent(account),
-      )
+      void api<Banks>("banks")
         .then((r) => {
           if (!ended) setData(r);
         })
@@ -92,7 +64,7 @@ export function BankPanel({
       ended = true;
       window.removeEventListener("family-banks-updated", update);
     };
-  }, [offset, group, account]);
+  }, []);
   async function work(
     action: () => Promise<unknown>,
     message: string,
@@ -107,7 +79,6 @@ export function BankPanel({
       await load();
       if (financial) await refresh();
       setNotice(message);
-      setSelected(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Tente novamente.");
     } finally {
@@ -501,13 +472,13 @@ export function BankPanel({
                     <p>
                       Em cada conexão abaixo, toque em{" "}
                       <strong>Ler atualização disponível</strong>. Os movimentos
-                      vão para a prévia, sem entrar nos totais do mês.
+                      aparecem em Movimentos e já contam nos totais do mês.
                     </p>
                     <p>
-                      Confira primeiro as possíveis duplicidades com seu
-                      histórico e extratos. Transferências entre suas contas e
-                      pagamentos de fatura precisam da conta de destino; não são
-                      uma nova despesa.
+                      Transferências entre suas contas, aplicações e pagamentos
+                      de fatura não contam como gasto. Repetições de algo já
+                      lançado contam uma vez só. Se algo não for de vocês,
+                      remova em Movimentos.
                     </p>
                     <ul className="bank-guide-links">
                       {ownConnections.map((c) => (
@@ -521,15 +492,6 @@ export function BankPanel({
                         </li>
                       ))}
                     </ul>
-                    <a className="bank-external" href="#bank-review-title">
-                      Ir para movimentos para conferir ↓
-                    </a>
-                    <p className="fine">
-                      Somente uma decisão explícita na revisão registra um
-                      lançamento. As leituras seguintes reutilizam os
-                      identificadores do banco; coincidências com outros bancos
-                      e documentos continuam sinalizadas para revisão.
-                    </p>
                   </>
                 )}
               </div>
@@ -794,449 +756,9 @@ export function BankPanel({
               )}
             </article>
           ))}
-          <div className="family-section">
-            <h3 id="bank-review-title" tabIndex={-1}>
-              Movimentos para conferir
-            </h3>
-            <small>{data.total} pendentes ou com alertas</small>
-          </div>
-          <p className="fine">
-            Só entram nos totais depois de conferidos. Se o movimento já
-            existir, vincule a ele. Transferências próprias e faturas precisam
-            da conta de destino.
-          </p>
-          <div className="bank-analysis-toolbar">
-            <label>
-              Conta ou cartão
-              <select
-                value={account}
-                disabled={busy}
-                onChange={(e) => {
-                  setAccount(e.target.value);
-                  setOffset(0);
-                  setSelected(null);
-                }}
-              >
-                <option value="">Todas as contas</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Revisar por grupo
-              <select
-                value={group}
-                disabled={busy}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setGroup(value);
-                  setSelected(null);
-                  void load(0, value).catch((e) => setError(e.message));
-                }}
-              >
-                <option value="">
-                  Todos ({data.groups.reduce((n, g) => n + g.count, 0)})
-                </option>
-                {data.groups.map((g) => (
-                  <option key={g.group} value={g.group}>
-                    {reviewGroups[g.group as ReviewGroup] ||
-                      "Ainda não analisados"}{" "}
-                    ({g.count})
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!reader && (
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void work(
-                    () => api("banks/analyze", {}),
-                    "Cruzamento atualizado. Nenhum lançamento foi confirmado.",
-                    true,
-                  )
-                }
-              >
-                Atualizar cruzamento
-              </button>
-            )}
-          </div>
-          <p className="fine">
-            A análise cruza os movimentos com o histórico e os extratos
-            originais. Coincidência de valor e data é um indício; a decisão
-            continua com vocês.
-          </p>
-          {data.reviews.map((row) => (
-            <article className="bank-review" key={row.id}>
-              <button
-                className="bank-review-title"
-                aria-expanded={selected === row.id}
-                onClick={() => setSelected(selected === row.id ? null : row.id)}
-              >
-                <span>
-                  <strong>{row.description}</strong>
-                  <small>
-                    {brDate(row.transaction_date)} · {row.account_name} ·{" "}
-                    {row.owner_label}
-                  </small>
-                </span>
-                <strong>{money(row.amount_cents)}</strong>
-              </button>
-              {row.analysis?.group && (
-                <div className="bank-analysis-note">
-                  <strong>{reviewGroups[row.analysis.group]}</strong>
-                  <p>{row.analysis.reason}</p>
-                  <p>{row.analysis.decision}</p>
-                  {row.analysis.semantic && <p>{row.analysis.semantic}</p>}
-                  {row.analysis.category_suggestion && (
-                    <p>Sugestão: {row.analysis.category_suggestion}</p>
-                  )}
-                  {row.analysis.planning?.map((p, index) => (
-                    <small key={index}>{p}</small>
-                  ))}
-                  {selected === row.id && (
-                    <>
-                      {!!row.analysis.event_ids?.length && (
-                        <small>
-                          {row.analysis.event_ids.length} coincidência(s) no
-                          histórico.
-                        </small>
-                      )}
-                      {!!row.analysis.staged_ids?.length && (
-                        <small>
-                          {row.analysis.staged_ids.length} coincidência(s) nos
-                          extratos originais.
-                        </small>
-                      )}
-                      {!!row.analysis.related_ids?.length && (
-                        <small>
-                          {row.analysis.related_ids.length} contrapartida(s) ou
-                          repetição(ões) para conferir.
-                        </small>
-                      )}
-                      {row.analysis.evidence?.map((e, index) => (
-                        <small key={index}>{e}</small>
-                      ))}
-                    </>
-                  )}
-                </div>
-              )}
-              {(row.changed || row.missing) && (
-                <p className="family-error">
-                  {row.missing
-                    ? "O banco deixou de retornar este movimento."
-                    : "O banco alterou os dados deste movimento."}{" "}
-                  {row.event_id
-                    ? "O lançamento salvo não foi alterado; confira a conciliação antes de qualquer ajuste."
-                    : "Confira a evidência antes de decidir."}
-                </p>
-              )}
-              {row.provider_status !== "POSTED" && (
-                <p className="fine">
-                  Ainda pendente no banco. Não pode ser registrado nos totais.
-                </p>
-              )}
-              {selected === row.id && (
-                <div>
-                  {row.latest_snapshot && (
-                    <p className="fine">
-                      Nova versão: {row.latest_snapshot.description} ·{" "}
-                      {brDate(row.latest_snapshot.transaction_date)} ·{" "}
-                      {money(row.latest_snapshot.amount_cents)}
-                    </p>
-                  )}
-                  {!row.event_id && !reader && (
-                    <>
-                      {row.changed && !row.missing && (
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            void work(
-                              () =>
-                                api("banks/review", {
-                                  id: row.id,
-                                  version: row.version,
-                                  decision: "refresh",
-                                }),
-                              "Nova evidência preparada. Confira antes de registrar.",
-                            )
-                          }
-                        >
-                          Revisar nova versão
-                        </button>
-                      )}
-                      {!row.changed &&
-                        !row.missing &&
-                        row.provider_status === "POSTED" && (
-                          <>
-                            {!!row.candidates.events.length && (
-                              <form
-                                onSubmit={(e) => {
-                                  const v = fields(e);
-                                  void work(
-                                    () =>
-                                      api("banks/review", {
-                                        id: row.id,
-                                        version: row.version,
-                                        decision: "link",
-                                        event_id: v.event_id,
-                                        duplicate: v.duplicate === "on",
-                                        note: v.note || "",
-                                      }),
-                                    "Evidência vinculada, sem criar outro lançamento.",
-                                    true,
-                                  );
-                                }}
-                              >
-                                <label>
-                                  Possível movimento já salvo
-                                  <select name="event_id" required>
-                                    {row.candidates.events.map((event) => (
-                                      <option value={event.id} key={event.id}>
-                                        {event.description} ·{" "}
-                                        {brDate(event.transaction_date)} ·{" "}
-                                        {money(event.amount_cents)}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </label>
-                                <button className="primary" disabled={busy}>
-                                  Vincular ao existente
-                                </button>
-                              </form>
-                            )}
-                            {!!row.candidates.transfer.length && (
-                              <p className="fine">
-                                Há valor oposto em{" "}
-                                {row.candidates.transfer
-                                  .map((t) => t.account_name)
-                                  .join(", ")}
-                                . Pode ser transferência própria; confirme a
-                                finalidade. Registre uma vez e vincule a outra
-                                ponta ao mesmo movimento.
-                              </p>
-                            )}
-                            <details>
-                              <summary>Registrar como movimento novo</summary>
-                              <NewBankMovement
-                                row={row}
-                                categories={categories}
-                                accounts={accounts}
-                                busy={busy}
-                                submit={(body) =>
-                                  work(
-                                    () => api("banks/review", body),
-                                    "Movimento salvo uma única vez. O planejamento não foi marcado como pago automaticamente.",
-                                    true,
-                                  )
-                                }
-                              />
-                            </details>
-                          </>
-                        )}
-                      <details>
-                        <summary>Deixar fora dos totais</summary>
-                        <form
-                          onSubmit={(e) => {
-                            const v = fields(e);
-                            void work(
-                              () =>
-                                api("banks/review", {
-                                  id: row.id,
-                                  version: row.version,
-                                  decision: "ignore",
-                                  note: v.note,
-                                }),
-                              "Movimento mantido apenas como evidência.",
-                            );
-                          }}
-                        >
-                          <label>
-                            Motivo
-                            <input
-                              name="note"
-                              required
-                              minLength={8}
-                              maxLength={1000}
-                            />
-                          </label>
-                          <button disabled={busy}>
-                            Manter fora dos totais
-                          </button>
-                        </form>
-                      </details>
-                    </>
-                  )}
-                </div>
-              )}
-            </article>
-          ))}
-          {!data.reviews.length && (
-            <p className="fine">
-              Nenhum movimento aguardando revisão nesta página.
-            </p>
-          )}
-          <div className="family-actions">
-            <button
-              disabled={busy || offset === 0}
-              onClick={() =>
-                void load(Math.max(0, offset - 30)).catch((e) =>
-                  setError(e.message),
-                )
-              }
-            >
-              Anteriores
-            </button>
-            <button
-              disabled={busy || !data.hasMore}
-              onClick={() =>
-                void load(offset + 30).catch((e) => setError(e.message))
-              }
-            >
-              Próximos
-            </button>
-          </div>
         </>
       )}
     </section>
-  );
-}
-function NewBankMovement({
-  row,
-  categories,
-  accounts,
-  busy,
-  submit,
-}: {
-  row: Banks["reviews"][number];
-  categories: Category[];
-  accounts: LocalAccount[];
-  busy: boolean;
-  submit: (body: unknown) => Promise<void>;
-}) {
-  const isCard =
-    accounts.find((a) => a.id === row.local_account_id)?.kind === "card";
-  const [kind, setKind] = useState(
-    isCard
-      ? row.amount_cents.startsWith("-")
-        ? "card_purchase"
-        : "card_payment"
-      : row.amount_cents.startsWith("-")
-        ? "expense"
-        : "income",
-  );
-  const paired = [
-    "transfer",
-    "card_payment",
-    "investment_buy",
-    "investment_sell",
-  ].includes(kind);
-  return (
-    <form
-      onSubmit={(e) => {
-        const v = fields(e);
-        void submit({
-          id: row.id,
-          version: row.version,
-          decision: "record",
-          kind,
-          category_id: paired ? null : v.category_id || null,
-          counter_account_id: paired ? v.counter_account_id || null : null,
-          staged_id: v.staged_id || null,
-          note: v.note || "",
-          distinct: v.distinct === "on",
-        });
-      }}
-    >
-      <label>
-        O que aconteceu?
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
-          {!isCard && (
-            <>
-              <option value="expense">Despesa</option>
-              <option value="income">Entrada</option>
-            </>
-          )}
-          <option value="transfer">Transferência própria</option>
-          <option value="card_payment">Pagamento de fatura</option>
-          <option value="card_purchase">Compra no cartão</option>
-          <option value="fee">Tarifa</option>
-          <option value="investment_buy">Aporte</option>
-          <option value="investment_sell">Resgate</option>
-          {!isCard && <option value="yield">Rendimento</option>}
-        </select>
-      </label>
-      {paired ? (
-        <label>
-          {isCard && kind === "card_payment"
-            ? "Conta que pagou a fatura"
-            : "Outra conta da operação"}
-          <select name="counter_account_id" required>
-            <option value="">Escolher conta</option>
-            {accounts
-              .filter(
-                (a) => a.currency === "BRL" && a.id !== row.local_account_id,
-              )
-              .map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-          </select>
-        </label>
-      ) : (
-        <label>
-          Categoria
-          <select name="category_id" required>
-            <option value="">Escolher categoria</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {!!row.candidates.staged.length && (
-        <label>
-          Evidência do extrato já enviado
-          <select name="staged_id">
-            <option value="">Não corresponde a uma linha anterior</option>
-            {row.candidates.staged.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.description} · {s.filename}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {(!!row.candidates.events.length || !!row.candidates.staged.length) && (
-        <label className="bank-consent">
-          <input type="checkbox" name="distinct" />
-          Conferi as coincidências: este é outro movimento, distinto dos já
-          registrados.
-        </label>
-      )}
-      <label>
-        Observação ou justificativa
-        <textarea
-          name="note"
-          maxLength={1000}
-          placeholder="Explique as coincidências, se houver…"
-        />
-      </label>
-      <p className="fine">
-        Estornos sem a origem comprovada devem continuar para revisão. Marcar
-        uma conta planejada como paga é uma ação separada, para não duplicar
-        despesas.
-      </p>
-      <button disabled={busy} className="primary">
-        Conferi · salvar movimento
-      </button>
-    </form>
   );
 }
 

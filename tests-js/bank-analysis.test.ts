@@ -67,23 +67,23 @@ test("income hints use only explicitly supplied family rules and the matching ac
     analyzeObservations([sample], [], [], [rule]).get(sample.id)?.group,
     "income",
   );
-  // Proteção: estorno/cancelamento NÃO vira entrada, mesmo sendo crédito.
+  // Sem conferência: estorno/cancelamento conta pelo sinal (crédito = entrada).
   assert.equal(
     analyzeObservations(
       [{ ...sample, description: "CANCELAMENTO PARCIAL DE COMPRA" }],
       [],
       [],
     ).get(sample.id)?.group,
-    "unclear",
+    "income",
   );
-  // Proteção: crédito em cartão NÃO vira entrada (estorno/ajuste de fatura).
+  // Crédito em cartão também conta pelo sinal; o cartão o abate na fatura.
   assert.equal(
     analyzeObservations(
       [{ ...sample, account_kind: "card", description: "CREDITO AVULSO" }],
       [],
       [],
     ).get(sample.id)?.group,
-    "unclear",
+    "income",
   );
 });
 test("reconciliation separates repeat evidence, own transfer, card payment and investment; equal amounts alone never prove a transfer", () => {
@@ -101,10 +101,11 @@ test("reconciliation separates repeat evidence, own transfer, card payment and i
     [],
     [],
   );
-  assert.equal(result.get(a.id)?.group, "unclear");
+  // Sem par de transferência, a saída conta pelo sinal: gasto.
+  assert.equal(result.get(a.id)?.group, "expense");
   assert.equal(result.get(b.id)?.group, "investment");
   result = analyzeObservations([a, { ...b, owner_id: "someone-else" }], [], []);
-  assert.equal(result.get(a.id)?.group, "unclear");
+  assert.equal(result.get(a.id)?.group, "expense");
   result = analyzeObservations(
     [
       { ...a, description: "PAGAMENTO FATURA" },
@@ -130,13 +131,26 @@ test("reconciliation separates repeat evidence, own transfer, card payment and i
     [],
     [{ ...evidence, filename: "original.pdf" }],
   );
-  assert.equal(result.get(a.id)?.group, "statement");
-  result = analyzeObservations([a, { ...a, id: "repeat" }], [], []);
-  assert.equal(result.get(a.id)?.group, "duplicate");
+  // A prévia de um extrato importado não é lançamento: o movimento do banco
+  // conta normalmente e a prévia fica só como evidência.
+  assert.equal(result.get(a.id)?.group, "expense");
+  assert.equal(result.get(a.id)?.staged_ids.length, 1);
+  // Repetição entre leituras do banco: conta uma vez só (a de menor id).
+  const first = { ...a, id: "a-first" },
+    again = { ...a, id: "b-again" };
+  result = analyzeObservations([again, first], [], []);
+  assert.equal(result.get(first.id)?.group, "expense");
+  assert.equal(result.get(again.id)?.group, "duplicate");
+  // Status pendente do banco não segura o movimento.
   assert.equal(
     analyzeObservations([{ ...a, provider_status: "PENDING" }], [], []).get(
       a.id,
     )?.group,
+    "expense",
+  );
+  // Só o que mudou ou sumiu depois de salvo fica marcado.
+  assert.equal(
+    analyzeObservations([{ ...a, missing: true }], [], []).get(a.id)?.group,
     "pending",
   );
   assert.equal(
@@ -147,7 +161,7 @@ test("reconciliation separates repeat evidence, own transfer, card payment and i
     )
       .values()
       .next().value?.group,
-    "unclear",
+    "income",
   );
 });
 test("income automation reuses the plan, remains open and is idempotent; readers and other families cannot write rules", async () => {
