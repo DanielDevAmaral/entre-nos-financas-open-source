@@ -22,6 +22,8 @@ import { readToday } from "./projection.ts";
 import { readCashSnapshot, readFinanceSettings } from "./projection-reads-cash.ts";
 import { readBillsDetailed } from "./projection-reads-bills.ts";
 import { readUsualCardShare, readUsualWeekly } from "./projection-reads-everyday.ts";
+import { resolveCategory } from "./assisted.ts";
+import { normalize } from "../domain/finance.ts";
 import {
   RECURRENCE_COLUMNS,
   generatedItem,
@@ -48,6 +50,21 @@ type OccurrenceRow = {
   status: string;
   event_id: string | null;
   archived: boolean;
+};
+
+// Texto de cobrança para comparar série e extrato: sem o "05/12" que o banco
+// muda a cada mês (seguro parcelado, assinatura anual em parcelas).
+const chargeText = (t: string) => normalize(t.replace(/\d{1,2}\s*\/\s*\d{1,2}/g, " ")).replace(/\s+/g, " ").trim();
+
+type CardRecurring = {
+  card: string;
+  month: string;
+  key: string;
+  label: string;
+  cents: bigint;
+  category?: string;
+  /** Texto do extrato da série: diz se a cobrança já está lançada na fatura. */
+  match: string;
 };
 
 const monthKey = (m: string) => m.slice(0, 7);
@@ -99,6 +116,11 @@ async function readSeriesAndItems(
     )
   ).rows;
   const materialized = new Map(occurrences.map((o) => [`${o.recurrence_id}|${o.occurrence_date}`, o]));
+  const categoryNames = new Map(
+    (await tx.query<{ id: string; name: string }>("SELECT id::text,name FROM categories WHERE household_id=$1", [familyId])).rows.map(
+      (c) => [c.id, c.name],
+    ),
+  );
   const from = shiftMonth(months[0], -1) + "-01";
   const through = endOfMonth(shiftMonth(months[months.length - 1], 1));
 
@@ -107,7 +129,7 @@ async function readSeriesAndItems(
   // Contas fixas já pagas (no todo ou em parte): só para mostrar o mês inteiro.
   // Já saíram do saldo de partida, então não entram de novo na conta.
   const paid = new Map<string, Line[]>();
-  const cardRecurring: { card: string; month: string; key: string; label: string; cents: bigint }[] = [];
+  const cardRecurring: CardRecurring[] = [];
 
   for (const r of rules) {
     const dates = resolver(r);
@@ -149,7 +171,10 @@ async function readSeriesAndItems(
       if (r.purpose === "income") {
         bucket(income, month, { key, label: r.label, cents, source: "recorrencia", date: cashDate });
       } else if (dates && r.account_id) {
-        cardRecurring.push({ card: r.account_id, month, key, label: r.label, cents });
+        const category = r.category_id ? categoryNames.get(r.category_id) : undefined;
+        cardRecurring.push({
+          card: r.account_id, month, key, label: r.label, cents, match: r.match_text ?? r.label, ...(category ? { category } : {}),
+        });
       } else {
         bucket(fixed, month, { key, label: r.label, cents, source: "recorrencia", date: cashDate });
       }
@@ -205,7 +230,7 @@ async function readCards(
   familyId: string,
   today: string,
   months: string[],
-  cardRecurring: { card: string; month: string; key: string; label: string; cents: bigint }[],
+  cardRecurring: CardRecurring[],
 ): Promise<CardFuture[]> {
   const horizon = new Set(months);
   const competence = await loadCardCompetence(tx, familyId);
@@ -215,9 +240,33 @@ async function readCards(
       (a) => [a.id, a.name],
     ),
   );
-  const labelOf = (key: string) => {
-    const line = detail.lines.find((l) => key.startsWith(`inst:${l.card}:${l.purchaseDate ?? l.id}:${l.n}:${l.merchant}:`));
-    return line?.description ?? "Parcelamento";
+  // Categoria de cada parcela lida: a do lançamento aprovado; sem ele, a regra
+  // do estabelecimento (a mesma que a média do dia a dia usa).
+  const ids = detail.lines.map((l) => l.id);
+  const [approved, rules] = await Promise.all([
+    ids.length
+      ? tx.query<{ id: string; name: string }>(
+          `SELECT b.id::text,c.name FROM bank_transactions b
+           JOIN economic_events e ON e.household_id=b.household_id AND e.id=b.event_id
+           JOIN categories c ON c.household_id=e.household_id AND c.id=e.category_id
+           WHERE b.household_id=$1 AND b.id::text=ANY($2::text[])`,
+          [familyId, ids],
+        )
+      : Promise.resolve({ rows: [] as { id: string; name: string }[] }),
+    tx.query<{ match_text: string; category_name: string }>(
+      "SELECT match_text,category_name FROM merchant_rules WHERE household_id=$1",
+      [familyId],
+    ),
+  ]);
+  const approvedCategory = new Map(approved.rows.map((r) => [r.id, r.name]));
+  const categoryOfLine = (l: (typeof detail.lines)[number]) =>
+    approvedCategory.get(l.id) ?? resolveCategory(rules.rows, l.description).name;
+  const lineOf = (key: string) =>
+    detail.lines.find((l) => key.startsWith(`inst:${l.card}:${l.purchaseDate ?? l.id}:${l.n}:${l.merchant}:`));
+  const labelOf = (key: string) => lineOf(key)?.description ?? "Parcelamento";
+  const categoryOf = (key: string) => {
+    const line = lineOf(key);
+    return line ? categoryOfLine(line) : undefined;
   };
   const cards = new Set<string>([
     ...detail.bills.map((b) => b.card),
@@ -237,16 +286,19 @@ async function readCards(
     for (const s of detail.series.filter((x) => x.card === card)) {
       const n = Number(s.key.split(":")[3]);
       const label = labelOf(s.key);
+      const category = categoryOf(s.key);
       for (const d of s.derived) {
         track(s.key, d.dueMonth);
         // Parcelas depois do horizonte entram: contam como compromisso futuro.
-        if (d.dueMonth >= months[0]) rows.push({ key: s.key, label, cents: d.cents, k: d.k, n, month: d.dueMonth });
+        if (d.dueMonth >= months[0])
+          rows.push({ key: s.key, label, cents: d.cents, k: d.k, n, month: d.dueMonth, ...(category ? { category } : {}) });
       }
     }
     for (const l of detail.lines.filter((x) => x.card === card && x.month)) {
       const key = seriesOf(l)?.key ?? `obs:${l.id}`;
       track(key, l.month!);
-      if (horizon.has(l.month!)) rows.push({ key, label: l.description, cents: l.cents, k: l.k, n: l.n, month: l.month! });
+      if (horizon.has(l.month!))
+        rows.push({ key, label: l.description, cents: l.cents, k: l.k, n: l.n, month: l.month!, category: categoryOfLine(l) });
     }
     const installments = rows
       .map((r) => ({ ...r, lastMonth: lastOf.get(r.key) ?? r.month }))
@@ -258,12 +310,22 @@ async function readCards(
       .map((b) => {
         const flows = reconcileBill(b, today);
         const total = flows.reduce((s, f) => s + f.cons.cents, 0n);
-        const derived = detail.derivedByBill.get(`${card}|${b.dueMonth}`) ?? 0n;
-        const known = b.bankTotal !== null || b.manual !== null || b.estimate - derived > 0n;
-        const recurringSum = recurring.filter((r) => r.month === b.dueMonth).reduce((s, r) => s + r.cents, 0n);
-        // Fatura já conhecida (banco ou compras lançadas) traz os recorrentes
-        // dentro: só o que passa dela entra. Sem dado, o recorrente soma.
-        const final = known ? (recurringSum > total ? recurringSum : total) : total + recurringSum;
+        const ofMonth = recurring.filter((r) => r.month === b.dueMonth);
+        const recurringSum = ofMonth.reduce((s, r) => s + r.cents, 0n);
+        let final: bigint;
+        if (b.bankTotal !== null || b.manual !== null) {
+          // Valor da fatura informado (banco ou manual): os recorrentes já estão
+          // dentro; só o que passa dele entra.
+          final = recurringSum > total ? recurringSum : total;
+        } else {
+          // Estimativa pelas compras lançadas: soma o recorrente que ainda não
+          // apareceu no ciclo (o que já foi cobrado está nas compras).
+          const texts = (detail.estimateTexts.get(`${card}|${b.dueMonth}`) ?? []).map(chargeText);
+          const pending = ofMonth
+            .filter((r) => !texts.some((t) => t.includes(chargeText(r.match))))
+            .reduce((s, r) => s + r.cents, 0n);
+          final = total + pending;
+        }
         const quality: Quality = flows[0]?.quality ?? "estimated";
         return {
           month: b.dueMonth,
@@ -287,7 +349,9 @@ async function readCards(
       cycles: competence.versions.get(card) ?? [],
       bills: bills.sort((a, b) => a.month.localeCompare(b.month)),
       installments,
-      recurring: recurring.map((r) => ({ key: r.key, label: r.label, cents: r.cents, month: r.month })),
+      recurring: recurring.map((r) => ({
+        key: r.key, label: r.label, cents: r.cents, month: r.month, ...(r.category ? { category: r.category } : {}),
+      })),
     };
   });
 }

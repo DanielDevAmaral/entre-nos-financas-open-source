@@ -70,6 +70,8 @@ export type BillsDetail = {
   lines: ObservedInstallment[];
   /** card|YYYY-MM -> soma das parcelas derivadas (já dentro de `estimate`). */
   derivedByBill: Map<string, bigint>;
+  /** card|YYYY-MM -> descrições (normalizadas) das compras que somam na estimativa. */
+  estimateTexts: Map<string, string[]>;
 };
 
 export async function readBillsDetailed(
@@ -184,6 +186,7 @@ export async function readBillsDetailed(
     series: detail.series,
     lines: detail.lines,
     derivedByBill: detail.derivedByBill,
+    estimateTexts: detail.estimateTexts,
   };
 }
 
@@ -201,6 +204,7 @@ async function estimateBills(
   series: InstallmentSeries[];
   lines: ObservedInstallment[];
   derivedByBill: Map<string, bigint>;
+  estimateTexts: Map<string, string[]>;
 }> {
   const rows = (
     await tx.query<{
@@ -231,6 +235,7 @@ async function estimateBills(
   ).rows;
   const wanted = new Set(months);
   const estimate = new Map<string, bigint>();
+  const estimateTexts = new Map<string, string[]>();
   const installmentLines: InstallmentLine[] = [];
   const observed: ObservedInstallment[] = [];
   for (const r of rows) {
@@ -249,6 +254,7 @@ async function estimateBills(
       if (comp.month && wanted.has(comp.month)) {
         const key = `${r.local_account_id}|${comp.month}`;
         estimate.set(key, (estimate.get(key) ?? 0n) + cents);
+        estimateTexts.set(key, [...(estimateTexts.get(key) ?? []), normalize(r.description)]);
       }
     }
     const k = r.card_meta.installment_number;
@@ -286,5 +292,6 @@ async function estimateBills(
     series: derived.series,
     lines: observed,
     derivedByBill: derived.byBill,
+    estimateTexts,
   };
 }

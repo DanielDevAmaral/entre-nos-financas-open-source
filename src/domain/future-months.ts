@@ -23,6 +23,8 @@ export type CardInstallment = {
   n: number;
   month: string;
   lastMonth: string;
+  /** Categoria da compra (do lançamento aprovado ou da regra do estabelecimento). */
+  category?: string;
 };
 export type CardFuture = {
   card: string;
@@ -31,7 +33,7 @@ export type CardFuture = {
   bills: CardBill[];
   installments: CardInstallment[];
   /** Recorrentes listados na fatura do mês (já contidos em `bills[].total`). */
-  recurring: { key: string; label: string; cents: bigint; month: string }[];
+  recurring: { key: string; label: string; cents: bigint; month: string; category?: string }[];
 };
 
 export type GoalFuture = {
@@ -107,6 +109,7 @@ export type CardPart = {
   label: string;
   cents: bigint;
   kind: "recorrente" | "parcela" | "fatura" | "estimado";
+  category?: string;
   k?: number;
   n?: number;
   lastMonth?: string;
@@ -261,8 +264,11 @@ function cardParts(card: CardFuture, month: string): { total: bigint; parts: Car
   const parts: CardPart[] = [
     ...installments.map((p) => ({
       key: p.key, label: p.label, cents: p.cents, kind: "parcela" as const, k: p.k, n: p.n, lastMonth: p.lastMonth,
+      ...(p.category ? { category: p.category } : {}),
     })),
-    ...recurring.map((r) => ({ key: r.key, label: r.label, cents: r.cents, kind: "recorrente" as const })),
+    ...recurring.map((r) => ({
+      key: r.key, label: r.label, cents: r.cents, kind: "recorrente" as const, ...(r.category ? { category: r.category } : {}),
+    })),
   ];
   const listed = parts.reduce((s, p) => s + p.cents, 0n);
   const rest = total - listed;
@@ -334,13 +340,23 @@ function monthCash(p: {
   for (const c of p.cards) {
     if (c.total === 0n) continue;
     const due = billForDueMonth(c.card.cycles, month)?.dueDate;
-    raw.push({ date: clamp(due, from), label: `Fatura ${c.card.name}`, kind: "fatura", cents: -c.total });
+    raw.push({
+      date: clamp(due, from),
+      label: p.prevEverydayOnCard > 0n ? `Fatura ${c.card.name}: parcelas e recorrentes` : `Fatura ${c.card.name}`,
+      kind: "fatura",
+      cents: -c.total,
+    });
   }
   if (p.prevEverydayOnCard > 0n) {
     // Vai com a fatura do cartão de maior valor (a que vence com as compras do dia a dia).
     const main = [...p.cards].sort((a, b) => (a.total === b.total ? 0 : a.total > b.total ? -1 : 1))[0];
     const due = main ? billForDueMonth(main.card.cycles, month)?.dueDate : undefined;
-    raw.push({ date: clamp(due, from), label: "Compras do dia a dia no cartão (mês passado)", kind: "fatura", cents: -p.prevEverydayOnCard });
+    raw.push({
+      date: clamp(due, from),
+      label: main ? `Fatura ${main.card.name}: compras do dia a dia do mês passado` : "Fatura: compras do dia a dia do mês passado",
+      kind: "fatura",
+      cents: -p.prevEverydayOnCard,
+    });
   }
   for (const sh of p.shocks) raw.push({ date: from, label: sh.label, kind: "imprevisto", cents: -sh.cents });
   if (p.toGoals > 0n) {
@@ -604,12 +620,24 @@ function milestonesFor(
     return [...byKey.values()];
   });
   const ending = series.filter((p) => p.lastMonth >= startMonth && p.lastMonth <= lastMonth);
-  for (const p of ending)
+  // Duas compras na mesma loja que terminam no mesmo mês viram um marco só.
+  const sameEnd = new Map<string, CardInstallment[]>();
+  for (const p of ending) sameEnd.set(`${p.label}|${p.lastMonth}`, [...(sameEnd.get(`${p.label}|${p.lastMonth}`) ?? []), p]);
+  for (const group of sameEnd.values()) {
+    const p = group[0];
+    const cents = group.reduce((s, x) => s + x.cents, 0n);
     out.push({
       id: "end-" + p.key, kind: "installment-end", month: p.lastMonth, refId: p.key,
-      title: `Última parcela: ${p.label}`, short: `${p.label} termina`,
-      why: [`Parcela ${p.n} de ${p.n}, ${reais(p.cents)}.`, `A fatura cai ${reais(p.cents)} no mês seguinte.`],
+      title: group.length > 1 ? `Última parcela: ${p.label} (${group.length} compras)` : `Última parcela: ${p.label}`,
+      short: `${p.label} termina`,
+      why: [
+        group.length > 1
+          ? `${group.length} compras parceladas, ${reais(cents)} por mês juntas.`
+          : `Parcela ${p.n} de ${p.n}, ${reais(p.cents)}.`,
+        `A fatura cai ${reais(cents)} no mês seguinte.`,
+      ],
     });
+  }
   if (ending.length > 1) {
     const at = ending.map((p) => p.lastMonth).sort().at(-1)!;
     out.push({

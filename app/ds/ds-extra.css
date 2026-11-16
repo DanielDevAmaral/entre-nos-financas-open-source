@@ -380,6 +380,7 @@
   font-weight: 600;
   fill: var(--family-text);
 }
+:root .ds-bars-total.is-short { font-size: 10px; font-weight: 500; fill: var(--family-muted); }
 :root .ds-bars-base { stroke: var(--family-chart-axis); }
 :root .ds-bars-x { display: flex; }
 :root .ds-bars-x button {

@@ -275,6 +275,7 @@
 :root .fut-cash-balance { grid-area: balance; font-size: 0.75rem; color: var(--family-muted); font-family: var(--family-font-numeric); font-variant-numeric: tabular-nums; }
 :root .fut-cash-balance::before { content: "saldo "; font-family: var(--family-font-sans); }
 :root .fut-cash-row[data-tone="paid"] :is(.fut-cash-label, .fut-cash-amount) { color: var(--family-muted); }
+:root .fut-cash-row[data-tone="everyday"] :is(.fut-cash-label, .fut-cash-amount) { color: var(--family-muted); font-style: italic; }
 :root .fut-cash-row[data-tone="paid"] .fut-cash-balance::before { content: none; }
 :root .fut-cash-note { font-size: 0.8125rem; color: var(--family-muted); }
 @media (min-width: 640px) {

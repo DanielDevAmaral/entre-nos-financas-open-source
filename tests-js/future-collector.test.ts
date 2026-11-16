@@ -84,13 +84,15 @@ test("item manual do plano entra como plano; o pago ou parcial conta só o resta
     const dec = input.fixed.find((m) => m.month === "2026-12")!;
     assert.deepEqual(dec.items.map((i) => [i.label, i.cents, i.source]), [["IPTU", 60000n, "plano"]]);
     const paid = input.paidFixed?.find((m) => m.month === "2026-12");
-    assert.deepEqual(paid?.items.map((i) => [i.label, i.cents]), [["IPTU", 30000n], ["Seguro", 20000n]]);
+    // A consulta não garante ordem: compara ordenado.
+    const sorted = paid?.items.map((i) => [i.label, i.cents]).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    assert.deepEqual(sorted, [["IPTU", 30000n], ["Seguro", 20000n]]);
   } finally {
     await db.close();
   }
 });
 
-test("cartão: parcelas por compra, recorrente absorvido na fatura conhecida e somado fora dela", async () => {
+test("cartão: parcelas por compra e recorrente somado à estimativa enquanto não aparece lançado", async () => {
   const db = await openDatabase();
   try {
     const w = await bankWorld(db, "fc-cartao");
@@ -111,8 +113,9 @@ test("cartão: parcelas por compra, recorrente absorvido na fatura conhecida e s
     assert.ok(sofa.every((p) => p.lastMonth === "2027-04" && p.cents === 20000n));
     const recurringIn = (m: string) => c.recurring.filter((r) => r.month === m).reduce((s, r) => s + r.cents, 0n);
     const bill = (m: string) => c.bills.find((b) => b.month === m)!;
-    // Dezembro já tem a parcela lançada: a fatura é conhecida e o recorrente cabe dentro dela.
-    assert.equal(bill("2026-12").total, 20000n > recurringIn("2026-12") ? 20000n : recurringIn("2026-12"));
+    // Dezembro tem a parcela lançada, mas a assinatura ainda não apareceu no
+    // ciclo: a estimativa soma as duas (antes ficava só a maior).
+    assert.equal(bill("2026-12").total, 20000n + recurringIn("2026-12"));
     // De janeiro em diante só há parcela derivada: o recorrente soma.
     assert.equal(bill("2027-01").total, 20000n + recurringIn("2027-01"));
     // As partes sempre fecham com o total do mês.
@@ -123,6 +126,31 @@ test("cartão: parcelas por compra, recorrente absorvido na fatura conhecida e s
     // Parcelas depois do horizonte contam como compromisso: em jan/27 faltam fev, mar e abr.
     const short = await future(w, 3);
     assert.equal(short.result.rows[2].committed, 60000n);
+  } finally {
+    await db.close();
+  }
+});
+
+test("recorrente do cartão já lançado no ciclo não soma de novo na estimativa", async () => {
+  const db = await openDatabase();
+  try {
+    const w = await bankWorld(db, "fc-rec-lancado");
+    await createRecurrence(w.db, w.user, {
+      purpose: "expense", label: "Streaming", category_id: w.market, account_id: w.card,
+      expected_cents: 5000, frequency: "month", start_date: "2026-11-15", today: TODAY, match_text: "STREAMING TESTE",
+    });
+    // O seguro parcelado muda o "05/12" no extrato todo mês: ainda é a mesma cobrança.
+    await createRecurrence(w.db, w.user, {
+      purpose: "expense", label: "Seguro", category_id: w.market, account_id: w.card,
+      expected_cents: 2000, frequency: "month", start_date: "2026-11-15", today: TODAY, match_text: "SEGURO TESTE 05/12",
+    });
+    // Mesmo ciclo da assinatura (fecha 13, vence 20): as cobranças já vieram do banco.
+    await w.pending({ local: w.card, date: "2026-11-15", description: "STREAMING TESTE", cents: -5000 });
+    await w.pending({ local: w.card, date: "2026-11-15", description: "SEGURO TESTE 06/12", cents: -2000 });
+    await w.pending({ local: w.card, date: "2026-11-16", description: "PADARIA", cents: -3000 });
+    const { input } = await future(w, 3);
+    const dec = input.cards[0].bills.find((b) => b.month === "2026-12")!;
+    assert.equal(dec.total, 10000n, "assinatura e seguro lançados + padaria, sem somar de novo");
   } finally {
     await db.close();
   }

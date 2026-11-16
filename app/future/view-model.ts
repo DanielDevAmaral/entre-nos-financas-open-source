@@ -5,13 +5,14 @@ import {
   type DiffItem,
   type FutureInput,
   type FutureResult,
+  type CardPart,
   type FutureRow,
   type Line,
   type Milestone,
 } from "../../src/domain/future-months.ts";
 import { formatCents, formatReais, formatSignedReais, toReais, maskMoney } from "../lib/cents.ts";
 import type { BarLayer, CalcLine, DiffRow, Lane, RailItem } from "../ds/types.ts";
-import { cardLayerColor, goalColor } from "./colors.ts";
+import { cardLayerColor, categoryLayerColor, goalColor } from "./colors.ts";
 
 // Modelos de visualização do Futuro: toda a conta que os componentes precisam,
 // pura e testada. Os componentes só chamam estas funções e desenham.
@@ -123,7 +124,7 @@ export function monthCalc(
   return { lines, total: { label: "Folga do mês", value: toReais(row.free) } };
 }
 
-const MAX_PARCEL_LAYERS = 4;
+const MAX_CATEGORY_LAYERS = 6;
 
 /** Camadas e valores do gráfico da fatura, somando todos os cartões. */
 export function cardBars(
@@ -139,70 +140,90 @@ export function cardBars(
   footnotes: (string | null)[];
 } {
   const rows = result.rows.slice(0, months);
-  // Uma camada por tipo; uma por parcela (série pela chave) para as maiores, e
-  // as demais juntas em "Outras parcelas", para a legenda não crescer sem fim.
-  const parcelTotals = new Map<string, bigint>();
+  // Parcelas e recorrentes agrupados pela categoria da compra (as maiores com
+  // nome, o resto em "Outras categorias"). A compra simulada fica numa camada
+  // só dela, por cima, e a estimativa e o valor do banco seguem como estão.
+  type Kind = "categoria" | "simulada" | "estimado" | "fatura";
+  const categoryOfPart = (p: CardPart) => p.category ?? "Sem categoria";
+  const simulated = (p: CardPart) => p.key.startsWith("sim:");
+  const categoryTotals = new Map<string, bigint>();
   for (const row of rows)
     for (const c of row.cardParts)
       for (const p of c.parts)
-        if (p.kind === "parcela" && p.cents > 0n) parcelTotals.set(p.key, (parcelTotals.get(p.key) ?? 0n) + p.cents);
+        if ((p.kind === "parcela" || p.kind === "recorrente") && !simulated(p) && p.cents > 0n)
+          categoryTotals.set(categoryOfPart(p), (categoryTotals.get(categoryOfPart(p)) ?? 0n) + p.cents);
+  const byTotal = [...categoryTotals.entries()].sort((a, b) =>
+    a[1] === b[1] ? a[0].localeCompare(b[0]) : a[1] > b[1] ? -1 : 1,
+  );
   const named = new Set(
-    parcelTotals.size <= MAX_PARCEL_LAYERS
-      ? parcelTotals.keys()
-      : [...parcelTotals.entries()]
-          .sort((a, b) => (a[1] === b[1] ? a[0].localeCompare(b[0]) : a[1] > b[1] ? -1 : 1))
-          .slice(0, MAX_PARCEL_LAYERS - 1)
-          .map(([k]) => k),
+    (byTotal.length <= MAX_CATEGORY_LAYERS ? byTotal : byTotal.slice(0, MAX_CATEGORY_LAYERS - 1)).map(([k]) => k),
   );
   const layerKeys: string[] = [];
   const labels = new Map<string, string>();
-  const kinds = new Map<string, "recorrente" | "estimado" | "parcela" | "fatura">();
-  const note = (key: string, label: string, kind: "recorrente" | "estimado" | "parcela" | "fatura") => {
+  const kinds = new Map<string, Kind>();
+  const note = (key: string, label: string, kind: Kind) => {
     if (!labels.has(key)) {
       labels.set(key, label);
       kinds.set(key, kind);
       layerKeys.push(key);
     }
   };
-  const layerOf = (p: { key: string; label: string; kind: "recorrente" | "estimado" | "parcela" | "fatura" }) => {
-    if (p.kind === "parcela") {
-      const key = named.has(p.key) ? `parcela:${p.key}` : "parcela:outras";
-      if (!labels.has(key) && named.has(p.key)) {
-        // Duas compras iguais (mesma loja) viram "Loja" e "Loja (2)" na legenda.
-        const same = [...labels.values()].filter((l) => l === p.label || l.startsWith(`${p.label} (`)).length;
-        note(key, same ? `${p.label} (${same + 1})` : p.label, "parcela");
-      } else note(key, "Outras parcelas", "parcela");
+  const layerOf = (p: CardPart) => {
+    if (simulated(p)) {
+      note(`sim:${p.key}`, p.label, "simulada");
+      return `sim:${p.key}`;
+    }
+    if (p.kind === "parcela" || p.kind === "recorrente") {
+      const name = categoryOfPart(p);
+      const key = named.has(name) ? `cat:${name}` : "cat:outras";
+      note(key, named.has(name) ? name : "Outras categorias", "categoria");
       return key;
     }
-    const names = {
-      recorrente: "Recorrentes",
-      estimado: "Gastos estimados",
-      fatura: "Valor informado pelo banco",
-    } as const;
-    note(p.kind, names[p.kind], p.kind);
+    note(p.kind, p.kind === "estimado" ? "Gastos estimados" : "Valor informado pelo banco", p.kind);
     return p.kind;
   };
   const cents = rows.map(() => new Map<string, bigint>());
   rows.forEach((row, i) => {
-    for (const c of row.cardParts)
-      for (const p of c.parts) {
-        // "Já pago nesta fatura" é negativo: uma barra não desce abaixo de zero.
-        if (p.cents <= 0n) continue;
-        const k = layerOf(p);
-        cents[i].set(k, (cents[i].get(k) ?? 0n) + p.cents);
+    for (const c of row.cardParts) {
+      // "Já pago nesta fatura" é negativo: abate das maiores partes do mesmo
+      // cartão, para a barra fechar com a fatura (e nunca descer de zero).
+      let paid = -c.parts.filter((p) => p.cents < 0n).reduce((s, p) => s + p.cents, 0n);
+      const parts = c.parts
+        .filter((p) => p.cents > 0n)
+        .sort((a, b) => (a.cents === b.cents ? 0 : a.cents > b.cents ? -1 : 1))
+        .map((p) => {
+          const cut = paid < p.cents ? paid : p.cents;
+          paid -= cut;
+          return { part: p, cents: p.cents - cut };
+        });
+      for (const { part, cents: v } of parts) {
+        if (v <= 0n) continue;
+        const k = layerOf(part);
+        cents[i].set(k, (cents[i].get(k) ?? 0n) + v);
       }
+    }
   });
-  const order = { recorrente: 0, estimado: 1, parcela: 2, fatura: 3 } as const;
+  // De baixo para cima: categorias (maior primeiro, "Outras" por último),
+  // estimativa, valor do banco e a compra simulada no topo.
+  const order = { categoria: 0, estimado: 1, fatura: 2, simulada: 3 } as const;
+  const rank = (k: string) => (k === "cat:outras" ? byTotal.length : byTotal.findIndex(([name]) => `cat:${name}` === k));
   const sorted = [...layerKeys].sort(
-    (a, b) => order[kinds.get(a)!] - order[kinds.get(b)!] || Number(a === "parcela:outras") - Number(b === "parcela:outras"),
+    (a, b) => order[kinds.get(a)!] - order[kinds.get(b)!] || rank(a) - rank(b),
   );
-  let parcelaIndex = 0;
+  let categoryIndex = 0;
   const layers: BarLayer[] = sorted.map((k) => {
     const kind = kinds.get(k)!;
     return {
       key: k,
       label: labels.get(k)!,
-      color: cardLayerColor(kind, kind === "parcela" ? parcelaIndex++ : 0),
+      color:
+        kind === "categoria"
+          ? k === "cat:outras"
+            ? cardLayerColor("recorrente")
+            : categoryLayerColor(categoryIndex++)
+          : kind === "simulada"
+            ? cardLayerColor("pontual")
+            : cardLayerColor(kind),
       ...(kind === "estimado" ? { estimate: true } : {}),
     };
   });
@@ -472,7 +493,7 @@ export function draftSummary(changes: number, describe: string[], hidden = false
 
 const ddmm = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 
-export type CashRow = { key: string; date: string; label: string; amount: string; balance: string; tone: "in" | "out" | "paid" };
+export type CashRow = { key: string; date: string; label: string; amount: string; balance: string; tone: "in" | "out" | "paid" | "everyday" };
 
 /**
  * O mês na ordem em que o dinheiro se move: a frase do ponto mais baixo e cada
@@ -515,15 +536,50 @@ export function cashTimeline(
             .join(" ")
         : null,
     negative: c.low.cents < 0n,
-    rows: [...paidRows, ...c.events.map((e, i): CashRow => ({
+    rows: [...paidRows, ...withEveryday(c, hidden)],
+  };
+}
+
+/**
+ * Os movimentos do mês com o dia a dia entre eles: o que sai por dia (Pix,
+ * débito) aparece como uma linha antes do movimento seguinte, para cada queda
+ * do saldo ter uma linha que a explica. O dia a dia sai no fim de cada dia.
+ */
+function withEveryday(c: FutureRow["cash"], hidden: boolean): CashRow[] {
+  const month = c.from.slice(0, 7);
+  const day = (date: string) => Number(date.slice(8, 10));
+  const at = (d: number) => `${month}-${String(d).padStart(2, "0")}`;
+  const out: CashRow[] = [];
+  let balance = c.opening;
+  let fromDay = day(c.from);
+  const gap = (toDay: number, after: bigint) => {
+    const spent = balance - after;
+    if (toDay < fromDay || spent < 100n) return;
+    out.push({
+      key: `dia:${at(toDay)}`,
+      date: ddmm(at(toDay)),
+      label: toDay === fromDay ? "Dia a dia" : `Dia a dia, ${ddmm(at(fromDay))} a ${ddmm(at(toDay))}`,
+      amount: formatSignedReais(-toReais(spent), hidden),
+      balance: formatCents(after, hidden),
+      tone: "everyday",
+    });
+  };
+  c.events.forEach((e, i) => {
+    const before = e.balance - e.cents;
+    gap(day(e.date) - 1, before);
+    out.push({
       key: `${e.date}:${i}`,
       date: ddmm(e.date),
       label: e.label,
       amount: formatSignedReais(toReais(e.cents), hidden),
       balance: formatCents(e.balance, hidden),
       tone: e.cents >= 0n ? "in" : "out",
-    }))],
-  };
+    });
+    balance = e.balance;
+    fromDay = day(e.date);
+  });
+  gap(day(c.to), c.closing);
+  return out;
 }
 
 /** Primeiro mês do horizonte em que o saldo fica negativo em algum dia. */

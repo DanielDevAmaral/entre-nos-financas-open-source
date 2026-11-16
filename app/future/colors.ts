@@ -15,6 +15,17 @@ const INSTALLMENT_COLORS = [
   "var(--family-cat-7)",
 ] as const;
 
+// Categorias na fatura: tokens que não se confundem com estimativa (cat-none),
+// valor do banco (cat-9), compra simulada (cat-11) e "Outras" (cat-cards).
+const CATEGORY_COLORS = [
+  "var(--family-cat-1)",
+  "var(--family-cat-3)",
+  "var(--family-cat-5)",
+  "var(--family-cat-7)",
+  "var(--family-cat-4)",
+  "var(--family-cat-2)",
+] as const;
+
 const wrap = (i: number, size: number) => ((Math.trunc(i) % size) + size) % size;
 
 /** Cor de dado de um objetivo pela posição; repete a paleta quando passa de quatro. */
@@ -39,4 +50,9 @@ export function cardLayerColor(
     case "pontual":
       return "var(--family-cat-11)";
   }
+}
+
+/** Cor de dado de uma categoria na fatura, pela posição (a maior é 0). */
+export function categoryLayerColor(index: number): string {
+  return CATEGORY_COLORS[wrap(index, CATEGORY_COLORS.length)];
 }

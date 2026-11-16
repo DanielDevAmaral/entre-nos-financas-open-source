@@ -302,8 +302,8 @@ test("dia a dia no cartão: sai da conta no vencimento da fatura do mês seguint
   const r = projectFuture(base);
   const [dez, jan] = [r.rows[0].cash, r.rows[1].cash];
   assert.ok(dez.everydayOnCard > 0n);
-  assert.equal(dez.events.some((e) => e.label.startsWith("Compras do dia a dia no cartão")), false);
-  const paid = jan.events.find((e) => e.label.startsWith("Compras do dia a dia no cartão"))!;
+  assert.equal(dez.events.some((e) => e.label.endsWith("compras do dia a dia do mês passado")), false);
+  const paid = jan.events.find((e) => e.label.endsWith("compras do dia a dia do mês passado"))!;
   assert.equal(paid.cents, -dez.everydayOnCard);
   assert.equal(paid.date, "2027-01-20"); // vencimento do ciclo (dia 20)
   // A folga do mês não muda: a compra conta no mês em que é feita.

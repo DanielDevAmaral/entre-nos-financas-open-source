@@ -100,12 +100,8 @@ test("cardBars: totais por coluna 1.300 (dez), 1.850 (jan) e 880 (jul/27)", () =
   assert.equal(total(7), 880);
   assert.equal(bars.columns[0], "dez");
   assert.equal(bars.columnLabels[1], "janeiro de 2027: fatura de R$ 1.850");
-  assert.deepEqual(bars.layers.map((l) => l.label), [
-    "Recorrentes",
-    "Gastos estimados",
-    "Geladeira",
-    "Óculos",
-  ]);
+  // Sem categoria nas compras do exemplo: parcelas e recorrentes ficam juntos.
+  assert.deepEqual(bars.layers.map((l) => l.label), ["Sem categoria", "Gastos estimados"]);
   assert.equal(bars.layers[1].estimate, true);
   assert.equal(bars.values[0].length, bars.layers.length);
   // Óculos termina em fev/27: a fatura cai R$ 160 em mar/27 (índice 3); Geladeira em jun/27: cai R$ 260 em jul/27.
@@ -308,7 +304,8 @@ test("aplicar e retirar a compra simulada pela chave (label) deixa o cenário co
   assert.equal(isDirty(s.scenario), false);
 });
 
-test("cardBars: mais de 4 parcelamentos viram 3 com nome e \"Outras parcelas\"", () => {
+test("cardBars: camadas por categoria, as menores em \"Outras categorias\" e a compra simulada à parte", () => {
+  const cats = ["Casa", "Casa", "Lazer", "Pet", "Saúde", "Transporte", "Educação", "Moda"];
   const many = {
     ...input,
     cards: input.cards.map((c, ci) =>
@@ -318,19 +315,28 @@ test("cardBars: mais de 4 parcelamentos viram 3 com nome e \"Outras parcelas\"",
             ...c,
             installments: [
               ...c.installments,
-              ...[1, 2, 3, 4].map((j) => ({
-                key: `extra-${j}`, label: `Compra ${j}`, cents: BigInt(1000 * j), k: 1, n: 3, month: input.startMonth, lastMonth: input.startMonth,
+              ...cats.map((category, j) => ({
+                key: `extra-${j}`, label: `Compra ${j}`, cents: BigInt(100 * (20 - j)), k: 1, n: 3,
+                month: input.startMonth, lastMonth: input.startMonth, category,
               })),
             ],
           },
     ),
   };
-  const bars = cardBars(many, projectFuture(many), 6);
-  const parcels = bars.layers.filter((l) => l.key.startsWith("parcela:"));
-  assert.equal(parcels.length, 4);
-  assert.equal(parcels.at(-1)!.label, "Outras parcelas");
-  // O topo da coluna continua igual à fatura em reais.
-  assert.equal(bars.values[0].reduce((a, b) => a + b, 0), Math.round(Number(projectFuture(many).rows[0].card) / 100));
+  const sim = applyScenario(many, {
+    purchases: [{ card: many.cards[0].card, cents: 60000n, installments: 3, day: `${input.startMonth}-01`, label: "Sofá" }],
+  });
+  const r = projectFuture(sim);
+  const bars = cardBars(sim, r, 6);
+  const cat = bars.layers.filter((l) => l.key.startsWith("cat:")).map((l) => l.label);
+  // 8 categorias (as 7 + as parcelas do exemplo, sem categoria) viram 5 com
+  // nome + "Outras categorias"; Casa soma duas compras e a menor vai para Outras.
+  assert.equal(cat.length, 6);
+  assert.ok(cat.includes("Casa") && !cat.includes("Moda"));
+  assert.equal(cat.at(-1), "Outras categorias");
+  assert.equal(bars.layers.at(-1)!.label, "Sofá", "a compra simulada fica no topo, com o nome dela");
+  for (const [i, row] of r.rows.slice(0, 6).entries())
+    assert.equal(bars.values[i].reduce((a, b) => a + b, 0), Math.round(Number(row.card) / 100));
 });
 
 test("headline: sem aporte planejado em nenhum objetivo, diz isso e mostra a folga do mês mais apertado", () => {
@@ -359,6 +365,26 @@ test("cashTimeline: frase do ponto mais baixo, movimentos com data e saldo, e va
   assert.match(salary.amount, /^\+R\$/);
   const hidden = cashTimeline(r.rows[2], true);
   assert.ok(hidden.rows.every((x) => !/\d{3}/.test(x.amount + x.balance)));
+});
+
+test("cashTimeline: o dia a dia entre os movimentos explica cada queda do saldo", () => {
+  const dated = {
+    ...input,
+    everyday: { weekly: 70000n, source: "declarado" as const, cardShareBp: 4000 },
+    income: input.income.map((m) => ({ ...m, items: m.items.map((l) => ({ ...l, date: `${m.month}-25` })) })),
+  };
+  const r = projectFuture(dated);
+  const row = r.rows[2];
+  const t = cashTimeline(row);
+  const num = (v: string) => Number(v.replace(/[^\d,−-]/g, "").replace("−", "-").replace(",", "."));
+  assert.ok(t.rows.some((x) => x.tone === "everyday" && /^Dia a dia, \d\d\/\d\d a \d\d\/\d\d$/.test(x.label)));
+  // Cada linha: saldo anterior + valor = saldo dela (em reais, com arredondamento).
+  let prev = Math.round(Number(row.cash.opening) / 100);
+  for (const x of t.rows) {
+    assert.ok(Math.abs(prev + num(x.amount) - num(x.balance)) <= 1, `${x.label}: ${prev} ${x.amount} → ${x.balance}`);
+    prev = num(x.balance);
+  }
+  assert.equal(prev, Math.round(Number(row.cash.closing) / 100), "a última linha fecha o mês");
 });
 
 test("headline: saldo negativo antes do salário avisa o dia, mesmo com o mês fechando no azul", () => {

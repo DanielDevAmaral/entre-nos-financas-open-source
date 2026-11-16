@@ -27,6 +27,7 @@ export function StackedBars({
   onSelect,
   footnotes,
   formatTotal,
+  formatShortTotal,
   height = 240,
   minColumnWidth = 46,
   ghostLabel,
@@ -41,6 +42,8 @@ export function StackedBars({
   onSelect: (i: number) => void;
   footnotes?: (string | null)[];
   formatTotal: (v: number) => string;
+  /** Com mais de 12 colunas, o total das não selecionadas usa este formato curto (sem ele, só a selecionada mostra). */
+  formatShortTotal?: (v: number) => string;
   height?: number;
   minColumnWidth?: number;
   ghostLabel?: string;
@@ -99,9 +102,14 @@ export function StackedBars({
                 {g !== null && g !== undefined && Math.round(g) !== Math.round(values[c].reduce((a, x) => a + x, 0)) ? (
                   <rect className="ds-bars-ghost" x={cx - barW / 2 - 3} y={base - g * k} width={barW + 6} height={g * k} rx={3} />
                 ) : null}
-                {c === sel || n <= 12 ? (
-                  <text className="ds-bars-total" x={cx} y={base - total * k - 7} textAnchor="middle">
-                    {formatTotal(total)}
+                {c === sel || n <= 12 || formatShortTotal ? (
+                  <text
+                    className={c === sel || n <= 12 ? "ds-bars-total" : "ds-bars-total is-short"}
+                    x={cx}
+                    y={base - total * k - 7}
+                    textAnchor="middle"
+                  >
+                    {c === sel || n <= 12 ? formatTotal(total) : formatShortTotal!(total)}
                   </text>
                 ) : null}
               </g>

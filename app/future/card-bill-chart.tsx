@@ -6,10 +6,19 @@ import { useFutureContext } from "./future-context.tsx";
 import { CardMonthPanel } from "./card-month-panel.tsx";
 import { cardBars, cardSummary, ghostTotals } from "./view-model.ts";
 
+/** "1,6 mil", "850": cabe no topo de uma coluna estreita. */
+function shortReais(v: number, hidden: boolean): string {
+  if (hidden) return "••";
+  const r = Math.round(v);
+  if (Math.abs(r) < 1000) return String(r);
+  return `${(r / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil`;
+}
+
 /**
- * Fatura do cartão mês a mês, em camadas (recorrentes, dia a dia, cada
- * parcela), com o contorno do plano salvo quando há simulação, e o detalhe do
- * mês selecionado ao lado. Sem cartão não mostra nada. Não calcula: usa cardBars().
+ * Fatura do cartão mês a mês, em camadas por categoria (mais estimativa,
+ * valor do banco e a compra simulada à parte), com o valor no topo de cada
+ * barra, o contorno do plano salvo quando há simulação e o detalhe do mês
+ * selecionado ao lado. Sem cartão não mostra nada. Não calcula: usa cardBars().
  */
 export function CardBillChart() {
   const f = useFutureContext();
@@ -47,6 +56,7 @@ export function CardBillChart() {
             selected={selected}
             onSelect={f.select}
             formatTotal={(v) => formatReais(v, f.hidden)}
+            formatShortTotal={(v) => shortReais(v, f.hidden)}
           />
         </div>
         <CardMonthPanel index={selected} />
