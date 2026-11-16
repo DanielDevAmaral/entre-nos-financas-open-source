@@ -118,7 +118,7 @@ test("cardMonthLines: parcelas e estimativa com a nota certa", () => {
   const geladeira = lines.find((l) => l.label === "Geladeira");
   assert.equal(geladeira?.note, "parcela 4/10 · última em jun/27");
   const est = lines.find((l) => l.estimate);
-  assert.equal(est?.note, "estimativa pela média das últimas faturas");
+  assert.equal(est?.note, "compras já lançadas nesta fatura");
   assert.equal(lines.reduce((s, l) => s + l.value, 0), 1300);
   assert.deepEqual(cardMonthLines(result, 99), []);
 });

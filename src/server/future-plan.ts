@@ -19,9 +19,8 @@ import {
 } from "../domain/future-months.ts";
 import { loadCardCompetence } from "./card-competence.ts";
 import { readToday } from "./projection.ts";
-import { readCashSnapshot, readFinanceSettings } from "./projection-reads-cash.ts";
+import { readCashSnapshot } from "./projection-reads-cash.ts";
 import { readBillsDetailed } from "./projection-reads-bills.ts";
-import { readUsualCardShare, readUsualWeekly } from "./projection-reads-everyday.ts";
 import { resolveCategory } from "./assisted.ts";
 import { normalize } from "../domain/finance.ts";
 import {
@@ -274,6 +273,28 @@ async function readCards(
     ...detail.series.map((s) => s.card),
   ]);
 
+  // Recorrente que é parcelamento (seguro em 12x): o extrato traz "06/12".
+  // A última cobrança é o mês dessa linha + (n − k); depois dela a série não cobra.
+  const lastCharge = (card: string, match: string): string | null => {
+    const want = chargeText(match);
+    let last: string | null = null;
+    for (const [key, texts] of detail.estimateTexts) {
+      const [c, month] = key.split("|");
+      if (c !== card) continue;
+      for (const t of texts) {
+        if (!chargeText(t).includes(want)) continue;
+        const m = /(\d{1,2})\s*\/\s*(\d{1,2})/.exec(t);
+        if (!m) continue;
+        const k = Number(m[1]);
+        const n = Number(m[2]);
+        if (k < 1 || n < 2 || k > n) continue;
+        const end = shiftMonth(month, n - k);
+        if (last === null || end > last) last = end;
+      }
+    }
+    return last;
+  };
+
   return [...cards].sort().map((card) => {
     // Parcelas: as derivadas (futuras) e as já lançadas, agrupadas pela série.
     const rows: Omit<CardInstallment, "lastMonth">[] = [];
@@ -304,7 +325,14 @@ async function readCards(
       .map((r) => ({ ...r, lastMonth: lastOf.get(r.key) ?? r.month }))
       .sort((a, b) => a.month.localeCompare(b.month) || a.k - b.k || a.key.localeCompare(b.key));
 
-    const recurring = cardRecurring.filter((r) => r.card === card);
+    // No mês atual só aparece o recorrente já lançado (o resto não soma na fatura).
+    const postedNow = (detail.estimateTexts.get(`${card}|${months[0]}`) ?? []).map(chargeText);
+    const recurring = cardRecurring.filter(
+      (r) =>
+        r.card === card &&
+        r.month <= (lastCharge(card, r.match) ?? r.month) &&
+        (r.month !== months[0] || postedNow.some((t) => t.includes(chargeText(r.match)))),
+    );
     const bills = detail.bills
       .filter((b) => b.card === card && horizon.has(b.dueMonth))
       .map((b) => {
@@ -320,10 +348,12 @@ async function readCards(
         } else {
           // Estimativa pelas compras lançadas: soma o recorrente que ainda não
           // apareceu no ciclo (o que já foi cobrado está nas compras).
+          // No mês atual, só o que já foi lançado (decisão da pessoa).
           const texts = (detail.estimateTexts.get(`${card}|${b.dueMonth}`) ?? []).map(chargeText);
-          const pending = ofMonth
-            .filter((r) => !texts.some((t) => t.includes(chargeText(r.match))))
-            .reduce((s, r) => s + r.cents, 0n);
+          const pending =
+            b.dueMonth === months[0]
+              ? 0n
+              : ofMonth.filter((r) => !texts.some((t) => t.includes(chargeText(r.match)))).reduce((s, r) => s + r.cents, 0n);
           final = total + pending;
         }
         const quality: Quality = flows[0]?.quality ?? "estimated";
@@ -336,7 +366,7 @@ async function readCards(
       });
     // Mês só com recorrente no cartão (sem fatura nenhuma): entra como estimativa.
     for (const m of new Set(recurring.map((r) => r.month)))
-      if (horizon.has(m) && !bills.some((b) => b.month === m))
+      if (horizon.has(m) && m !== months[0] && !bills.some((b) => b.month === m))
         bills.push({
           month: m,
           total: recurring.filter((r) => r.month === m).reduce((s, r) => s + r.cents, 0n),
@@ -427,32 +457,14 @@ export async function readFuture(
     const startMonth = today.slice(0, 7);
     const list = Array.from({ length: months }, (_, i) => shiftMonth(startMonth, i));
 
-    const [snapshot, settings] = await Promise.all([
-      readCashSnapshot(tx, user.familyId),
-      readFinanceSettings(tx, user.familyId),
-    ]);
+    const snapshot = await readCashSnapshot(tx, user.familyId);
     const goals = await readGoals(tx, user.familyId, today);
     const series = await readSeriesAndItems(tx, user.familyId, list);
     const cards = await readCards(tx, user.familyId, today, list, series.cardRecurring);
 
-    // Dia a dia: mediana do histórico (sem parcelas, que já estão na fatura);
-    // sem histórico, o valor que a pessoa declarou.
-    const measured = await readUsualWeekly(tx, {
-      familyId: user.familyId,
-      today,
-      declaredWeekly: null,
-      excludeInstallments: true,
-    });
-    const cardShareBp =
-      measured !== null
-        ? await readUsualCardShare(tx, { familyId: user.familyId, today, declaredWeekly: null, excludeInstallments: true })
-        : 0;
-    const everyday =
-      measured !== null
-        ? { weekly: measured, source: "medido" as const, cardShareBp }
-        : settings.everydayWeekly !== null
-          ? { weekly: settings.everydayWeekly, source: "declarado" as const }
-          : { weekly: null, source: "ausente" as const };
+    // Dia a dia: não é projetado (decisão da pessoa, 15/11/2026). A folga do
+    // mês é o que sobra para ele depois das contas fixas e da fatura.
+    const everyday = { weekly: null, source: "ausente" as const };
 
     const separated = goals
       .filter((g) => g.location === "same_account" && g.saved > 0n)

@@ -267,7 +267,7 @@ export function cardMonthLines(result: FutureResult, index: number): CalcLine[] 
       if (p.kind === "parcela" && p.k !== undefined && p.n !== undefined && p.lastMonth)
         line.note = `parcela ${p.k}/${p.n} · última em ${monthShort(p.lastMonth)}`;
       if (p.kind === "estimado") {
-        line.note = "estimativa pela média das últimas faturas";
+        line.note = "compras já lançadas nesta fatura";
         line.estimate = true;
       }
       return line;

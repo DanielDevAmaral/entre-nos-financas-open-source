@@ -44,7 +44,11 @@ export function Simulator() {
   const suggestions = (f.draft?.decisions ?? []).filter((d) => d.action);
   const chosenGoal = goals.find((g) => g.id === goalId) ?? goals[0];
   const hasCards = (f.draftInput?.cards.length ?? 0) > 0;
-  const choices = CHOICES.filter((c) => (c.kind === "goal" ? goals.length > 0 : c.kind === "purchase" ? hasCards : true));
+  // Sem média de dia a dia (ela não é projetada), não há o que mudar nela.
+  const hasEveryday = f.draftInput?.everyday.weekly != null;
+  const choices = CHOICES.filter((c) =>
+    c.kind === "goal" ? goals.length > 0 : c.kind === "purchase" ? hasCards : hasEveryday,
+  );
 
   const tryIt = (d: Decision) => {
     if (!d.action) return;

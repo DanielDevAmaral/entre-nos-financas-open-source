@@ -156,6 +156,28 @@ test("recorrente do cartão já lançado no ciclo não soma de novo na estimativ
   }
 });
 
+test("recorrente do cartão que é parcelamento (11/12) para depois da última parcela; o mês atual só soma o lançado", async () => {
+  const db = await openDatabase();
+  try {
+    const w = await bankWorld(db, "fc-rec-fim");
+    await createRecurrence(w.db, w.user, {
+      purpose: "expense", label: "Seguro", category_id: w.market, account_id: w.card,
+      expected_cents: 2000, frequency: "month", start_date: "2026-10-01", today: TODAY, match_text: "SEGURO TESTE",
+    });
+    // Ciclo fecha 13, vence 20: a linha de 15/11 é da fatura de dez; 11/12 em dez → 12/12 em jan.
+    await w.pending({ local: w.card, date: "2026-11-15", description: "SEGURO TESTE 11/12", cents: -2000 });
+    const { input } = await future(w, 5);
+    const rec = input.cards[0].recurring.map((r) => r.month);
+    assert.ok(rec.includes("2027-01"), "a última parcela (12/12) ainda cobra");
+    assert.ok(!rec.some((m) => m > "2027-01"), "depois de 12/12 a série não cobra mais");
+    // Mês atual: o seguro de nov não foi lançado nesse ciclo e não é somado.
+    const nov = input.cards[0].bills.find((b) => b.month === "2026-11");
+    assert.equal(nov?.total ?? 0n, 0n);
+  } finally {
+    await db.close();
+  }
+});
+
 test("fatura lida do banco manda; o que já foi pago dela não conta de novo", async () => {
   const db = await openDatabase();
   try {
@@ -173,7 +195,7 @@ test("fatura lida do banco manda; o que já foi pago dela não conta de novo", a
   }
 });
 
-test("dia a dia: a parcela de compra parcelada fica fora do ritmo do Futuro, mas não do ritmo atual", async () => {
+test("dia a dia: a parcela fica fora do ritmo sem parcelas; o Futuro não projeta o dia a dia", async () => {
   const db = await openDatabase();
   try {
     const w = await bankWorld(db, "fc-diaadia");
@@ -189,8 +211,9 @@ test("dia a dia: a parcela de compra parcelada fica fora do ritmo do Futuro, mas
       );
     assert.equal(await weekly(false), 6000n);
     assert.equal(await weekly(true), 1000n);
+    // O Futuro não projeta o dia a dia: a folga é o que sobra para ele.
     const { input } = await future(w, 3);
-    assert.deepEqual(input.everyday, { weekly: 1000n, source: "medido", cardShareBp: 0 });
+    assert.deepEqual(input.everyday, { weekly: null, source: "ausente" });
   } finally {
     await db.close();
   }

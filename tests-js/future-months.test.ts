@@ -220,9 +220,9 @@ test("imprevisto e dia a dia semanal entram no mês e o objetivo novo é simulad
   assert.equal(projectFuture(goal).rows[0].goalIn.n, 10000n);
 });
 
-test("sem dia a dia medido a projeção avisa; mesma entrada dá a mesma saída", () => {
+test("sem dia a dia a projeção diz que a folga é o que sobra para ele; mesma entrada dá a mesma saída", () => {
   const r = projectFuture(input());
-  assert.ok(r.premises.some((p) => p.includes("Sem histórico de dia a dia")));
+  assert.ok(r.premises.some((p) => p.startsWith("O dia a dia não entra na conta")));
   assert.deepEqual(projectFuture(input()), r);
 });
 

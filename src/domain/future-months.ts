@@ -539,7 +539,8 @@ function premisesFor(input: FutureInput): string[] {
     "Patrimônio no escopo do app: saldo livre + reservas − parcelas futuras do cartão. Bens e investimentos não cadastrados ficam de fora.",
     "Juros, rendimento e cotação não são estimados.",
   ];
-  if (input.everyday.source === "ausente") out.push("Sem histórico de dia a dia: o gasto do dia a dia entra como zero.");
+  if (input.everyday.source === "ausente")
+    out.push("O dia a dia não entra na conta: a folga do mês é o que sobra para ele depois das contas fixas e da fatura.");
   if (input.everyday.source === "declarado") out.push("Dia a dia pelo valor semanal que você informou.");
   if (input.everyday.source === "medido") out.push("Dia a dia pela mediana das últimas semanas, sem parcelas e contas já previstas.");
   const reserve = reserveGoal(input.goals);
