@@ -767,6 +767,16 @@ body:has(.family-app) {
   display: list-item;
   padding-top: 10px;
 }
+.ui-collapsible > summary {
+  padding: 12px 14px;
+  background: var(--family-soft-strong);
+  border: 1px solid var(--family-line);
+  border-radius: 12px;
+}
+.ui-collapsible[open] > summary {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
 .family-card .family-actions {
   margin-bottom: 0;
 }
@@ -2477,10 +2487,10 @@ dialog.guided-tour{position:fixed;inset:0;margin:0;padding:0;border:0;width:100v
 @media(prefers-reduced-motion:reduce){.home-disclosure-heading svg{transition:none}}
 
 /* The personal accent is the primary action color and the secondary surface color. */
-.family-app,.family-login{--family-soft:color-mix(in srgb,var(--family-accent) 17%,var(--family-surface));--family-line:color-mix(in srgb,var(--family-accent) 28%,var(--family-surface));background:color-mix(in srgb,var(--family-accent) 7%,var(--family-bg))}
+.family-app,.family-login{--family-soft:color-mix(in srgb,var(--family-accent) 17%,var(--family-surface));--family-soft-strong:color-mix(in srgb,var(--family-accent) 28%,var(--family-surface));--family-line:color-mix(in srgb,var(--family-accent) 28%,var(--family-surface));background:color-mix(in srgb,var(--family-accent) 7%,var(--family-bg))}
 .family-app .primary,.family-login .primary,.family-app .family-actions .primary{background:var(--family-accent);border-color:var(--family-accent);color:var(--family-on-accent)}
 .family-app .family-nav{background:color-mix(in srgb,var(--family-accent) 9%,var(--family-surface));border-top-color:var(--family-line)}.family-app .family-nav button[aria-current]{background:var(--family-accent);color:var(--family-on-accent)}
-.family-app .home-disclosure-heading>button,.family-app .profile-card-title>button{background:var(--family-soft)}.family-app .home-disclosure[data-expanded=true]>.home-disclosure-heading>button,.family-app .profile-card[data-expanded=true]>.profile-card-title>button{background:var(--family-accent);color:var(--family-on-accent)}.home-disclosure[data-expanded=true]>.home-disclosure-heading small,.profile-card[data-expanded=true]>.profile-card-title small{color:inherit;opacity:.9}
+.family-app .home-disclosure-heading>button,.family-app .profile-card-title>button{background:var(--family-soft-strong)}.family-app .home-disclosure[data-expanded=true]>.home-disclosure-heading>button,.family-app .profile-card[data-expanded=true]>.profile-card-title>button{background:var(--family-accent);color:var(--family-on-accent)}.home-disclosure[data-expanded=true]>.home-disclosure-heading small,.profile-card[data-expanded=true]>.profile-card-title small{color:inherit;opacity:.9}
 .family-app .family-period-pill{background:var(--family-soft);border-color:var(--family-line)}.family-app :focus-visible{outline-color:color-mix(in srgb,var(--family-accent) 65%,var(--family-text))}.family-app input[type=checkbox],.family-app input[type=radio]{accent-color:var(--family-accent)}.family-app .card-color-0{background:var(--family-accent)}.family-header .personal-avatar{width:36px;height:36px;object-fit:cover;border-radius:50%;display:block;flex:none}.family-header .family-icon:has(.personal-avatar){padding:4px}
 /* Unified month controls, aligned with the home cards. */
 .month-controls{display:grid;gap:10px;margin:4px 0 20px}.month-control-bar{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:4px}.family-app .month-control-bar>button{min-height:44px;border:0;background:transparent;color:var(--family-text);padding:8px;font-size:26px;border-radius:14px}.family-app .month-control-bar>.month-control-title{font-size:15px;font-weight:650;display:flex;justify-content:center;align-items:center;gap:8px;text-transform:capitalize}.month-control-title span:first-child{overflow-wrap:anywhere}.month-control-title span:last-child{font-size:16px;color:var(--family-muted)}.month-plan-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--family-soft);padding:4px;border-radius:14px}.family-app .month-plan-tabs>button{min-height:40px;border:0;background:transparent;font-size:12px;padding:8px 4px;border-radius:11px;color:var(--family-muted)}.family-app .month-plan-tabs>button[aria-pressed=true]{background:var(--family-surface);color:var(--family-text);box-shadow:0 1px 5px #0000000d;font-weight:650}.family-logo img{display:block;border-radius:24%;object-fit:cover}.family-header .family-logo{display:grid;place-items:center}

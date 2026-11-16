@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { Field } from "./field";
 
 export function FamilyIcon({ name }: { name: string }) {
   const paths: Record<string, React.ReactNode> = {
@@ -67,8 +68,7 @@ export function ThemeControl() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   return (
-    <label className="family-theme">
-      Aparência
+    <Field className="family-theme" label="Aparência">
       <select
         aria-label="Aparência"
         value={theme}
@@ -84,7 +84,7 @@ export function ThemeControl() {
         <option value="light">Claro</option>
         <option value="dark">Escuro</option>
       </select>
-    </label>
+    </Field>
   );
 }
 export { HelpPanel } from "./family-chat";

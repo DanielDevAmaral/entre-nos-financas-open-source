@@ -23,6 +23,8 @@ import { FamilyIcon } from "./family-extras";
 import { Button } from "./button";
 import { MovementRowActions } from "./movements/row-actions";
 import { rowAction } from "./fixed/fixed-row-model.ts";
+import { Collapsible } from "./collapsible";
+import { Field } from "./field";
 
 const filters: [MovementFilter, string][] = [
   ["all", "Todos"],
@@ -244,12 +246,13 @@ export function MovementsPanel({
           <small>Entradas</small>
           <strong>{money(totals.income)}</strong>
           <ul className="movement-spent-split">
-            {BigInt(totals.income) !== 0n && BigInt(state.summary.income_expected_cents) !== 0n && (
-              <li>
-                <span>Já entrou</span>
-                <b>{money(totals.income)}</b>
-              </li>
-            )}
+            {BigInt(totals.income) !== 0n &&
+              BigInt(state.summary.income_expected_cents) !== 0n && (
+                <li>
+                  <span>Já entrou</span>
+                  <b>{money(totals.income)}</b>
+                </li>
+              )}
             {state.summary.income_expected.map((r, i) => (
               <li key={i}>
                 <span>
@@ -275,7 +278,10 @@ export function MovementsPanel({
             {[
               ["Saiu da conta", state.summary.expense_left_cents],
               ["Agendado", state.summary.expense_scheduled_cents],
-              ["No cartão, sai ao pagar a fatura", state.summary.expense_card_cents],
+              [
+                "No cartão, sai ao pagar a fatura",
+                state.summary.expense_card_cents,
+              ],
             ]
               .filter(([, cents]) => BigInt(cents) !== 0n)
               .map(([label, cents]) => (
@@ -315,7 +321,7 @@ export function MovementsPanel({
           </span>
           <div className="movement-review-actions">
             <Button
-              type="Button"
+              type="button"
               onClick={() => {
                 setFilter("review");
                 setLimit(40);
@@ -331,8 +337,7 @@ export function MovementsPanel({
         aria-label="Buscar e filtrar movimentos"
       >
         <div className="movement-search-row">
-          <label>
-            <span className="sr-only">Buscar movimentos</span>
+          <Field label={<span className="sr-only">Buscar movimentos</span>}>
             <input
               type="search"
               value={query}
@@ -342,10 +347,11 @@ export function MovementsPanel({
               }}
               placeholder="Buscar descrição, conta ou categoria"
             />
-          </label>
+          </Field>
           <Button
-            type="Button"
-            className="primary movement-add"
+            type="button"
+            variant="primary"
+            className="movement-add"
             disabled={reader}
             onClick={onRecord}
             aria-label="Registrar movimento"
@@ -360,25 +366,29 @@ export function MovementsPanel({
         >
           {/* "A conferir" só existe para linhas de extrato importado. */}
           {filters
-            .filter(([value]) => value !== "review" || totals.review > 0 || filter === "review")
+            .filter(
+              ([value]) =>
+                value !== "review" || totals.review > 0 || filter === "review",
+            )
             .map(([value, label]) => (
-            <Button
-              key={value}
-              type="Button"
-              aria-pressed={filter === value}
-              onClick={() => {
-                setFilter(value);
-                setLimit(40);
-              }}
-            >
-              {label}
-            </Button>
-          ))}
+              <Button
+                key={value}
+                type="button"
+                aria-pressed={filter === value}
+                onClick={() => {
+                  setFilter(value);
+                  setLimit(40);
+                }}
+              >
+                {label}
+              </Button>
+            ))}
         </div>
-        <details className="movement-account-filter">
-          <summary>Filtrar por conta{account ? " · " + account : ""}</summary>
-          <label>
-            Conta
+        <Collapsible
+          className="movement-account-filter"
+          summary={<>Filtrar por conta{account ? " · " + account : ""}</>}
+        >
+          <Field label="Conta">
             <select
               value={account}
               onChange={(e) => {
@@ -391,8 +401,8 @@ export function MovementsPanel({
                 <option key={a}>{a}</option>
               ))}
             </select>
-          </label>
-        </details>
+          </Field>
+        </Collapsible>
       </section>
       <div className="movement-history-heading">
         <h2>Histórico do mês</h2>
@@ -486,106 +496,111 @@ export function MovementsPanel({
                 row.source === "bank" ? pendingMeta.get(row.id) : undefined;
               return (
                 <div className="movement-row" key={row.id}>
-                  <details className="movement-entry">
-                    <summary>
-                      <span
-                        className="movement-symbol"
-                        data-tone={
-                          type !== "transfer" && !row.review && row.category
-                            ? "category"
-                            : row.review
-                              ? "review"
-                              : neutral
-                                ? "neutral"
-                                : amount > 0n
-                                  ? "income"
-                                  : "expense"
-                        }
-                        style={
-                          type !== "transfer" && !row.review && row.category
-                            ? ({
-                                "--cat": categoryColor(row.category),
-                              } as CSSProperties)
-                            : undefined
-                        }
-                        role={canReopenCategory ? "Button" : undefined}
-                        tabIndex={canReopenCategory ? 0 : undefined}
-                        title={
-                          canReopenCategory ? "Corrigir categoria" : undefined
-                        }
-                        data-editable={canReopenCategory || undefined}
-                        onClick={
-                          canReopenCategory
-                            ? (e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                openCategorize();
-                              }
-                            : undefined
-                        }
-                        onKeyDown={
-                          canReopenCategory
-                            ? (e) => {
-                                if (e.key !== "Enter" && e.key !== " ") return;
-                                e.preventDefault();
-                                openCategorize();
-                              }
-                            : undefined
-                        }
-                      >
-                        {type === "transfer" ? (
-                          <FamilyIcon name="movements" />
-                        ) : row.review ? (
-                          <span aria-hidden="true">?</span>
-                        ) : row.category ? (
-                          <CategoryIcon name={row.category} />
-                        ) : (
-                          <span aria-hidden="true">
-                            {neutral ? "↔" : amount > 0n ? "↙" : "↗"}
-                          </span>
-                        )}
-                      </span>
-                      <span className="movement-entry-name">
-                        <strong>{row.description}</strong>
-                        <small>
-                          {row.scheduled ? (
-                            <span className="movement-scheduled-badge">
-                              Agendado · ainda não debitado
-                            </span>
-                          ) : row.cardLabel ? (
-                            <span className="movement-card-badge">
-                              {row.cardLabel}
-                            </span>
+                  <Collapsible
+                    className="movement-entry"
+                    summary={
+                      <>
+                        <span
+                          className="movement-symbol"
+                          data-tone={
+                            type !== "transfer" && !row.review && row.category
+                              ? "category"
+                              : row.review
+                                ? "review"
+                                : neutral
+                                  ? "neutral"
+                                  : amount > 0n
+                                    ? "income"
+                                    : "expense"
+                          }
+                          style={
+                            type !== "transfer" && !row.review && row.category
+                              ? ({
+                                  "--cat": categoryColor(row.category),
+                                } as CSSProperties)
+                              : undefined
+                          }
+                          role={canReopenCategory ? "Button" : undefined}
+                          tabIndex={canReopenCategory ? 0 : undefined}
+                          title={
+                            canReopenCategory ? "Corrigir categoria" : undefined
+                          }
+                          data-editable={canReopenCategory || undefined}
+                          onClick={
+                            canReopenCategory
+                              ? (e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  openCategorize();
+                                }
+                              : undefined
+                          }
+                          onKeyDown={
+                            canReopenCategory
+                              ? (e) => {
+                                  if (e.key !== "Enter" && e.key !== " ")
+                                    return;
+                                  e.preventDefault();
+                                  openCategorize();
+                                }
+                              : undefined
+                          }
+                        >
+                          {type === "transfer" ? (
+                            <FamilyIcon name="movements" />
+                          ) : row.review ? (
+                            <span aria-hidden="true">?</span>
+                          ) : row.category ? (
+                            <CategoryIcon name={row.category} />
                           ) : (
-                            row.account
-                          )}
-                          {row.fixed && (
-                            <span className="movement-fixed-badge">
-                              Conta fixa
+                            <span aria-hidden="true">
+                              {neutral ? "↔" : amount > 0n ? "↙" : "↗"}
                             </span>
                           )}
-                        </small>
-                        {row.review && (
-                          <em>
-                            {row.duplicate
-                              ? "Possível repetição · a conferir"
-                              : "A conferir"}
-                          </em>
-                        )}
-                      </span>
-                      <strong
-                        className="movement-amount"
-                        data-tone={
-                          row.review || neutral
-                            ? "neutral"
-                            : amount > 0n
-                              ? "income"
-                              : "expense"
-                        }
-                      >
-                        {money(row.amount)}
-                      </strong>
-                    </summary>
+                        </span>
+                        <span className="movement-entry-name">
+                          <strong>{row.description}</strong>
+                          <small>
+                            {row.scheduled ? (
+                              <span className="movement-scheduled-badge">
+                                Agendado · ainda não debitado
+                              </span>
+                            ) : row.cardLabel ? (
+                              <span className="movement-card-badge">
+                                {row.cardLabel}
+                              </span>
+                            ) : (
+                              row.account
+                            )}
+                            {row.fixed && (
+                              <span className="movement-fixed-badge">
+                                Conta fixa
+                              </span>
+                            )}
+                          </small>
+                          {row.review && (
+                            <em>
+                              {row.duplicate
+                                ? "Possível repetição · a conferir"
+                                : "A conferir"}
+                            </em>
+                          )}
+                        </span>
+                        <strong
+                          className="movement-amount"
+                          data-tone={
+                            row.review || neutral
+                              ? "neutral"
+                              : amount > 0n
+                                ? "income"
+                                : "expense"
+                          }
+                        >
+                          {money(row.amount)}
+                        </strong>
+                      </>
+                    }
+                  >
                     <dl className="movement-entry-detail">
                       <div>
                         <dt>Tipo</dt>
@@ -629,7 +644,7 @@ export function MovementsPanel({
                               : "Gasto já incluído nos totais deste mês. Toque no ícone para mudar a categoria. Se não for um gasto, use Remover no menu ⋯."}
                       </p>
                     )}
-                  </details>
+                  </Collapsible>
                   <MovementRowActions
                     fixedOpen={fixingId === row.id}
                     onFixedClose={() => setFixingId(null)}

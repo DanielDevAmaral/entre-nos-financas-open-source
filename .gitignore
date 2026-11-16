@@ -31,3 +31,4 @@ coverage/
 /prototypes/*
 !/prototypes/.gitkeep
 .next-check/
+data-from-main/
