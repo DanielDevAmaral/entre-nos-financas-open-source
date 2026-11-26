@@ -1,6 +1,7 @@
 "use client";
 import { useId, useState } from "react";
 import { Callout } from "../ds/callout";
+import { Button } from "../ds/button";
 import { BreakdownBar } from "../ds/breakdown-bar";
 import { Collapse } from "../ds/collapse";
 import { Panel } from "../ds/panel";
@@ -68,11 +69,11 @@ export function OutflowBlock({
           {flow.action.notice}
         </Callout>
       )}
-      <Panel title="Saídas por categoria" meta={monthName(month)}>
+      <Panel title="Saídas por categoria" meta={monthName(month)} className="mb-0">
         {rows.length === 0 ? (
-          <p className="fine">Nenhuma saída neste mês ainda.</p>
+          <p className="ds-caption">Nenhuma saída neste mês ainda.</p>
         ) : (
-          <div className="budget-block">
+          <div className="flex flex-col gap-4">
             <OutflowTotals totals={outflowTotals(data.state)} fmt={fmt} />
             <BreakdownBar
               showPercent
@@ -82,20 +83,22 @@ export function OutflowBlock({
               onSegment={(i) => pick(segments[i].key)}
               aria={`Saídas por categoria: ${rows.map(outflowAria).join("; ")}`}
             />
-            <button
-              type="button"
-              className="outflow-more btn btn-ghost btn-sm"
-              aria-expanded={listOpen}
-              aria-controls={listId}
-              onClick={() => setListOpen((o) => !o)}
-            >
-              {listSummary(rows)}
-              <span className="ds-collapse-arrow" aria-hidden="true">
-                ↓
-              </span>
-            </button>
+            <div className="flex">
+              <Button
+                variant="quiet"
+                size="sm"
+                aria-expanded={listOpen}
+                aria-controls={listId}
+                onClick={() => setListOpen((o) => !o)}
+              >
+                {listSummary(rows)}{" "}
+                <span className="ds-collapse-arrow ml-1" aria-hidden="true">
+                  ↓
+                </span>
+              </Button>
+            </div>
             <Collapse id={listId} open={listOpen}>
-              <p className="fine">
+              <p className="ds-caption">
                 {cards.length} de {named} categorias com teto. Toque numa
                 categoria para ver o teto.
               </p>

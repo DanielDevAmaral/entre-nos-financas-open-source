@@ -1,38 +1,56 @@
 "use client";
 import { IconBadge } from "./icon-badge";
-import type { ReactNode, Toned } from "./shared";
-import { cx, daisyTone, toneAttr } from "./shared";
+import type { ReactNode, Tone, Toned } from "./shared";
+import { cx, toneAttr } from "./shared";
 
 type CalloutProps = Toned & {
-  /** Glifo/ícone da marca (emoji/SVG). */
+  /** Glifo/ícone da marca. */
   icon: ReactNode;
-  title: string;
+  title: ReactNode;
   /** Linha de apoio entre o título e o corpo. */
-  meta?: string;
+  meta?: ReactNode;
   /** Corpo do aviso. */
   children?: ReactNode;
   /** Bloco <details> opcional no rodapé. */
   details?: ReactNode;
 };
 
+const calloutSurface: Record<Tone, string> = {
+  ok: "bg-ok-bg/70 border-ok/25 text-ink",
+  warn: "bg-warn-bg/75 border-warn/30 text-ink",
+  danger: "bg-danger-bg/75 border-danger/25 text-ink",
+  accent: "bg-accent-soft/75 border-accent/25 text-ink",
+  neutral: "bg-surface-2/80 border-border text-ink",
+};
+
 /**
- * Superfície tonal com marca. Porta do Callout do ds-kit. Reusa o IconBadge
- * (DRY); o tom do badge segue o data-tone do próprio .ds-callout via CSS.
+ * Superfície tonal com marca.
  */
-export function Callout({ icon, title, meta, tone, children, details }: CalloutProps) {
+export function Callout({
+  icon,
+  title,
+  meta,
+  tone = "neutral",
+  children,
+  details,
+}: CalloutProps) {
   return (
     <section
       className={cx(
-        "ds-callout alert alert-soft items-start",
-        tone && daisyTone[tone] && `alert-${daisyTone[tone]}`,
+        "ds-callout flex items-start gap-3 rounded-xl border px-4 py-3.5 text-sm",
+        calloutSurface[tone],
       )}
       {...toneAttr(tone)}
     >
-      <IconBadge icon={icon} tone={tone} />
-      <div>
-        <h3>{title}</h3>
-        {meta ? <p className="ds-callout-meta">{meta}</p> : null}
-        <p>{children}</p>
+      <IconBadge icon={icon} tone={tone} solid className="mt-0.5 shrink-0" />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <h3 className="m-0 text-sm font-semibold leading-snug text-ink">{title}</h3>
+        {meta ? (
+          <p className="ds-callout-meta m-0 text-xs font-medium text-muted">{meta}</p>
+        ) : null}
+        {children ? (
+          <p className="m-0 text-[0.8125rem] leading-relaxed text-muted">{children}</p>
+        ) : null}
         {details}
       </div>
     </section>

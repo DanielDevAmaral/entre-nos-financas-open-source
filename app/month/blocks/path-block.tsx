@@ -11,12 +11,18 @@ import { countUpMoney } from "./money.tsx";
 export function PathBlock({ model, currency }: MonthBlockProps) {
   if (!model.show.path) return null;
   const { balancePath } = model;
+  if (model.hidden)
+    return (
+      <Panel title="Caminho do saldo" className="mb-0">
+        <p className="ds-caption">Valores ocultos.</p>
+      </Panel>
+    );
   return (
-    <Panel title="Caminho do saldo" meta={balancePath.meta}>
+    <Panel title="Caminho do saldo" meta={balancePath.meta} className="mb-0">
       {balancePath.startBanner ? (
         <StatBanner
           eyebrow="Nas contas agora"
-          value={countUpMoney(balancePath.startBanner.cents, currency)}
+          value={countUpMoney(balancePath.startBanner.cents, currency, model.hidden)}
           neg={balancePath.startBanner.neg}
           caption={balancePath.startBanner.caption}
         />
@@ -28,8 +34,8 @@ export function PathBlock({ model, currency }: MonthBlockProps) {
           threshold={{ value: 0, label: "zero" }}
           point={balancePath.chart.point}
           aria="saldo previsto dia a dia até o próximo salário"
-          empty={balancePath.chart.empty}
-          emptyText="Sem movimentos previstos no período."
+          empty={balancePath.chart.empty || model.hidden}
+          emptyText={model.hidden ? "Valores ocultos." : "Sem movimentos previstos no período."}
         />
       ) : balancePath.placeholder ? (
         <p className="ds-caption">

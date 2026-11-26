@@ -1,9 +1,10 @@
 /* Entrada única de CSS do app.
  *
- * Ordem das camadas: o CSS antigo (legacy) tem a MENOR prioridade, então as
- * classes do daisyUI/Tailwind sempre vencem quando aplicadas a um elemento.
- * Sem o preflight do Tailwind: ele resetaria botões, títulos e listas que as
- * telas antigas ainda usam. Conforme cada tela migrar, o CSS dela sai de legacy.
+ * Camadas: o CSS legado fica em `legacy` (menor prioridade). Tailwind v4
+ * (`theme`, `base`, `components`, `utilities`) vence qualquer regra legada.
+ * A ponte do daisyUI permanece temporariamente apenas para as telas que ainda
+ * serão migradas nas fases 2–4; os primitivos do DS, o AppShell e a tela Mês
+ * usam tokens `--ui-*` e utilitários Tailwind puros.
  */
 @layer legacy, theme, base, components, utilities;
 
@@ -15,7 +16,6 @@
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 
-/* Classes usadas em app/ e src/ entram no build. */
 @source "../app";
 @source "../src";
 
@@ -23,40 +23,38 @@
   themes: false;
 }
 
-/* Par escuro do emerald (mesmo âmbar/verde), no lugar do "dark" roxo do daisyUI.
- * Nome "dark" para casar com data-theme="dark" gravado pelo app. */
 @plugin "daisyui/theme" {
   name: "dark";
   default: false;
   prefersdark: true;
   color-scheme: "dark";
-  --color-base-100: oklch(22% 0.006 285.885);
-  --color-base-200: oklch(19% 0.005 285.885);
-  --color-base-300: oklch(28% 0.006 285.885);
-  --color-base-content: oklch(95% 0.003 285.885);
-  --color-primary: oklch(76% 0.157 75.834);
-  --color-primary-content: oklch(22% 0.04 75.834);
-  --color-secondary: oklch(68% 0.18 262.881);
-  --color-secondary-content: oklch(97% 0.014 254.604);
-  --color-accent: oklch(72% 0.14 163.225);
-  --color-accent-content: oklch(20% 0.03 166.113);
-  --color-neutral: oklch(32% 0.006 286.033);
-  --color-neutral-content: oklch(96% 0 0);
-  --color-info: oklch(72% 0.13 241.966);
-  --color-info-content: oklch(20% 0.03 236.62);
-  --color-success: oklch(72% 0.17 149.214);
-  --color-success-content: oklch(20% 0.03 155.826);
-  --color-warning: oklch(76% 0.157 75.834);
-  --color-warning-content: oklch(22% 0.04 75.834);
-  --color-error: oklch(68% 0.2 17.585);
-  --color-error-content: oklch(97% 0.015 12.422);
-  --radius-selector: 0rem;
-  --radius-field: 2rem;
+  --color-base-100: #181822;
+  --color-base-200: #111117;
+  --color-base-300: #2a2a3a;
+  --color-base-content: #f4f3f9;
+  --color-primary: #a988ff;
+  --color-primary-content: #16112b;
+  --color-secondary: #60a5fa;
+  --color-secondary-content: #0c192c;
+  --color-accent: #d6f786;
+  --color-accent-content: #1e260b;
+  --color-neutral: #222230;
+  --color-neutral-content: #f4f3f9;
+  --color-info: #38bdf8;
+  --color-info-content: #0c1f2e;
+  --color-success: #4ade80;
+  --color-success-content: #0c2415;
+  --color-warning: #fbbf24;
+  --color-warning-content: #291d06;
+  --color-error: #f87171;
+  --color-error-content: #2b0f11;
+  --radius-selector: 0.75rem;
+  --radius-field: 0.75rem;
   --radius-box: 1rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
   --border: 1px;
-  --depth: 1;
+  --depth: 0;
   --noise: 0;
 }
 
@@ -65,107 +63,437 @@
   default: true;
   prefersdark: false;
   color-scheme: "light";
-  --color-base-100: oklch(98% 0 0);
-  --color-base-200: oklch(96% 0.001 286.375);
-  --color-base-300: oklch(92% 0.004 286.32);
-  --color-base-content: oklch(21% 0.006 285.885);
-  --color-primary: oklch(68% 0.162 75.834);
-  --color-primary-content: oklch(98% 0.026 102.212);
-  --color-secondary: oklch(54% 0.245 262.881);
-  --color-secondary-content: oklch(97% 0.014 254.604);
-  --color-accent: oklch(59% 0.145 163.225);
-  --color-accent-content: oklch(97% 0.021 166.113);
-  --color-neutral: oklch(27% 0.006 286.033);
-  --color-neutral-content: oklch(98% 0 0);
-  --color-info: oklch(58% 0.158 241.966);
-  --color-info-content: oklch(97% 0.013 236.62);
-  --color-success: oklch(62% 0.194 149.214);
-  --color-success-content: oklch(98% 0.018 155.826);
-  --color-warning: oklch(68% 0.162 75.834);
-  --color-warning-content: oklch(98% 0.026 102.212);
-  --color-error: oklch(58% 0.253 17.585);
-  --color-error-content: oklch(96% 0.015 12.422);
-  --radius-selector: 0rem;
-  --radius-field: 2rem;
+  --color-base-100: #ffffff;
+  --color-base-200: #f6f6fa;
+  --color-base-300: #e4e3ee;
+  --color-base-content: #16151f;
+  --color-primary: #5844d8;
+  --color-primary-content: #ffffff;
+  --color-secondary: #1d4ed8;
+  --color-secondary-content: #ffffff;
+  --color-accent: #c7e86a;
+  --color-accent-content: #1e260b;
+  --color-neutral: #16151f;
+  --color-neutral-content: #ffffff;
+  --color-info: #0369a1;
+  --color-info-content: #ffffff;
+  --color-success: #15803d;
+  --color-success-content: #ffffff;
+  --color-warning: #b45309;
+  --color-warning-content: #ffffff;
+  --color-error: #dc2626;
+  --color-error-content: #ffffff;
+  --radius-selector: 0.75rem;
+  --radius-field: 0.75rem;
   --radius-box: 1rem;
   --size-selector: 0.25rem;
   --size-field: 0.25rem;
   --border: 1px;
-  --depth: 1;
+  --depth: 0;
   --noise: 0;
 }
 
-/* Ponte: os tokens antigos (--family-*) passam a ler as cores do tema daisyUI.
- * Fora de camada, então vencem as definições de family.css (claro, escuro e
- * prefers-color-scheme) e o app todo segue o tema, migrado ou não. As cores de
- * categoria (--family-cat-*) ficam: são dado, não tema. */
-:root,
-:root[data-theme] {
-  --family-accent: var(--color-primary);
-  --family-on-accent: var(--color-primary-content);
-  --family-accent-soft: color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100));
-  --family-lime: var(--color-accent);
-  --family-on-lime: var(--color-accent-content);
+/* ==========================================================================
+ * Tokens do Design System (--ui-*) · Crisp Fintech Editorial
+ * ========================================================================== */
+:root {
+  --ui-bg: #f6f6fa;
+  --ui-surface: #ffffff;
+  --ui-surface-2: #efeff5;
+  --ui-border: #e4e3ee;
+  --ui-border-strong: #cfcde0;
+  --ui-ink: #16151f;
+  --ui-muted: #5c5870;
+  --ui-subtle: #78748c;
 
-  --family-bg: var(--color-base-200);
-  --family-surface: var(--color-base-100);
-  --family-surface-2: var(--color-base-200);
-  --family-tint: color-mix(in oklab, var(--color-primary) 8%, var(--color-base-100));
-  --family-text: var(--color-base-content);
-  --family-muted: color-mix(in oklab, var(--color-base-content) 62%, var(--color-base-100));
-  --family-line: var(--color-base-300);
-  --family-soft: var(--color-base-200);
-  --family-track: var(--color-base-300);
-  --family-track-2: color-mix(in oklab, var(--color-base-content) 22%, var(--color-base-100));
+  --ui-ok: #15803d;
+  --ui-ok-bg: #e7f6ec;
+  --ui-warn: #b45309;
+  --ui-warn-bg: #fef3c7;
+  --ui-danger: #dc2626;
+  --ui-danger-bg: #fee2e2;
+  --ui-info: #0369a1;
+  --ui-info-bg: #e0f2fe;
 
-  --family-success: var(--color-success);
-  --family-success-bg: color-mix(in oklab, var(--color-success) 14%, var(--color-base-100));
-  --family-danger: var(--color-error);
-  --family-danger-bg: color-mix(in oklab, var(--color-error) 12%, var(--color-base-100));
-  --family-warn: var(--color-warning);
-  --family-warn-bg: color-mix(in oklab, var(--color-warning) 16%, var(--color-base-100));
-  --family-info: var(--color-info);
+  --ui-lime: #c7e86a;
+  --ui-on-lime: #1f2909;
 
-  --family-chart-grid: var(--color-base-300);
-  --family-chart-axis: var(--family-track-2);
-  --family-chart-label: var(--family-muted);
+  /* Preset padrão: Roxo */
+  --ui-accent: #5844d8;
+  --ui-accent-hover: #4935c4;
+  --ui-on-accent: #ffffff;
+  --ui-accent-soft: #eeebfc;
+  --ui-accent-ink: #4330b8;
 
-  --family-radius-sm: var(--radius-field);
-  --family-radius-md: var(--radius-box);
-  --family-radius-lg: var(--radius-box);
-  --family-radius-xl: var(--radius-box);
-
-  /* tokens do globals.css (telas mais antigas) */
-  --green: var(--color-primary);
-  --green-deep: color-mix(in oklab, var(--color-primary) 80%, black);
-  --mint: color-mix(in oklab, var(--color-accent) 14%, var(--color-base-100));
-  --lime: var(--color-accent);
-  --ink: var(--color-base-content);
-  --muted: var(--family-muted);
-  --line: var(--color-base-300);
-  --paper: var(--color-base-200);
-  --white: var(--color-base-100);
-  --red: var(--color-error);
-  --radius: var(--radius-box);
+  --ui-hero-bg: linear-gradient(135deg, #241952 0%, #3b288f 100%);
+  --ui-hero-fg: #ffffff;
+  --ui-hero-muted: rgba(255, 255, 255, 0.78);
+  --ui-hero-border: rgba(255, 255, 255, 0.14);
+  --ui-hero-surface: rgba(255, 255, 255, 0.1);
+  --ui-hero-surface-hover: rgba(255, 255, 255, 0.16);
+  --ui-hero-divider: rgba(255, 255, 255, 0.16);
 }
 
-/* family.css:2583 redefine soft/line/fundo em .family-app misturando o accent
- * (que agora é o primary âmbar) — era o bege e os blocos âmbar. Neutros aqui. */
+:root[data-accent="esmeralda"] {
+  --ui-accent: #0f766e;
+  --ui-accent-hover: #0d625b;
+  --ui-on-accent: #ffffff;
+  --ui-accent-soft: #e6f5f3;
+  --ui-accent-ink: #0c5d56;
+  --ui-hero-bg: linear-gradient(135deg, #0d3632 0%, #13574f 100%);
+}
+
+:root[data-accent="oceano"] {
+  --ui-accent: #1d4ed8;
+  --ui-accent-hover: #1841b8;
+  --ui-on-accent: #ffffff;
+  --ui-accent-soft: #eaf0fd;
+  --ui-accent-ink: #173da6;
+  --ui-hero-bg: linear-gradient(135deg, #142654 0%, #1e4099 100%);
+}
+
+:root[data-accent="ameixa"] {
+  --ui-accent: #9333ea;
+  --ui-accent-hover: #7e25cf;
+  --ui-on-accent: #ffffff;
+  --ui-accent-soft: #f5ebfe;
+  --ui-accent-ink: #7220bd;
+  --ui-hero-bg: linear-gradient(135deg, #35154d 0%, #5c2282 100%);
+}
+
+:root[data-theme="dark"] {
+  --ui-bg: #111117;
+  --ui-surface: #181822;
+  --ui-surface-2: #222230;
+  --ui-border: #2a2a3a;
+  --ui-border-strong: #3d3d54;
+  --ui-ink: #f4f3f9;
+  --ui-muted: #a4a0b8;
+  --ui-subtle: #85809c;
+
+  --ui-ok: #4ade80;
+  --ui-ok-bg: #132c1f;
+  --ui-warn: #fbbf24;
+  --ui-warn-bg: #2e2411;
+  --ui-danger: #f87171;
+  --ui-danger-bg: #32181a;
+  --ui-info: #38bdf8;
+  --ui-info-bg: #112636;
+
+  --ui-lime: #d6f786;
+  --ui-on-lime: #1b2208;
+
+  --ui-accent: #a988ff;
+  --ui-accent-hover: #b89cff;
+  --ui-on-accent: #16112b;
+  --ui-accent-soft: #262044;
+  --ui-accent-ink: #c8b3ff;
+
+  --ui-hero-bg: linear-gradient(135deg, #241b4d 0%, #17132b 100%);
+  --ui-hero-fg: #f5f3ff;
+  --ui-hero-muted: rgba(245, 243, 255, 0.76);
+  --ui-hero-border: rgba(255, 255, 255, 0.12);
+}
+
+:root[data-theme="dark"][data-accent="esmeralda"] {
+  --ui-accent: #34d399;
+  --ui-accent-hover: #4ee0ac;
+  --ui-on-accent: #07261c;
+  --ui-accent-soft: #132c26;
+  --ui-accent-ink: #6ee7b7;
+  --ui-hero-bg: linear-gradient(135deg, #10322e 0%, #121f22 100%);
+}
+
+:root[data-theme="dark"][data-accent="oceano"] {
+  --ui-accent: #60a5fa;
+  --ui-accent-hover: #7bb5fc;
+  --ui-on-accent: #0b1b36;
+  --ui-accent-soft: #18233c;
+  --ui-accent-ink: #93c5fd;
+  --ui-hero-bg: linear-gradient(135deg, #16264d 0%, #121728 100%);
+}
+
+:root[data-theme="dark"][data-accent="ameixa"] {
+  --ui-accent: #c084fc;
+  --ui-accent-hover: #cd9bfd;
+  --ui-on-accent: #250b3b;
+  --ui-accent-soft: #2c1d3d;
+  --ui-accent-ink: #d8b4fe;
+  --ui-hero-bg: linear-gradient(135deg, #311745 0%, #1b1326 100%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ui-bg: #111117;
+    --ui-surface: #181822;
+    --ui-surface-2: #222230;
+    --ui-border: #2a2a3a;
+    --ui-border-strong: #3d3d54;
+    --ui-ink: #f4f3f9;
+    --ui-muted: #a4a0b8;
+    --ui-subtle: #85809c;
+
+    --ui-ok: #4ade80;
+    --ui-ok-bg: #132c1f;
+    --ui-warn: #fbbf24;
+    --ui-warn-bg: #2e2411;
+    --ui-danger: #f87171;
+    --ui-danger-bg: #32181a;
+    --ui-info: #38bdf8;
+    --ui-info-bg: #112636;
+
+    --ui-lime: #d6f786;
+    --ui-on-lime: #1b2208;
+
+    --ui-accent: #a988ff;
+    --ui-accent-hover: #b89cff;
+    --ui-on-accent: #16112b;
+    --ui-accent-soft: #262044;
+    --ui-accent-ink: #c8b3ff;
+
+    --ui-hero-bg: linear-gradient(135deg, #241b4d 0%, #17132b 100%);
+    --ui-hero-fg: #f5f3ff;
+    --ui-hero-muted: rgba(245, 243, 255, 0.76);
+    --ui-hero-border: rgba(255, 255, 255, 0.12);
+  }
+  :root:not([data-theme="light"])[data-accent="esmeralda"] {
+    --ui-accent: #34d399;
+    --ui-accent-hover: #4ee0ac;
+    --ui-on-accent: #07261c;
+    --ui-accent-soft: #132c26;
+    --ui-accent-ink: #6ee7b7;
+    --ui-hero-bg: linear-gradient(135deg, #10322e 0%, #121f22 100%);
+  }
+  :root:not([data-theme="light"])[data-accent="oceano"] {
+    --ui-accent: #60a5fa;
+    --ui-accent-hover: #7bb5fc;
+    --ui-on-accent: #0b1b36;
+    --ui-accent-soft: #18233c;
+    --ui-accent-ink: #93c5fd;
+    --ui-hero-bg: linear-gradient(135deg, #16264d 0%, #121728 100%);
+  }
+  :root:not([data-theme="light"])[data-accent="ameixa"] {
+    --ui-accent: #c084fc;
+    --ui-accent-hover: #cd9bfd;
+    --ui-on-accent: #250b3b;
+    --ui-accent-soft: #2c1d3d;
+    --ui-accent-ink: #d8b4fe;
+    --ui-hero-bg: linear-gradient(135deg, #311745 0%, #1b1326 100%);
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--ui-bg);
+  --color-surface: var(--ui-surface);
+  --color-surface-2: var(--ui-surface-2);
+  --color-border: var(--ui-border);
+  --color-border-strong: var(--ui-border-strong);
+  --color-ink: var(--ui-ink);
+  --color-muted: var(--ui-muted);
+  --color-subtle: var(--ui-subtle);
+  --color-accent: var(--ui-accent);
+  --color-accent-hover: var(--ui-accent-hover);
+  --color-on-accent: var(--ui-on-accent);
+  --color-accent-soft: var(--ui-accent-soft);
+  --color-accent-ink: var(--ui-accent-ink);
+  --color-lime: var(--ui-lime);
+  --color-on-lime: var(--ui-on-lime);
+  --color-ok: var(--ui-ok);
+  --color-ok-bg: var(--ui-ok-bg);
+  --color-warn: var(--ui-warn);
+  --color-warn-bg: var(--ui-warn-bg);
+  --color-danger: var(--ui-danger);
+  --color-danger-bg: var(--ui-danger-bg);
+  --color-info: var(--ui-info);
+  --color-info-bg: var(--ui-info-bg);
+  --font-sans: var(--family-font-sans), system-ui, -apple-system, sans-serif;
+  --font-numeric: var(--family-font-numeric), var(--family-font-sans), system-ui, sans-serif;
+}
+
+/* Ponte: todos os tokens legados (--family-*, --color-primary, etc.) seguem --ui-*
+ * para que telas ainda não migradas herdem a paleta limpa e o acento da pessoa. */
+:root,
+:root[data-theme],
+:root[data-accent] {
+  --color-base-100: var(--ui-surface);
+  --color-base-200: var(--ui-bg);
+  --color-base-300: var(--ui-border);
+  --color-base-content: var(--ui-ink);
+  --color-primary: var(--ui-accent);
+  --color-primary-content: var(--ui-on-accent);
+  --color-primary-ink: var(--ui-accent-ink);
+  --color-primary-tint: var(--ui-accent-soft);
+  --color-accent: var(--ui-lime);
+  --color-accent-content: var(--ui-on-lime);
+  --color-success: var(--ui-ok);
+  --color-warning: var(--ui-warn);
+  --color-error: var(--ui-danger);
+  --color-info: var(--ui-info);
+
+  --family-accent: var(--ui-accent);
+  --family-on-accent: var(--ui-on-accent);
+  --family-accent-soft: var(--ui-accent-soft);
+  --family-lime: var(--ui-lime);
+  --family-on-lime: var(--ui-on-lime);
+
+  --family-bg: var(--ui-bg);
+  --family-surface: var(--ui-surface);
+  --family-surface-2: var(--ui-surface-2);
+  --family-tint: var(--ui-accent-soft);
+  --family-text: var(--ui-ink);
+  --family-muted: var(--ui-muted);
+  --family-line: var(--ui-border);
+  --family-soft: var(--ui-surface-2);
+  --family-soft-strong: var(--ui-border);
+  --family-track: var(--ui-border);
+  --family-track-2: var(--ui-border-strong);
+
+  --family-success: var(--ui-ok);
+  --family-success-bg: var(--ui-ok-bg);
+  --family-danger: var(--ui-danger);
+  --family-danger-bg: var(--ui-danger-bg);
+  --family-warn: var(--ui-warn);
+  --family-warn-bg: var(--ui-warn-bg);
+  --family-info: var(--ui-info);
+
+  --family-chart-grid: var(--ui-border);
+  --family-chart-axis: var(--ui-border-strong);
+  --family-chart-label: var(--ui-muted);
+
+  --family-radius-sm: 10px;
+  --family-radius-md: 14px;
+  --family-radius-lg: 16px;
+  --family-radius-xl: 20px;
+
+  --green: var(--ui-accent);
+  --green-deep: var(--ui-accent-hover);
+  --mint: var(--ui-accent-soft);
+  --lime: var(--ui-lime);
+  --ink: var(--ui-ink);
+  --muted: var(--ui-muted);
+  --line: var(--ui-border);
+  --paper: var(--ui-bg);
+  --white: var(--ui-surface);
+  --red: var(--ui-danger);
+  --radius: 16px;
+}
+
 .family-app,
 .family-login {
-  --family-soft: var(--color-base-200);
-  --family-soft-strong: var(--color-base-300);
-  --family-line: var(--color-base-300);
-  background: var(--color-base-200);
-}
-.family-app .family-nav {
-  background: var(--color-base-100);
+  --family-soft: var(--ui-surface-2);
+  --family-soft-strong: var(--ui-border);
+  --family-line: var(--ui-border);
+  background: var(--ui-bg);
+  color: var(--ui-ink);
 }
 
-/* Campos nativos no visual do daisyUI, sem precisar de classe em cada um dos
- * ~100 <input>/<select>/<textarea> espalhados pelas telas. */
+/* ==========================================================================
+ * Base: tipografia unificada (DM Sans + Space Grotesk), piso de 12px, resets
+ * ========================================================================== */
+@layer base {
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+
+  /* Elimina Georgia serif (legado) e Instrument Sans (Copiloto): DM Sans em tudo. */
+  .family-app h1,
+  .family-login h1 {
+    font-family: var(--family-font-sans), system-ui, sans-serif;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+  }
+  :root .fut-scope {
+    --family-font-sans: var(--family-font-sans), system-ui, sans-serif;
+  }
+
+  /* Piso de 12px: neutraliza o 10px !important de globals.css (.fine) e nav */
+  .family-app .fine,
+  .family-login .fine {
+    font-size: 0.75rem !important;
+    line-height: 1.45;
+  }
+
+  .family-app dd {
+    margin-inline-start: 0;
+  }
+  .family-app ::placeholder {
+    color: var(--ui-subtle);
+  }
+
+  /* Desfaz vazamentos de elemento do globals.css / family.css para componentes
+     do DS e classes Tailwind (.ui-*, .btn, .input, etc.). */
+  .family-app :is(.ui-btn, .ui-icon-btn, .ui-stepper-btn, .ui-seg-tab, .ui-nav-item, .ui-row-btn, .ui-reset-btn, .btn, .tab, .input, .select, .textarea, .menu li > *),
+  .family-app :is(select, textarea),
+  .family-app input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
+  .family-login :is(.btn, .input, .select, select, input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
+    min-height: auto;
+  }
+
+  .family-app :is(.ui-btn, .ui-icon-btn, .ui-stepper-btn, .ui-seg-tab, .ui-nav-item, .ui-row-btn, .ui-reset-btn) {
+    border-width: 0;
+    background-color: transparent;
+    padding: 0;
+    font-weight: inherit;
+    justify-content: initial;
+  }
+
+  .family-app .btn,
+  .family-login .btn {
+    padding-block: 0;
+  }
+  .family-app :is(.btn-circle, .btn-square) {
+    padding: 0;
+  }
+  .family-app :is(.input, .select, .textarea, select, textarea),
+  .family-app input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
+  .family-login :is(.input, .select, select, input) {
+    font-weight: 400;
+  }
+  .family-app :is(.input, .select, select),
+  .family-app input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
+  .family-login :is(.input, .select, select, input) {
+    padding-block: 0;
+  }
+  .family-app .input > input {
+    font-size: inherit;
+    font-weight: inherit;
+    min-height: 0;
+    background: transparent;
+    padding: 0;
+  }
+  .family-app .menu li > :is(button, a) {
+    justify-content: start;
+    text-align: start;
+    font-weight: 400;
+    border: 0;
+    background-color: transparent;
+  }
+  .family-app label.input {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--ui-ink);
+  }
+  .family-app label:not(.category-choice):has(> input[type="checkbox"], > input[type="radio"]) {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 400;
+  }
+  .family-app .ds-caption {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--ui-muted);
+  }
+}
+
+/* ==========================================================================
+ * Ponte temporária de campos nativos para telas não migradas (fases 2–4)
+ * ========================================================================== */
 @layer components {
-  .family-app :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"])),
+  .family-app :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"], .input *, .ds-amount-field *)),
   .family-login :where(input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
     @apply input w-full;
   }
@@ -173,58 +501,351 @@
   .family-login :where(select) {
     @apply select w-full;
   }
-  .family-app :where(textarea) {
+  .family-app :where(textarea:not(.chat-composer textarea)) {
     @apply textarea w-full;
   }
+  .family-app .chat-composer textarea {
+    @apply textarea textarea-ghost border-0 bg-transparent shadow-none focus:outline-none;
+  }
   .family-app :where(input[type="checkbox"]:not([role="switch"])) {
-    @apply checkbox checkbox-sm;
+    @apply checkbox checkbox-sm min-h-0 max-w-none;
   }
   .family-app :where(input[type="checkbox"][role="switch"]) {
-    @apply toggle toggle-sm;
+    @apply toggle toggle-sm min-h-0 max-w-none;
   }
-  .family-app :where(input[type="radio"]) {
-    @apply radio radio-sm;
+  .family-app :where(input[type="radio"]:not(.category-choice > input)) {
+    @apply radio radio-sm min-h-0 max-w-none;
   }
   .family-app :where(input[type="range"]) {
     @apply range range-sm;
   }
+  .family-app :where(input[type="file"]) {
+    @apply file-input w-full;
+  }
 }
 
-/* Nav (dock): o indicador ativo é só o do daisyUI (barrinha + cor primária);
- * o CSS antigo pintava um quadrado no ícone. Itens com largura máxima para
- * não se espalharem até as bordas em tela larga. */
-.family-nav.dock {
-  justify-content: center;
+/* ==========================================================================
+ * Layout adaptativo do AppShell + sobrescritas de largura legada
+ * ========================================================================== */
+.family-app .family-main {
+  max-width: 1048px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 1.25rem 1rem calc(6.25rem + env(safe-area-inset-bottom));
 }
-.family-nav.dock > button {
-  max-width: 7.5rem;
+@media (min-width: 640px) {
+  .family-app .family-main {
+    padding: 1.5rem 1.5rem calc(6.5rem + env(safe-area-inset-bottom));
+  }
 }
-.family-nav.dock button[aria-current] .family-svg {
-  background: transparent;
+@media (min-width: 1024px) {
+  .family-app .family-main {
+    padding: 2rem 2.25rem 3rem;
+  }
+  .family-app.is-chat {
+    flex-direction: row;
+  }
+  .family-app.is-chat .family-main {
+    max-width: 920px;
+    padding: 1.25rem 2rem 1.5rem;
+  }
+}
+
+/* Foco acessível limpo (substitui outline #946d29 de family.css) */
+.family-app :focus-visible,
+.family-login :focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+/* Toque: 44px mínimos e 16px nos inputs para evitar zoom no iOS */
+@media (pointer: coarse) {
+  :root:root {
+    --size-field: 0.275rem;
+  }
+  .family-app :is(.input, .select, .textarea),
+  .family-login :is(.input, .select) {
+    font-size: 1rem;
+  }
+}
+
+/* ==========================================================================
+ * Herói invertido (Branded Hero): garante contraste branco sobre o gradiente
+ * ========================================================================== */
+.family-app .is-hero-inverted {
+  background: var(--ui-hero-bg);
+  color: var(--ui-hero-fg);
+  border-color: var(--ui-hero-border);
+}
+.family-app .is-hero-inverted .ds-value .ds-cur {
+  color: var(--ui-hero-muted);
+}
+.family-app .is-hero-inverted .ds-money.is-neg,
+.family-app .is-hero-inverted .ds-value.is-neg {
+  color: #fca5a5;
+}
+.family-app .is-hero-inverted .ds-caption {
+  color: var(--ui-hero-muted);
+}
+.family-app .is-hero-inverted .ds-row {
+  color: var(--ui-hero-fg);
+}
+.family-app .is-hero-inverted .ds-row b {
+  color: var(--ui-hero-fg);
+}
+.family-app .is-hero-inverted .ds-row small {
+  color: var(--ui-hero-muted);
+}
+.family-app .is-hero-inverted .ds-row-trail {
+  color: var(--ui-hero-fg);
+}
+.family-app .is-hero-inverted .ds-chip {
+  background-color: var(--ui-hero-surface);
+  color: var(--ui-hero-fg);
+  border-color: var(--ui-hero-border);
+}
+.family-app .is-hero-inverted .ds-chip[data-tone="ok"] .ds-dot {
+  color: #4ade80;
+}
+.family-app .is-hero-inverted .ds-chip[data-tone="warn"] .ds-dot {
+  color: #fbbf24;
+}
+.family-app .is-hero-inverted .ds-chip[data-tone="danger"] .ds-dot {
+  color: #f87171;
+}
+.family-app .is-hero-inverted .ds-segbar {
+  background: var(--ui-hero-surface);
+}
+.family-app .is-hero-inverted .ds-stat-expand-body {
+  border-color: var(--ui-hero-divider);
+}
+
+/* ==========================================================================
+ * Primitivos do DS (Select, ExpandingSearch, Segmented pill, Motion)
+ * ========================================================================== */
+.family-app .ds-select {
+  background-image: none;
+  padding-inline: 0.75rem 2.25rem;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  transition:
+    border-color var(--ds-dur-fast) var(--ds-ease),
+    box-shadow var(--ds-dur-fast) var(--ds-ease);
+}
+.family-app .ds-select.select-sm {
+  padding-inline: 0.625rem 2rem;
+}
+@media (pointer: fine) {
+  .family-app .ds-select.select-sm {
+    font-size: 0.8125rem;
+  }
+}
+.family-app .ds-select:hover:not(:disabled) {
+  border-color: var(--ui-border-strong);
+}
+.family-app .ds-select:focus-visible,
+.family-app .ds-select:open {
+  outline: none;
+  border-color: var(--ui-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ui-accent) 20%, transparent);
+}
+.family-app .ds-select:has(option[value=""]:checked) {
+  color: var(--ui-muted);
+}
+.family-app .ds-select-chevron {
+  color: var(--ui-muted);
+  transition:
+    rotate var(--ds-dur) var(--ds-ease-move),
+    color var(--ds-dur-fast) var(--ds-ease);
+}
+.family-app .ds-select-wrap:has(.ds-select:open) .ds-select-chevron {
+  rotate: 180deg;
+  color: var(--ui-accent-ink);
+}
+.family-app .ds-select-wrap:has(.ds-select:disabled) .ds-select-chevron {
+  opacity: 0.4;
+}
+
+@supports (appearance: base-select) {
+  .family-app .ds-select::picker(select) {
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--ui-border);
+    border-radius: 12px;
+    background: var(--ui-surface);
+    box-shadow:
+      0 12px 32px -8px rgba(16, 15, 28, 0.16),
+      0 2px 6px -2px rgba(16, 15, 28, 0.08);
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity var(--ds-dur-fast) var(--ds-ease),
+      translate var(--ds-dur-fast) var(--ds-ease),
+      overlay var(--ds-dur-fast) allow-discrete,
+      display var(--ds-dur-fast) allow-discrete;
+  }
+  @starting-style {
+    .family-app .ds-select:open::picker(select) {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+  .family-app .ds-select:not(:open)::picker(select) {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+  .family-app .ds-select option {
+    min-height: 2.25rem;
+    padding-block: 0.5rem;
+    padding-inline: 0.625rem;
+    gap: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--ui-ink);
+    border-radius: 8px;
+  }
+  .family-app .ds-select option:not(:disabled):hover,
+  .family-app .ds-select option:focus-visible {
+    background-color: var(--ui-accent-soft);
+    outline: none;
+  }
+  .family-app .ds-select option:checked {
+    background-color: var(--ui-accent-soft);
+    color: var(--ui-accent-ink);
+    font-weight: 500;
+  }
+  .family-app .ds-select option::checkmark {
+    color: var(--ui-accent-ink);
+  }
+}
+
+/* Busca expansível */
+.family-app .ds-search {
+  --ds-search-size: calc(var(--size-field, 0.25rem) * 10);
+  flex: 0 0 var(--ds-search-size);
+  min-width: var(--ds-search-size);
+  margin-inline-start: auto;
+  gap: 0;
+  padding-inline: calc((var(--ds-search-size) - 18px) / 2 - 1px);
+  border-color: transparent;
+  border-radius: 999px;
+  background-color: var(--ui-accent-soft);
   box-shadow: none;
-  color: var(--color-primary);
+  color: var(--ui-accent-ink);
+  cursor: pointer;
+  transition:
+    flex-grow var(--ds-dur-move) var(--ds-ease-move),
+    flex-basis var(--ds-dur-move) var(--ds-ease-move),
+    padding var(--ds-dur-move) var(--ds-ease-move),
+    border-radius var(--ds-dur-move) var(--ds-ease-move),
+    background-color var(--ds-dur) var(--ds-ease),
+    border-color var(--ds-dur) var(--ds-ease);
 }
-.family-nav.dock .family-svg {
-  margin: 0;
+.family-app .ds-search:hover:not([data-open]) {
+  background-color: color-mix(in oklab, var(--ui-accent) 18%, var(--ui-surface));
+}
+.family-app .ds-search[data-open] {
+  flex-grow: 1;
+  flex-shrink: 1;
+  flex-basis: min(12rem, 100%);
+  gap: 0.5rem;
+  padding-inline: 0.75rem 0.375rem;
+  border-color: var(--ui-accent);
+  border-radius: 12px;
+  background-color: var(--ui-surface);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ui-accent) 18%, transparent);
+  color: var(--ui-ink);
+  cursor: text;
+}
+.family-app .ds-search[data-open]:not(:focus-within) {
+  border-color: var(--ui-border);
+  box-shadow: none;
+}
+.family-app .ds-search[data-open] .ds-search-icon {
+  color: var(--ui-muted);
+}
+.family-app .ds-search:focus-within {
+  outline: none;
+}
+.family-app .ds-search .ds-search-field {
+  flex: 0 0 0;
+  width: 0;
+  opacity: 0;
+  transition: opacity var(--ds-dur-fast) var(--ds-ease);
+}
+.family-app .ds-search[data-open] .ds-search-field {
+  flex: 1 1 auto;
+  opacity: 1;
+  transition-delay: calc(var(--ds-dur-move) / 3);
+}
+.family-app .ds-search .ds-search-field:focus,
+.family-app .ds-search .ds-search-field:focus-visible {
+  outline: none;
+}
+.family-app .ds-search .ds-search-field::-webkit-search-cancel-button {
+  appearance: none;
+}
+.family-app .ds-search-sibling {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+@media (min-width: 640px) {
+  .family-app .ds-search-sibling {
+    flex-shrink: 0;
+  }
 }
 
-/* Chat: a nav fica no fluxo (abaixo do chat) e some com o teclado aberto.
- * O `dock` do daisyUI é fixed + flex e venceria as regras antigas. */
-.family-app.is-chat .family-nav.dock {
+/* Segmented sliding pill */
+.family-app .ds-seg-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  border-radius: 9px;
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  box-shadow: 0 1px 2px rgba(16, 15, 28, 0.06);
+  pointer-events: none;
+  will-change: transform, width;
+  transition:
+    transform var(--ds-dur) var(--ds-ease-move),
+    width var(--ds-dur) var(--ds-ease-move);
+}
+.family-app .ds-seg[data-pill] > .ui-seg-tab {
+  transition: color var(--ds-dur) var(--ds-ease-move);
+}
+
+/* Movimento DS */
+.family-app .ds-stat-expand-wrap,
+.family-app .ds-collapse {
+  transition-duration: var(--ds-dur-move);
+  transition-timing-function: var(--ds-ease-move);
+}
+.family-app .ds-stat-expand-body,
+.family-app .ds-collapse-body {
+  transition-duration: var(--ds-dur);
+}
+.family-app .ds-segbar {
+  border-radius: 999px;
+}
+.family-app .ds-segbar span {
+  animation-duration: var(--ds-dur-shape);
+  animation-timing-function: var(--ds-ease);
+}
+.family-app .ds-segbar span:nth-child(1) { animation-delay: 180ms; }
+.family-app .ds-segbar span:nth-child(2) { animation-delay: 120ms; }
+.family-app .ds-segbar span:nth-child(n + 3) { animation-delay: 80ms; }
+
+/* Mobile bottom bar em Chat (Judite): fica no fluxo para respeitar o teclado iOS */
+.family-app.is-chat .ui-mobile-nav {
   position: static;
   flex-shrink: 0;
-  margin-top: 8px;
 }
-:root[data-chat-keyboard="open"] .family-app.is-chat .family-nav.dock {
+:root[data-chat-keyboard="open"] .family-app.is-chat .ui-mobile-nav {
   display: none;
 }
 
-/* Teclado aberto (iOS): o FamilyDialog sobe para o topo. Fora de camada para
- * vencer o place-items do modal do daisyUI. */
+/* Teclado aberto (iOS): o FamilyDialog sobe para o topo. */
 :root[data-chat-keyboard="open"] .modal:has(> .family-dialog) {
   align-items: start;
   padding-top: calc(env(safe-area-inset-top) + 12px);
 }
-
-/* Tema "system" = sem data-theme (prefersdark decide). "light" forçado não
- * tem tema próprio no daisyUI, então cai no emerald (default). */
