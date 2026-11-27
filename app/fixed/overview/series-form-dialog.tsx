@@ -90,7 +90,7 @@ export function SeriesFormDialog({
           minDate={minDate}
           next={nextText(values, { date: minDate })}
         />
-        <div className="family-actions">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="quiet" onClick={onClose} disabled={action.busy}>
             Cancelar
           </Button>

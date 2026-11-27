@@ -1,10 +1,9 @@
 "use client";
-import { Fragment } from "react";
-import { Button } from "../../button";
+import { Button } from "../../ds/button";
 import { Disclosure } from "../../ds/disclosure";
-import { Row } from "../../ds/row";
 import { money } from "../../lib/money.ts";
 import { OverviewChips } from "./overview-chips";
+import { OverviewItemRow } from "./overview-item-row";
 import { occurrenceTitle, occurrencesToggle } from "./overview-copy.ts";
 import {
   frequentGroup,
@@ -32,41 +31,43 @@ export function OverviewFrequentList({
   onEdit: ((itemId: string) => void) | null;
 }) {
   return (
-    <div className="ds-list">
+    <>
       {series.map((s) => {
         const group = frequentGroup(s, today);
         return (
-          <Fragment key={group.id}>
-            <Row
-              bordered
+          <div key={group.id} className="flex flex-col gap-1">
+            <OverviewItemRow
               title={group.title}
               sub={group.sub}
               trail={money(group.totalCents, "BRL", hidden)}
-            >
-              <OverviewChips chips={group.chips} />
-            </Row>
+              chips={<OverviewChips chips={group.chips} />}
+            />
             <Disclosure summary={occurrencesToggle(group.occurrences.length)}>
-              <div className="ds-list">
+              <div className="flex flex-col gap-2">
                 {group.occurrences.map((o) => (
-                  <Row
+                  <OverviewItemRow
                     key={o.item_id}
-                    bordered
                     title={occurrenceTitle(o.occurrence_date)}
                     trail={money(occurrenceCents(o), "BRL", hidden)}
+                    chips={<OverviewChips chips={occurrenceChips(o, hidden)} />}
                   >
-                    <OverviewChips chips={occurrenceChips(o, hidden)} />
                     {onEdit && isEditable(o, editable) && (
-                      <Button variant="text" onClick={() => onEdit(o.item_id)}>
+                      <Button
+                        variant="quiet"
+                        size="sm"
+                        icon="edit"
+                        onClick={() => onEdit(o.item_id)}
+                      >
                         Editar
                       </Button>
                     )}
-                  </Row>
+                  </OverviewItemRow>
                 ))}
               </div>
             </Disclosure>
-          </Fragment>
+          </div>
         );
       })}
-    </div>
+    </>
   );
 }

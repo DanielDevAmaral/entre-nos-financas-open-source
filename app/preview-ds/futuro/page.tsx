@@ -60,9 +60,10 @@ function useFixtureFuture(input: FutureInput): FutureStore {
     futureReducer(initialState(24), { type: "loaded", input }),
   );
   const save = useCallback(async () => {
-    if (!state.input) return;
+    if (!state.input) return false;
     console.info("[vitrine] save()", planWrites(state.input, state.scenario));
     dispatch({ type: "discard" });
+    return true;
   }, [state.input, state.scenario]);
   const reload = useCallback(async () => {}, []);
   return { state, dispatch, status: "ready", error: "", saving: false, reload, save };

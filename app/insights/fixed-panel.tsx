@@ -5,7 +5,7 @@ import { SegmentedBar } from "../ds/segmented-bar.tsx";
 import { RowList } from "../ds/row-list.tsx";
 import type { InsightsWire } from "../../src/server/insights.ts";
 import { toWholeReais } from "../month/format.ts";
-import { fixedReading, type Money } from "./model.ts";
+import { fixedReading, type Money, anchorCopy } from "./model.ts";
 
 const FIXED = "var(--family-cat-4)";
 const EVERYDAY = "var(--family-cat-6)";
@@ -14,7 +14,7 @@ export function FixedPanel({ data, money }: { data: InsightsWire; money: Money }
   const { fixed, everyday } = data.fixed;
   const reading = fixedReading(data);
   return (
-    <Panel title="Fixo e dia a dia" meta="este mês">
+    <Panel title="Fixo e dia a dia" meta={anchorCopy(data).meta}>
       <SegmentedBar
         aria="Fixo e dia a dia"
         segments={[
@@ -30,8 +30,8 @@ export function FixedPanel({ data, money }: { data: InsightsWire; money: Money }
         ]}
       />
       {reading && (
-        <p className="ds-caption">
-          <b>{reading}</b>
+        <p className="text-[0.875rem] leading-relaxed text-ink-2">
+          <strong className="font-semibold text-ink">{reading}</strong>
         </p>
       )}
     </Panel>

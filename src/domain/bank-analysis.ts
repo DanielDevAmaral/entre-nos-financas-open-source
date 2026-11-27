@@ -16,6 +16,7 @@ export type ReviewGroup = keyof typeof reviewGroups;
 export type Observation = {
   id: string;
   local_account_id: string;
+  bank_account_id?: string;
   transaction_date: string;
   amount_cents: string;
   currency: string;
@@ -38,6 +39,11 @@ export type Evidence = {
   filename?: string;
   event_id?: string | null;
   kind?: string;
+  // Contas do banco que já sustentam este evento. Outra linha da MESMA conta
+  // do banco é outro movimento (o banco não repete id na mesma conta), então o
+  // evento não conta como histórico para ela. Reconexão cria outra conta do
+  // banco e continua coincidindo.
+  bank_account_ids?: string[] | null;
 };
 export type Analysis = {
   semantic?: string;
@@ -131,7 +137,8 @@ export function analyzeObservations(
   const same = (r: Observation, e: Evidence) =>
     e.account_id === r.local_account_id &&
     e.currency === r.currency &&
-    e.amount_cents === r.amount_cents;
+    e.amount_cents === r.amount_cents &&
+    !(r.bank_account_id && e.bank_account_ids?.includes(r.bank_account_id));
   for (const r of rows) {
     const text = normalize(r.description),
       exact = legs.filter(

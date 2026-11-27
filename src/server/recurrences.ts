@@ -1,10 +1,13 @@
 import { z } from "zod";
+import type { Transaction } from "@electric-sql/pglite";
 import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
 import { UserError } from "./imports.ts";
 import { canWrite } from "./reserves.ts";
 import { readToday } from "./projection.ts";
 import { monthlyCandidates } from "../domain/projection-recurrences.ts";
+import { shiftMonth } from "../domain/card-cycle.ts";
+import { merchantKey } from "./assisted.ts";
 import {
   pairKey,
   readRecurrenceDecisions,
@@ -28,7 +31,31 @@ export type RecurringAccount = {
   category_id: string | null;
   account_id: string | null;
   decision: "confirm" | "dismiss" | null;
+  /** Compra parcelada no cartão (parcela mais recente vista): já entra na fatura, não é conta fixa. */
+  installments: { current: number; total: number } | null;
 };
+
+// Parcela mais recente de cada compra parcelada no cartão, por cartão e
+// estabelecimento (mesma chave das sugestões).
+async function readInstallments(tx: Transaction, familyId: string, from: string) {
+  const { rows } = await tx.query<{ account_id: string; description: string; n: number; total: number }>(
+    `SELECT e.account_id, e.description,
+            (bt.card_meta->>'installment_number')::int AS n, (bt.card_meta->>'total_installments')::int AS total
+       FROM economic_events e
+       JOIN bank_transactions bt ON bt.household_id=e.household_id AND bt.event_id=e.id
+      WHERE e.household_id=$1 AND e.cancelled_at IS NULL AND e.transaction_date>=$2::date
+        AND (bt.card_meta->>'total_installments') ~ '^[0-9]+$' AND (bt.card_meta->>'installment_number') ~ '^[0-9]+$'
+        AND (bt.card_meta->>'total_installments')::int > 1
+      ORDER BY e.transaction_date DESC, e.id`,
+    [familyId, from],
+  );
+  const latest = new Map<string, RecurringAccount["installments"]>();
+  for (const r of rows) {
+    const key = pairKey(r.account_id, merchantKey(r.description));
+    if (!latest.has(key)) latest.set(key, { current: r.n, total: r.total });
+  }
+  return latest;
+}
 
 export async function readRecurringAccounts(
   db: Database,
@@ -37,7 +64,7 @@ export async function readRecurringAccounts(
 ): Promise<RecurringAccount[]> {
   return asUser(db, user.userId, async (tx) => {
     const today = opts.today ?? (await readToday(tx));
-    const [history, decisions, names] = await Promise.all([
+    const [history, decisions, names, installments] = await Promise.all([
       readSpendHistory(tx, user.familyId, today.slice(0, 7)),
       readRecurrenceDecisions(tx, user.familyId),
       tx.query<{ id: string; name: string; kind: "category" | "card" }>(
@@ -45,6 +72,7 @@ export async function readRecurringAccounts(
          UNION ALL SELECT id::text,name,'card' FROM accounts WHERE household_id=$1 AND kind='card'`,
         [user.familyId],
       ),
+      readInstallments(tx, user.familyId, shiftMonth(today.slice(0, 7), -3) + "-01"),
     ]);
     const nameOf = new Map(names.rows.map((r) => [r.id, r.name]));
     return monthlyCandidates(history.spends, today.slice(0, 7)).map((c) => {
@@ -61,6 +89,7 @@ export async function readRecurringAccounts(
         category_id: categoryId ?? null,
         account_id: c.scope === "cash" ? null : c.scope,
         decision: decisions.get(pairKey(c.scope, c.merchant)) ?? null,
+        installments: c.scope === "cash" ? null : (installments.get(pairKey(c.scope, c.merchant)) ?? null),
       };
     });
   });

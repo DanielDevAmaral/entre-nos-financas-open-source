@@ -29,7 +29,7 @@ export function FixedConflictNotice({
       icon="!"
       title="Parece que você já tem esta conta fixa"
       details={
-        <div className="family-actions">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {conflict.map((c) => (
             <Button
               key={c.recurrence_id}

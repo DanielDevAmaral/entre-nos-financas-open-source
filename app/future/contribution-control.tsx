@@ -21,6 +21,11 @@ export function ContributionControl({ goalId }: { goalId: string }) {
   const saved = f.input?.goals.find((g) => g.id === goalId);
   const planned = saved ? plannedMonthly(saved.plans, start) : 0n;
   const need = neededForDeadline(start, goal);
+  // Teto do campo: o que falta para completar. Mais do que isso não entra no
+  // objetivo (o motor para no alvo), então aceitar um valor maior só esconderia
+  // a conta e gravaria um plano que não existe. Arredonda para cima no passo.
+  const missing = goal.target > goal.saved ? goal.target - goal.saved : 0n;
+  const maxReais = Math.max(50, Math.ceil(toReais(missing) / 50) * 50);
 
   const change = (reais: number) => {
     const c = contributionChange(planned, reais);
@@ -41,11 +46,13 @@ export function ContributionControl({ goalId }: { goalId: string }) {
       <AmountStepper
         hidden={f.hidden}
         label={`Quanto guardar por mês em ${goal.name}`}
-        value={toReais(current)}
+        value={Math.min(toReais(current), maxReais)}
         step={50}
-        onChange={change}
+        max={maxReais}
+        onChange={(v) => change(Math.min(v, maxReais))}
         hint={
           <>
+            {`Faltam ${formatCents(missing, f.hidden)} para completar. `}
             {saved ? `No plano: ${formatCents(planned, f.hidden)}. ` : ""}
             <ChangedText value={reachText(f.draft, goalId)} />
             {need !== null && goal.deadlineMonth

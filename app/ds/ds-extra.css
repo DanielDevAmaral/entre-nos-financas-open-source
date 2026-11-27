@@ -26,13 +26,21 @@
 }
 @keyframes ds-rise { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes ds-fade { from { opacity: 0; } }
-@keyframes ds-sheet-in { from { opacity: 0; transform: translateX(40px); } }
-@keyframes ds-sheet-up { from { transform: translateY(100%); } }
 @keyframes ds-dock-in { from { opacity: 0; transform: translateY(24px); } }
 @keyframes ds-reach { 0% { transform: scale(0.7); } 60% { transform: scale(1.18); } }
 
 /* ---------------------------------------------------------- reset + foco
-   O Button do app (.ds-button) fica fora do reset: ele já tem estilo próprio em family.css. */
+   O Button do app (.ds-button) fica fora do reset: o visual dele é do daisyUI. */
+/* Rótulo do Button: flex, não bloco. Em bloco, um ícone (SVG inline) sentava
+   na linha de base do texto e a caixa ganhava o espaço de descendente embaixo
+   — o "+" de um botão só-ícone ficava 3px acima do centro. Especificidade
+   baixa de propósito: telas que dão outro display ao rótulo (fixed-actions:
+   grid) continuam vencendo. */
+.ds-button-label {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
 :root .ds-reset :where(button:not(.ds-button)),
 :root :where(button).ds-reset {
   border: 0; background: none; padding: 0; margin: 0; border-radius: 0;
@@ -57,180 +65,6 @@
 
 /* ---------------------------------------------------------- Icon */
 :root .ds-icon { flex: none; }
-
-/* ---------------------------------------------------------- Button
-   Par do IconButton. Vence as regras antigas (.family-app .ds-button, .family-app
-   .primary, (0,2,0)) pela especificidade (0,3,0) do ":root .ds-button.x". */
-:root .ds-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--family-line);
-  border-radius: var(--family-radius-md);
-  background: var(--family-surface);
-  color: var(--family-text);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 1.2;
-  cursor: pointer;
-  transition:
-    background-color var(--ds-dur-fast) var(--ds-ease),
-    border-color var(--ds-dur-fast) var(--ds-ease),
-    color var(--ds-dur-fast) var(--ds-ease),
-    opacity var(--ds-dur-fast) var(--ds-ease),
-    transform var(--ds-dur-press) var(--ds-ease);
-}
-:root .ds-button:hover:not(:disabled) { background: var(--family-surface-2); }
-:root .ds-button:active:not(:disabled) { transform: scale(0.98); }
-:root .ds-button:focus-visible { outline: 2px solid var(--family-accent); outline-offset: 3px; }
-:root .ds-button.primary { background: var(--family-accent); border-color: var(--family-accent); color: var(--family-on-accent); font-weight: 600; }
-:root .ds-button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--family-accent) 88%, var(--family-text));
-  border-color: color-mix(in srgb, var(--family-accent) 88%, var(--family-text));
-}
-:root .ds-button.quiet { background: var(--family-soft); border-color: transparent; }
-:root .ds-button.quiet:hover:not(:disabled) { background: color-mix(in srgb, var(--family-soft) 90%, var(--family-text)); }
-:root .ds-button.text-button {
-  min-height: 36px;
-  padding: 0 6px;
-  border-color: transparent;
-  background: transparent;
-  color: var(--family-accent);
-  font-weight: 600;
-}
-:root .ds-button.text-button:hover:not(:disabled) { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
-:root .ds-button.is-sm { position: relative; min-height: 36px; padding: 0 12px; font-size: 13px; }
-:root .ds-button.is-sm::after { content: ""; position: absolute; inset: -4px 0; }
-:root .ds-button:disabled { cursor: not-allowed; }
-:root .ds-button:disabled:not(.is-success):not(.is-error) { opacity: 0.5; }
-:root .ds-button.is-loading { cursor: progress; }
-:root .ds-button.is-success { background: var(--family-success-bg); border-color: var(--family-success); color: var(--family-success); opacity: 1; }
-:root .ds-button.is-error { background: var(--family-danger-bg); border-color: var(--family-danger); color: var(--family-danger); opacity: 1; }
-:root .ds-button-icon,
-:root .ds-button-glyph { display: inline-flex; flex: none; line-height: 1; }
-:root .ds-button-icon > svg { width: 16px; height: 16px; }
-:root .ds-button-spinner {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border: 2px solid currentColor;
-  border-top-color: transparent;
-  border-radius: 50%;
-  animation: ds-button-spin 0.6s linear infinite;
-}
-@keyframes ds-button-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  :root .ds-button-spinner { animation: none; border-top-color: currentColor; opacity: 0.6; }
-}
-
-/* ---------------------------------------------------------- DisclosureButton */
-:root .ds-discbtn {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  width: 100%;
-  text-align: left;
-  border-radius: var(--family-radius-sm);
-}
-:root .ds-discbtn-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-left: auto;
-  border-radius: 50%;
-  color: var(--family-muted);
-  transition:
-    transform var(--ds-dur) var(--ds-ease),
-    background-color var(--ds-dur-fast) var(--ds-ease),
-    color var(--ds-dur-fast) var(--ds-ease);
-}
-:root .ds-discbtn:hover .ds-discbtn-icon { background: var(--family-soft); color: var(--family-text); }
-:root .ds-discbtn[aria-expanded="true"] .ds-discbtn-icon { transform: rotate(180deg); }
-
-/* ---------------------------------------------------------- IconButton */
-:root .ds-iconbtn {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  justify-content: center;
-  border-radius: var(--family-radius-pill);
-  color: var(--family-muted);
-  transition:
-    color var(--ds-dur-fast) var(--ds-ease),
-    background-color var(--ds-dur-fast) var(--ds-ease),
-    transform var(--ds-dur-press) var(--ds-ease);
-}
-:root .ds-reset.ds-iconbtn:hover:not(:disabled) {
-  color: var(--family-text);
-  background: var(--family-surface-2);
-}
-:root .ds-iconbtn:active:not(:disabled) { transform: scale(0.96); }
-:root .ds-iconbtn[aria-pressed="true"] {
-  color: var(--family-text);
-  background: var(--family-tint);
-}
-:root .ds-iconbtn.is-sm {
-  width: 36px;
-  height: 36px;
-}
-:root .ds-iconbtn.is-sm::after {
-  content: "";
-  position: absolute;
-  inset: -4px;
-}
-
-/* ---------------------------------------------------------- Segmented */
-:root .ds-seg {
-  position: relative;
-  display: inline-grid;
-  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
-  padding: 3px;
-  border-radius: var(--family-radius-pill);
-  background: var(--family-surface-2);
-  isolation: isolate;
-  font-family: var(--family-font-sans);
-}
-:root .ds-seg-thumb {
-  position: absolute;
-  z-index: -1;
-  top: 3px;
-  bottom: 3px;
-  left: 3px;
-  width: calc((100% - 6px) / var(--n));
-  border-radius: var(--family-radius-pill);
-  background: var(--family-surface);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--family-text) 14%, transparent);
-  transform: translateX(calc(var(--i) * 100%));
-  transition: transform var(--ds-dur-fast) var(--ds-ease-move);
-}
-:root .ds-seg button {
-  min-height: 44px;
-  padding: 0 14px;
-  justify-content: center;
-  border-radius: var(--family-radius-pill);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--family-muted);
-  transition:
-    color var(--ds-dur-fast) var(--ds-ease),
-    transform var(--ds-dur-press) var(--ds-ease);
-}
-:root .ds-seg button:active:not(:disabled) { transform: scale(0.96); }
-:root .ds-seg button[aria-checked="true"] { color: var(--family-text); }
-:root .ds-seg.is-sm button { position: relative; min-height: 36px; padding: 0 10px; font-size: 12px; }
-:root .ds-seg.is-sm button::after { content: ""; position: absolute; inset: -4px 0; }
-/* Em telas estreitas os rótulos não quebram linha: o padding encolhe primeiro. */
-:root .ds-seg button { white-space: nowrap; }
-@media (max-width: 420px) {
-  :root .ds-seg { max-width: 100%; }
-  :root .ds-seg button { padding: 0 8px; font-size: 12px; }
-}
 
 /* ---------------------------------------------------------- AnimatedMoney / ChangedText */
 :root .ds-amoney,
@@ -315,79 +149,6 @@
   color: var(--family-muted);
 }
 
-/* ---------------------------------------------------------- Sheet */
-:root .ds-sheet {
-  border: 0;
-  padding: 0;
-  margin: 0 0 0 auto;
-  width: min(440px, 100vw);
-  max-width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
-  background: var(--family-surface);
-  color: var(--family-text);
-  box-shadow: 0 0 48px color-mix(in srgb, var(--family-text) 18%, transparent);
-  font-family: var(--family-font-sans);
-  font-size: 15px;
-  line-height: 1.5;
-  overflow: hidden;
-}
-:root .ds-sheet[open] { display: flex; flex-direction: column; position: fixed; inset: 0 0 0 auto; }
-:root .ds-sheet::backdrop { background: color-mix(in srgb, var(--family-text) 32%, transparent); }
-:root .ds-sheet-panel {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-}
-:root .ds-sheet-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 12px 8px 24px;
-}
-:root .ds-sheet-head h2 { font-size: 20px; letter-spacing: -0.01em; }
-:root .ds-sheet-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  display: grid;
-  align-content: start;
-  gap: 20px;
-  padding: 8px 24px 24px;
-}
-:root .ds-sheet-foot {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-  padding: 12px 24px calc(12px + env(safe-area-inset-bottom));
-  border-top: 1px solid var(--family-line);
-  background: var(--family-surface);
-}
-@media (prefers-reduced-motion: no-preference) {
-  :root .ds-sheet[open] { animation: ds-sheet-in var(--ds-dur-move) var(--ds-ease); }
-  :root .ds-sheet[open]::backdrop { animation: ds-fade var(--ds-dur) var(--ds-ease); }
-}
-@media (max-width: 767.98px) {
-  :root .ds-sheet,
-:root .ds-sheet[open] {
-    width: 100vw;
-    height: auto;
-    max-height: 88dvh;
-    margin: auto 0 0;
-    inset: auto 0 0 0;
-    border-radius: var(--family-radius-xl) var(--family-radius-xl) 0 0;
-  }
-  :root .ds-sheet-head { padding-left: 20px; }
-  :root .ds-sheet-body { padding-left: 20px; padding-right: 20px; }
-  :root .ds-sheet-foot { padding-left: 20px; padding-right: 20px; }
-}
-@media (prefers-reduced-motion: no-preference) and (max-width: 767.98px) {
-  :root .ds-sheet[open] { animation-name: ds-sheet-up; }
-}
-
 /* ---------------------------------------------------------- MonthRail */
 :root .ds-mrail {
   display: grid;
@@ -395,7 +156,10 @@
   min-width: 0;
   font-family: var(--family-font-sans);
 }
-:root .ds-mrail-nav { display: flex; gap: 4px; }
+:root .ds-mrail-nav { display: flex; justify-content: flex-end; gap: 4px; }
+/* Dentro de um Panel, as setas sobem para a linha do título do painel. */
+:root .ds-panel .card-body > .ds-mrail:first-child > .ds-mrail-nav,
+:root .ds-panel .card-body > .ds-panel-h + .ds-mrail > .ds-mrail-nav { margin-top: -40px; }
 :root .ds-mrail-strip {
   display: flex;
   align-items: flex-start;
@@ -415,20 +179,21 @@
   padding: 12px;
   text-align: left;
   border-radius: var(--family-radius-lg);
-  background: var(--family-surface-2);
+  border: 1px solid transparent;
+  background: var(--ui-surface-2);
   color: var(--family-text);
   scroll-snap-align: center;
   transition: transform var(--ds-dur-press) var(--ds-ease);
 }
 :root .ds-reset button.ds-mrail-item { display: grid; align-items: start; }
-:root .ds-reset button.ds-mrail-item:hover:not(:disabled) { background: var(--family-soft); }
+:root .ds-reset button.ds-mrail-item:hover:not(:disabled) { background: var(--ui-border); }
 :root .ds-mrail-item:is(button):active { transform: scale(0.96); }
 :root .ds-mrail-item.is-selected {
   width: min(420px, 86vw);
   min-width: min(280px, 86vw);
-  background: var(--family-surface);
-  box-shadow: inset 0 0 0 1px var(--family-line);
-  gap: 10px;
+  background: var(--ui-surface);
+  border-color: var(--ui-border);
+  gap: 12px;
   padding: 16px;
 }
 :root .ds-mrail-item[data-tone] { box-shadow: inset 0 -3px 0 var(--tone); }
@@ -462,6 +227,25 @@
 }
 :root .ds-bars-col { opacity: 0.62; transition: opacity var(--ds-dur) var(--ds-ease); }
 :root .ds-bars-col[data-sel] { opacity: 1; }
+:root .ds-bars-piece { cursor: pointer; transition: filter var(--ds-dur) var(--ds-ease); }
+:root .ds-bars-piece:hover,
+:root .ds-bars-piece[data-active] { filter: brightness(1.15); }
+:root .ds-bars-tip {
+  position: fixed;
+  transform: translate(-50%, calc(-100% - 8px));
+  max-width: 220px;
+  background: var(--family-surface);
+  border: 1px solid var(--family-chart-axis);
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-line;
+  color: var(--family-text);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--family-text) 18%, transparent);
+  pointer-events: none;
+  z-index: 5;
+}
 :root .ds-bars-hatch { stroke: var(--family-muted); stroke-opacity: 0.35; stroke-width: 2; }
 :root .ds-bars-ghost {
   fill: none;
@@ -688,8 +472,6 @@
   justify-content: space-between;
   gap: 12px;
   padding: 8px 6px;
-  border-top: 1px solid var(--family-line);
-  border-radius: var(--family-radius-sm);
 }
 :root .ds-calc-line:first-child { border-top: 0; }
 :root .ds-calc-line dt { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
@@ -716,7 +498,9 @@
   color: var(--family-muted);
 }
 :root .ds-calc-line.is-total {
-  border-top: 2px solid var(--family-text);
+  margin-top: 4px;
+  border-top: 1px solid var(--ui-border);
+  padding-top: 12px;
   font-weight: 700;
 }
 :root .ds-calc-before { font-weight: 400; color: var(--family-muted); font-size: 12px; }
@@ -805,3 +589,284 @@
 /* Nota da primeira e da última coluna não sai da área do gráfico. */
 :root .ds-bars-x button:first-child small { justify-self: start; }
 :root .ds-bars-x button:last-child small { justify-self: end; }
+/* "Ocultar valores" em texto: borrão com o mesmo tamanho do texto real. */
+:root .ds-veil { filter: blur(6px); user-select: none; pointer-events: none; opacity: 0.7; }
+
+/* ---------------------------------------------------------- Classes DS migradas do legado */
+.ds-money {
+  font-family: var(--family-font-numeric), var(--family-font-sans), system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.ds-money .ds-cur {
+  font-size: 0.55em;
+  color: var(--ui-muted);
+  margin-right: 0.12em;
+  letter-spacing: 0;
+}
+.ds-money.is-neg {
+  color: var(--ui-danger);
+}
+.ds-money.is-pos {
+  color: var(--ui-ok);
+}
+.ds-stat .ds-value .ds-cur {
+  font-size: 0.5em;
+  color: var(--ui-muted);
+  margin-right: 0.1em;
+}
+.ds-stat.inverted .ds-value .ds-cur {
+  color: var(--ui-hero-muted);
+}
+.ds-stat-expand-arrow {
+  display: inline-block;
+  transition: transform 280ms var(--ds-ease);
+}
+.ds-stat.is-open .ds-stat-summary .ds-stat-expand-arrow,
+.ds-stat-value-btn[aria-expanded="true"] .ds-stat-expand-arrow {
+  transform: rotate(180deg);
+}
+.ds-stat-expand-wrap {
+  overflow: hidden;
+  transition: max-height 650ms var(--ds-ease);
+}
+.ds-stat-expand-body {
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+.ds-stat.is-open .ds-stat-expand-body {
+  opacity: 1;
+}
+.ds-stat-expand-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--family-space-3, 12px);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-stat-expand-wrap,
+  .ds-stat-expand-body {
+    transition: none;
+  }
+}
+
+.ds-collapse {
+  overflow: hidden;
+  transition: max-height 650ms var(--ds-ease);
+}
+.ds-collapse-body {
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+.ds-collapse[data-open] > .ds-collapse-body {
+  opacity: 1;
+}
+.ds-collapse-arrow {
+  display: inline-block;
+  transition: transform 280ms var(--ds-ease);
+}
+[aria-expanded="true"] .ds-collapse-arrow {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ds-collapse,
+  .ds-collapse-body,
+  .ds-collapse-arrow {
+    transition: none;
+  }
+}
+
+.ds-disc {
+  margin-top: var(--family-space-3, 12px);
+}
+.ds-panel,
+.ds-callout,
+.family-app .ui-collapsible--card {
+  margin-bottom: var(--family-space-4, 14px);
+}
+.ds-list {
+  display: grid;
+  gap: var(--family-space-2, 8px);
+}
+
+.ds-greet {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 18px 0 12px;
+}
+.ds-greet-hello {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 550;
+  color: var(--ui-ink);
+}
+
+.ds-avatars {
+  display: flex;
+}
+.ds-avatars .ds-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ui-accent-soft);
+  color: var(--ui-accent-ink);
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-left: -8px;
+  border: 2px solid var(--ui-bg);
+}
+.ds-avatars .ds-avatar[style*="--ds-avatar-color"] {
+  background: color-mix(in srgb, var(--ds-avatar-color) 14%, transparent);
+  color: var(--ds-avatar-color);
+}
+.ds-avatars .ds-avatar:first-child {
+  margin-left: 0;
+}
+
+.ds-segbar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ui-border);
+}
+.ds-segbar span {
+  min-width: 3px;
+  transform-origin: left;
+  animation: ds-bar-fill 600ms var(--ds-ease) both;
+}
+.ds-segbar span:nth-child(1) { animation-delay: 1.2s; }
+.ds-segbar span:nth-child(2) { animation-delay: 1s; }
+.ds-segbar span:nth-child(n + 3) { animation-delay: 830ms; }
+@keyframes ds-bar-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.ds-chart {
+  position: relative;
+}
+.ds-chart .frame {
+  width: 100%;
+}
+.ds-chart .legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 0.75rem;
+  color: var(--ui-muted);
+  margin-top: 8px;
+}
+.ds-chart .legend i {
+  display: inline-block;
+  width: 16px;
+  height: 0;
+  border-top: 2.5px solid;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.ds-chart .legend i.dash {
+  border-top-style: dashed;
+}
+.ds-chart .legend .sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  vertical-align: 0;
+  margin-right: 5px;
+}
+.ds-chart .empty {
+  font-size: 0.875rem;
+  color: var(--ui-muted);
+  padding: 20px 0;
+}
+.ds-chart text.ds-breakdown-pct,
+.ds-chart .ds-breakdown-pct text {
+  fill: var(--family-on-category);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+@keyframes ds-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.ds-stagger > * {
+  animation: ds-rise-in 420ms var(--ds-ease) both;
+}
+.ds-stagger > *:nth-child(1) { animation-delay: 0ms; }
+.ds-stagger > *:nth-child(2) { animation-delay: 40ms; }
+.ds-stagger > *:nth-child(3) { animation-delay: 80ms; }
+.ds-stagger > *:nth-child(4) { animation-delay: 120ms; }
+.ds-stagger > *:nth-child(5) { animation-delay: 160ms; }
+.ds-stagger > *:nth-child(6) { animation-delay: 200ms; }
+.ds-stagger > *:nth-child(7) { animation-delay: 240ms; }
+.ds-stagger > *:nth-child(8) { animation-delay: 300ms; }
+.ds-stagger > *:nth-child(n + 9) { animation-delay: 360ms; }
+@media (prefers-reduced-motion: reduce) {
+  .ds-stagger > *,
+  .ds-segbar span {
+    animation: none;
+  }
+}
+
+.family-app .ds-heat {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  margin-top: 4px;
+}
+.family-app .ds-heat > span {
+  aspect-ratio: 1;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  display: grid;
+  place-items: center;
+}
+.family-app .ds-heat .h {
+  aspect-ratio: auto;
+  color: var(--ui-muted);
+}
+.family-app .ds-heat .day {
+  background: color-mix(in srgb, var(--ui-accent) var(--ds-heat), transparent);
+  color: var(--ui-ink);
+}
+.family-app .ds-heat .future {
+  background: var(--ui-surface-2);
+  color: var(--ui-muted);
+  opacity: 0.65;
+}
+
+.family-app .fixed-actions {
+  display: grid;
+  gap: 8px;
+}
+.family-app .fixed-actions .ds-button {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  padding-block: 8px;
+}
+.family-app .fixed-actions .ds-button-label {
+  display: grid;
+  gap: 2px;
+}
+.family-app .fixed-actions small {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ui-muted);
+}

@@ -22,12 +22,12 @@ export function BudgetDetailSection({
 }) {
   return (
     <>
-      <h3 className="budget-sec">
+      <h3 className="flex items-center justify-between text-sm font-semibold">
         {title}
         <span>{fmt(total)}</span>
       </h3>
-      <div className="budget-rows">
-        {rows.length === 0 && <p className="fine">{empty}</p>}
+      <div className="ds-list list gap-0">
+        {rows.length === 0 && <p className="ds-caption">{empty}</p>}
         {rows.map((r) => (
           <Row
             key={r.key}
@@ -39,7 +39,7 @@ export function BudgetDetailSection({
             trail={fmt(r.cents)}
           >
             {(r.fixed || r.diff !== null) && (
-              <span className="budget-chips">
+              <span className="flex flex-wrap gap-1.5">
                 {r.fixed && <StatusChip ghost tone="accent" icon="↻" label="Fixa" />}
                 {r.diff !== null && (
                   <StatusChip tone="warn" icon="▲" label={diffLabel(r.diff, fmt)} />

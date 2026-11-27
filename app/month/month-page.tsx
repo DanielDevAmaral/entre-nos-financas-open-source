@@ -246,7 +246,13 @@ export function MonthPage() {
           currency={currency}
           hidden={hidden}
           onConfigureAlarms={() => goSpace({ painel: "notifications" })}
-          onReviewCard={(account) => goSpace({ painel: "banks", conta: account })}
+          onReviewCard={(account) => {
+            router.push(
+              withMonth("/movimentos", month, { filtro: "review", conta: account }),
+              { scroll: false },
+            );
+            window.scrollTo({ top: 0 });
+          }}
           onOpenItem={openItem}
         />
       </div>
@@ -273,7 +279,13 @@ export function MonthPage() {
             reader={reader}
             cards={data.cards}
             hidden={hidden}
-            onReview={(account) => goSpace({ painel: "banks", conta: account })}
+            onReview={(account) => {
+              router.push(
+                withMonth("/movimentos", month, { filtro: "review", conta: account }),
+                { scroll: false },
+              );
+              window.scrollTo({ top: 0 });
+            }}
           />
         </div>
 

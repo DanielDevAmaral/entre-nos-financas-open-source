@@ -338,7 +338,7 @@ test("pausar e voltar: o plano anterior fica guardado e o livre devolve o valor"
   assert.equal(back.livre, before.livre);
 });
 
-test("horizonte: Copiloto vai até a véspera do PRÓXIMO salário; Mês segue no segundo", async () => {
+test("horizonte: Copiloto e Mês vão até a véspera do PRÓXIMO salário", async () => {
   const user = await family("horizonte", { incomeDetected: true });
   const rule = await asUser(db, user.userId, async (tx) => {
     const bank = (
@@ -379,5 +379,5 @@ test("horizonte: Copiloto vai até a véspera do PRÓXIMO salário; Mês segue n
   assert.equal(c.until, "2026-11-24");
   assert.ok(c.breakdown.lowDay <= "2026-11-24");
   const month = await readProjection(db, user, { today: TODAY });
-  assert.equal(month.horizonEnd, "2026-12-24");
+  assert.equal(month.horizonEnd, "2026-11-24");
 });

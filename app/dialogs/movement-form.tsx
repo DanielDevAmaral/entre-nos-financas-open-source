@@ -1,5 +1,8 @@
 "use client";
+import { Select } from "../ds/select.tsx";
 import { useState } from "react";
+import { Button } from "../ds/button.tsx";
+import { Field } from "../field";
 import { CategoryPicker } from "../family-categories";
 import { formValues } from "../lib/form.ts";
 import { today } from "../lib/dates.ts";
@@ -30,15 +33,15 @@ export function MovementForm({
     paired = isPairedKind(kind);
   return (
     <form
+      className="flex flex-col gap-4"
       onSubmit={(e) => {
         const v = formValues(e);
         // Valor inválido segue indo como {} para a API responder o erro (igual a antes).
         void submit(movementBody(v, kind, to, counter?.currency) ?? {});
       }}
     >
-      <label>
-        O que aconteceu?
-        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+      <Field label="O que aconteceu?">
+        <Select value={kind} onChange={(e) => setKind(e.target.value)}>
           <option value="expense">Gasto fora do plano</option>
           <option value="income">Entrada extra</option>
           <option value="transfer">Transferência entre nossas contas</option>
@@ -47,24 +50,26 @@ export function MovementForm({
           <option value="investment_buy">Aporte em investimento</option>
           <option value="investment_sell">Resgate de investimento</option>
           <option value="yield">Rendimento</option>
-        </select>
-      </label>
-      <label>
-        Descrição
+        </Select>
+      </Field>
+      <Field label="Descrição">
         <input
           name="description"
           required
           maxLength={180}
           placeholder="Ex.: passeio em família…"
         />
-      </label>
-      <label>
-        {kind === "investment_sell"
-          ? "Conta que recebeu o resgate"
-          : paired
-            ? "Saiu de"
-            : "Conta"}
-        <select
+      </Field>
+      <Field
+        label={
+          kind === "investment_sell"
+            ? "Conta que recebeu o resgate"
+            : paired
+              ? "Saiu de"
+              : "Conta"
+        }
+      >
+        <Select
           name="account_id"
           required
           value={from}
@@ -85,12 +90,13 @@ export function MovementForm({
                 {a.name} · {a.currency}
               </option>
             ))}
-        </select>
-      </label>
+        </Select>
+      </Field>
       {paired && (
-        <label>
-          {kind === "investment_sell" ? "Investimento resgatado" : "Foi para"}
-          <select
+        <Field
+          label={kind === "investment_sell" ? "Investimento resgatado" : "Foi para"}
+        >
+          <Select
             name="counter_account_id"
             value={to}
             onChange={(e) => setTo(e.target.value)}
@@ -113,11 +119,10 @@ export function MovementForm({
                   {a.name} · {a.currency}
                 </option>
               ))}
-          </select>
-        </label>
+          </Select>
+        </Field>
       )}
-      <label>
-        Valor {account?.currency ?? currency}
+      <Field label={`Valor ${account?.currency ?? currency}`}>
         <input
           name="amount"
           inputMode="decimal"
@@ -125,10 +130,9 @@ export function MovementForm({
           placeholder="0,00"
           required
         />
-      </label>
+      </Field>
       {kind === "fx" && (
-        <label>
-          Valor recebido em {counter?.currency ?? "outra moeda"}
+        <Field label={`Valor recebido em ${counter?.currency ?? "outra moeda"}`}>
           <input
             name="counter_amount"
             inputMode="decimal"
@@ -136,12 +140,11 @@ export function MovementForm({
             placeholder="0,00"
             required
           />
-        </label>
+        </Field>
       )}
-      <label>
-        Data
+      <Field label="Data">
         <input name="date" type="date" required defaultValue={today()} />
-      </label>
+      </Field>
       {!paired && (
         <CategoryPicker
           categories={categories}
@@ -149,14 +152,23 @@ export function MovementForm({
         />
       )}
       {paired && (
-        <p className="fine">
+        <p className="ds-caption">
           Registra os dois lados uma única vez. Transferir ou converter seu
           dinheiro não cria renda nem consumo.
         </p>
       )}
-      <button className="primary btn btn-primary" disabled={busy}>
-        {busy ? "Salvando…" : "Registrar para nós dois"}
-      </button>
+      {/* Mesmo rodapé dos outros diálogos: principal à direita no desktop,
+          largura toda no celular. */}
+      <div className="mt-1 flex justify-end">
+        <Button
+          type="submit"
+          variant="primary"
+          className="w-full sm:w-auto"
+          disabled={busy}
+        >
+          {busy ? "Salvando…" : "Registrar para nós dois"}
+        </Button>
+      </div>
     </form>
   );
 }

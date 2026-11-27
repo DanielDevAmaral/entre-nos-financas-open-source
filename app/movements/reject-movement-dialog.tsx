@@ -15,6 +15,7 @@ export function RejectMovementDialog({
   busy,
   error,
   state,
+  noteMax = 1000,
   onClose,
   onConfirm,
 }: {
@@ -22,6 +23,8 @@ export function RejectMovementDialog({
   busy: boolean;
   error: string;
   state?: ButtonState;
+  /** Tamanho máximo do motivo: 1000 na linha do banco, 300 no lançamento. */
+  noteMax?: number;
   onClose: () => void;
   onConfirm: (note: string, close: () => void) => void;
 }) {
@@ -40,7 +43,7 @@ export function RejectMovementDialog({
           onConfirm(note.trim(), onClose);
         }}
       >
-        <p className="fine">
+        <p className="ds-caption">
           Ele para de contar nos gastos e entradas do mês. A leitura do banco
           continua guardada.
         </p>
@@ -48,11 +51,11 @@ export function RejectMovementDialog({
           Motivo (opcional)
           <input
             name="note"
-            maxLength={1000}
+            maxLength={noteMax}
             placeholder="Ex.: não é um gasto da família"
           />
         </label>
-        <div className="fixed-choices">
+        <div className="flex flex-wrap gap-2">
           <Button
             type="submit"
             variant="primary"

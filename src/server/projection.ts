@@ -57,6 +57,8 @@ export type ProjectionReport = {
   horizonEnd: string;
   sConf: bigint;
   snapshotDate: string | null;
+  /** Saldo por conta que compõe sConf (mesma leitura, mesma soma). */
+  accounts: { id: string; name: string; cents: bigint; date: string | null }[];
   state: ConfidenceState;
   // Número que PODE ir pra tela ("quanto dá pra gastar"): só preenchido nos
   // estados com folga calculável (COM_RESSALVA/CONFIRMADO); null nos demais
@@ -143,6 +145,7 @@ export type ProjectionWire = {
   horizonEnd: string;
   sConf: string;
   snapshotDate: string | null;
+  accounts: { id: string; name: string; cents: string; date: string | null }[];
   state: ConfidenceState;
   shown: string | null;
   nextIncomeDate: string | null;
@@ -199,6 +202,7 @@ export function toProjectionWire(report: ProjectionReport): ProjectionWire {
     horizonEnd: report.horizonEnd,
     sConf: report.sConf.toString(),
     snapshotDate: report.snapshotDate,
+    accounts: report.accounts.map((a) => ({ ...a, cents: a.cents.toString() })),
     state: report.state,
     shown: report.shown === null ? null : report.shown.toString(),
     nextIncomeDate: report.nextIncomeDate,
@@ -222,15 +226,14 @@ export function toProjectionWire(report: ProjectionReport): ProjectionWire {
 const HORIZON_CAP_DAYS = 62;
 const HORIZON_FALLBACK_DAYS = 31;
 
-// horizonEnd = véspera do SEGUNDO recebimento futuro (limitado a today+62).
-// Sem um segundo recebimento futuro, today+31. Nunca antes de today.
-// O Copiloto pergunta "quanto está livre até o próximo salário", então usa a
-// véspera do PRIMEIRO recebimento futuro (nth = 0); a aba Mês segue no segundo.
-function horizonFrom(today: string, receiptDates: string[], nth = 1): string {
+// horizonEnd = véspera do PRIMEIRO recebimento futuro (o "próximo salário"),
+// limitado a today+62. Sem recebimento futuro, today+31. Nunca antes de today.
+// A aba Mês ("Seu mês até o salário") e o Copiloto usam o mesmo horizonte.
+function horizonFrom(today: string, receiptDates: string[]): string {
   const future = [...new Set(receiptDates.filter((d) => d > today))].sort();
   const cap = addDays(today, HORIZON_CAP_DAYS);
   let end: string;
-  if (future.length > nth) end = addDays(future[nth], -1);
+  if (future.length > 0) end = addDays(future[0], -1);
   else end = addDays(today, HORIZON_FALLBACK_DAYS);
   if (end > cap) end = cap;
   if (end < today) end = today;
@@ -238,14 +241,15 @@ function horizonFrom(today: string, receiptDates: string[], nth = 1): string {
 }
 
 // Mantém só os pontos da série em que o saldo nom ou cons muda em relação ao
-// dia anterior (o primeiro dia sempre entra). Reduz a série ao essencial para
-// a tela sem perder nenhuma inflexão.
+// dia anterior (o primeiro e o último dia sempre entram). Reduz a série ao
+// essencial para a tela sem perder nenhuma inflexão, e o gráfico sempre vai
+// até o fim do horizonte, mesmo quando nada muda no caminho.
 function compressSeries(series: DayPoint[]): DayPoint[] {
   const out: DayPoint[] = [];
   for (let i = 0; i < series.length; i++) {
     const point = series[i];
     const prev = series[i - 1];
-    if (!prev || point.nom !== prev.nom || point.cons !== prev.cons)
+    if (!prev || i === series.length - 1 || point.nom !== prev.nom || point.cons !== prev.cons)
       out.push(point);
   }
   return out;
@@ -440,7 +444,7 @@ async function readProjectionRaw(
 
     const [items, bills, scheduled, receipts] = await Promise.all([
       readItems(tx, user.familyId, months),
-      readBills(tx, user.familyId, competence, months, copilot),
+      readBills(tx, user.familyId, competence, months),
       readScheduled(tx, user.familyId, snapshot.snapshotDate, today),
       readReceipts(tx, user.familyId, today),
     ]);
@@ -450,7 +454,6 @@ async function readProjectionRaw(
       : horizonFrom(
           today,
           receipts.filter((r) => !r.detected).map((r) => r.expected),
-          copilot ? 0 : 1,
         );
 
     // Copiloto: a base é a mesma da aba Mês (saldo menos contas previstas). O
@@ -551,6 +554,7 @@ async function readProjectionRaw(
         horizonEnd,
         sConf: snapshot.sConf,
         snapshotDate: snapshot.snapshotDate,
+        accounts: snapshot.accounts,
         state: assessment.state,
         shown: assessment.shown,
         nextIncomeDate,
@@ -615,8 +619,15 @@ export async function readProjectionMonth(
 
   if (mode === "current") {
     const report = await readProjection(db, user, { today });
+    // Caminho do saldo vai até o fim do mês, mesmo quando o horizonte (véspera
+    // do pagamento) acaba antes; o resto do retrato segue o horizonte.
+    const path =
+      report.horizonEnd < bounds.end
+        ? (await readProjection(db, user, { today, horizonEnd: bounds.end })).series
+        : report.series;
     return {
       ...toProjectionWire(report),
+      series: path.map(pointToWire),
       mode,
       statusWord: STATUS_WORD[report.state],
       ...edges,

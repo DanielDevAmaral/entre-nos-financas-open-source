@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "../ds/select";
 import { Button } from "../button";
 import { FamilyDialog } from "../dialogs/family-dialog";
 import { FieldError } from "../fixed/field-error";
@@ -57,7 +58,7 @@ export function BudgetFormDialog({
       onClose={onClose}
     >
       <form
-        className="budget-stack"
+        className="flex flex-col gap-4"
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
@@ -66,9 +67,11 @@ export function BudgetFormDialog({
       >
         {card ? (
           <div>
-            <p className="fine">Categoria</p>
-            <div className="budget-readonly">{name}</div>
-            <p className="fine">
+            <p className="ds-caption">Categoria</p>
+            <div className="rounded-xl border border-border bg-surface-2 px-3 py-2 text-sm font-medium text-ink">
+              {name}
+            </div>
+            <p className="ds-caption">
               Hoje o teto é {fmt(card.ceiling)} e vale desde{" "}
               {monthTitle(card.from.slice(0, 7))}.
             </p>
@@ -76,7 +79,7 @@ export function BudgetFormDialog({
         ) : (
           <label>
             Categoria
-            <select
+            <Select
               name="category"
               value={draft.categoryId}
               onChange={(e) => onEdit({ categoryId: e.target.value })}
@@ -86,7 +89,7 @@ export function BudgetFormDialog({
                   {c.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
         {currency === "BRL" && draft.categoryId && (
@@ -117,7 +120,7 @@ export function BudgetFormDialog({
         />
         <label>
           Vale a partir de
-          <select
+          <Select
             name="from"
             value={draft.from}
             onChange={(e) => onEdit({ from: e.target.value })}
@@ -127,15 +130,15 @@ export function BudgetFormDialog({
                 {o.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
-        <p className="budget-valid text-success" role="status">
+        <p className="text-sm text-success" role="status">
           {validFromText(draft.from, month, card ? fmt(card.ceiling) : null)}
         </p>
-        <p className="fine">
+        <p className="ds-caption">
           Criar ou mudar uma conta fixa nunca muda o teto. Ele só muda aqui.
         </p>
-        <div className="budget-actions">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="primary" type="submit" disabled={busy}>
             Salvar teto
           </Button>

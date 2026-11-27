@@ -1,5 +1,4 @@
 "use client";
-import { useEffect, useRef } from "react";
 import { fmt, monthLong, monthName, monthShort, yearOf, type Milestone } from "./engine.ts";
 import {
   ChangedText,
@@ -16,7 +15,6 @@ import {
   WhatIfs,
   monthKeys,
   useCopilot,
-  useReducedMotion,
   useTween,
   type Area,
 } from "./kit.tsx";
@@ -182,14 +180,8 @@ export function Stations({
 }) {
   const s = useCopilot();
   const n = s.horizon;
-  const strip = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
   const byMonth = new Map<number, Milestone[]>();
   for (const m of s.pD.milestones) if (m.month < n) byMonth.set(m.month, [...(byMonth.get(m.month) ?? []), m]);
-  useEffect(() => {
-    const el = strip.current?.querySelector<HTMLElement>(`[data-month="${s.sel}"]`);
-    el?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", inline: "center", block: "nearest" });
-  }, [s.sel, reduced]);
   const start = s.saved;
   return (
     <div className="cf-b-strip-wrap">
@@ -201,7 +193,7 @@ export function Stations({
           <Icon name="right" />
         </button>
       </div>
-      <div ref={strip} className="cf-b-strip" tabIndex={0} role="group" aria-label="Estações mês a mês. Setas trocam de mês." onKeyDown={monthKeys(s.sel, s.setSel, n)}>
+      <div className="cf-b-strip" tabIndex={0} role="group" aria-label="Estações mês a mês. Setas trocam de mês." onKeyDown={monthKeys(s.sel, s.setSel, n)}>
         <article className="cf-b-station is-start">
           <span className="cf-b-node" aria-hidden />
           <h3>Hoje</h3>

@@ -48,13 +48,8 @@ export async function readBills(
   familyId: string,
   competence: CardCompetenceContext,
   months: string[],
-  // Só o Copiloto: compras já aprovadas (com event_id) seguem na fatura. A aba
-  // Mês mantém o filtro antigo para não mudar os números dela.
-  includeApproved = false,
 ): Promise<BillInput[]> {
-  return (
-    await readBillsDetailed(tx, familyId, competence, months, includeApproved)
-  ).bills;
+  return (await readBillsDetailed(tx, familyId, competence, months)).bills;
 }
 
 // Linha de parcela observada, com a descrição original e o mês de competência.
@@ -72,6 +67,8 @@ export type BillsDetail = {
   derivedByBill: Map<string, bigint>;
   /** card|YYYY-MM -> descrições (normalizadas) das compras que somam na estimativa. */
   estimateTexts: Map<string, string[]>;
+  /** Compras avulsas (nem parcela, nem recorrente) que compõem o resto da estimativa. */
+  leftoverLines: { id: string; card: string; month: string; description: string; cents: bigint }[];
 };
 
 export async function readBillsDetailed(
@@ -79,7 +76,6 @@ export async function readBillsDetailed(
   familyId: string,
   competence: CardCompetenceContext,
   months: string[],
-  includeApproved = false,
 ): Promise<BillsDetail> {
   const bankBills = (
     await tx.query<RawBill>(
@@ -98,13 +94,7 @@ export async function readBillsDetailed(
       [familyId, months],
     )
   ).rows;
-  const detail = await estimateBills(
-    tx,
-    familyId,
-    competence,
-    months,
-    includeApproved,
-  );
+  const detail = await estimateBills(tx, familyId, competence, months);
   const estimate = detail.estimate;
 
   // Chave card|dueMonth para juntar banco, manual e estimativa.
@@ -187,6 +177,7 @@ export async function readBillsDetailed(
     lines: detail.lines,
     derivedByBill: detail.derivedByBill,
     estimateTexts: detail.estimateTexts,
+    leftoverLines: detail.leftoverLines,
   };
 }
 
@@ -198,13 +189,13 @@ async function estimateBills(
   familyId: string,
   competence: CardCompetenceContext,
   months: string[],
-  includeApproved: boolean,
 ): Promise<{
   estimate: Map<string, bigint>;
   series: InstallmentSeries[];
   lines: ObservedInstallment[];
   derivedByBill: Map<string, bigint>;
   estimateTexts: Map<string, string[]>;
+  leftoverLines: { id: string; card: string; month: string; description: string; cents: bigint }[];
 }> {
   const rows = (
     await tx.query<{
@@ -226,11 +217,11 @@ async function estimateBills(
         b.amount_cents::text,b.operation_type,b.description,b.card_meta
        FROM bank_transactions b JOIN bank_accounts ba ON ba.id=b.bank_account_id
        WHERE b.household_id=$1 AND ba.account_type='CREDIT'
-         AND b.status<>'ignored' AND ($3::boolean OR b.event_id IS NULL)
+         AND b.status<>'ignored'
          AND NOT b.changed AND NOT b.missing AND b.amount_cents<0
          AND coalesce(b.analysis->>'group','') NOT IN ('duplicate','history')
          AND b.transaction_date>=(now() AT TIME ZONE 'America/Sao_Paulo')::date-make_interval(months=>$2)`,
-      [familyId, CARD_LOOKBACK_MONTHS, includeApproved],
+      [familyId, CARD_LOOKBACK_MONTHS],
     )
   ).rows;
   const wanted = new Set(months);
@@ -238,6 +229,7 @@ async function estimateBills(
   const estimateTexts = new Map<string, string[]>();
   const installmentLines: InstallmentLine[] = [];
   const observed: ObservedInstallment[] = [];
+  const leftoverLines: { id: string; card: string; month: string; description: string; cents: bigint }[] = [];
   for (const r of rows) {
     if (billPayment(normalize(r.description), normalize(r.operation_type)))
       continue;
@@ -250,16 +242,21 @@ async function estimateBills(
       transaction_date: r.transaction_date,
       card_meta: r.card_meta,
     });
+    const k = r.card_meta.installment_number;
+    const n = r.card_meta.total_installments;
+    const isInstallment = !!(k && n && n > 1);
     if (!r.card_meta.bill_id) {
       if (comp.month && wanted.has(comp.month)) {
         const key = `${r.local_account_id}|${comp.month}`;
         estimate.set(key, (estimate.get(key) ?? 0n) + cents);
         estimateTexts.set(key, [...(estimateTexts.get(key) ?? []), normalize(r.description)]);
+        // Nem parcela, nem recorrente (recorrente não passa por aqui, vem de
+        // outra fonte): a compra avulsa que sobra no "resto" da fatura, pra
+        // poder categorizá-la em vez de jogar tudo num "Outras compras".
+        if (!isInstallment) leftoverLines.push({ id: r.id, card: r.local_account_id, month: comp.month, description: r.description, cents });
       }
     }
-    const k = r.card_meta.installment_number;
-    const n = r.card_meta.total_installments;
-    if (k && n && n > 1) {
+    if (isInstallment) {
       const line: InstallmentLine = {
         id: r.id,
         card: r.local_account_id,
@@ -293,5 +290,6 @@ async function estimateBills(
     lines: observed,
     derivedByBill: derived.byBill,
     estimateTexts,
+    leftoverLines,
   };
 }

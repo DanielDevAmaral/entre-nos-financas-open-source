@@ -3,7 +3,7 @@ import { normalize } from "../domain/finance.ts";
 import { merchantKey } from "./assisted.ts";
 import { budgetMonthOf, competenceOf, loadCardCompetence } from "./card-competence.ts";
 import { pickPayment } from "./recurrence-backfill.ts";
-import { readAutoCountedChecking, readPendingCardPurchases } from "./realized-spend.ts";
+import { readAutoCountedChecking, readBankCardPurchases } from "./realized-spend.ts";
 
 // Conta fixa já paga pelo banco antes de virar lançamento: a compra está na
 // fatura do cartão, ou o Pix/débito já saiu (ou está agendado) na conta. O
@@ -65,17 +65,31 @@ const dayNumber = (date: string) => Date.parse(date + "T00:00:00Z") / DAY_MS;
 
 export function pickCover(item: OpenSeriesItem, lines: readonly CoverLine[], used: Set<string>): CoverLine | null {
   const name = coverName(item.match_text, item.label);
-  if (!name) return null;
   const days = maxDays(item.frequency);
-  const candidates = lines.filter(
-    (l) =>
-      (item.account_id === null || l.account_id === item.account_id) &&
-      (l.source !== "card" || l.month === item.month.slice(0, 7)) &&
-      Math.abs(dayNumber(l.transaction_date) - dayNumber(item.expected_date)) <= days &&
-      normalize(l.description).includes(name),
-  );
+  const sameAccount = (l: CoverLine) =>
+    (item.account_id === null || l.account_id === item.account_id) &&
+    (l.source !== "card" || l.month === item.month.slice(0, 7));
+  const candidates = name
+    ? lines.filter(
+        (l) =>
+          sameAccount(l) &&
+          Math.abs(dayNumber(l.transaction_date) - dayNumber(item.expected_date)) <= days &&
+          normalize(l.description).includes(name),
+      )
+    : [];
   const found = pickPayment(candidates, item, name, used);
-  return found ? (candidates.find((l) => l.id === found.id) ?? null) : null;
+  if (found) return candidates.find((l) => l.id === found.id) ?? null;
+  // Sem o nome na descrição (Pix para a pessoa, não para "Aulas"): só o valor
+  // exato no próprio dia do vencimento conta como o pagamento desta conta.
+  return (
+    lines.find(
+      (l) =>
+        !used.has(l.id) &&
+        sameAccount(l) &&
+        l.cents === item.planned_cents &&
+        l.transaction_date === item.expected_date,
+    ) ?? null
+  );
 }
 
 /** Ocorrências em aberto de contas fixas cobertas por uma linha do banco, por item. */
@@ -89,7 +103,7 @@ export async function readBankCover(
   const items = (
     await tx.query<OpenSeriesItem>(
       `SELECT i.id, i.month::text AS month, i.planned_cents::text AS planned_cents, i.category_id,
-              o.expected_date::text AS expected_date, r.account_id, COALESCE(a.kind='card', false) AS card,
+              COALESCE(i.due_date, o.expected_date)::text AS expected_date, r.account_id, COALESCE(a.kind='card', false) AS card,
               r.frequency, r.match_text, r.label
          FROM monthly_items i
          JOIN recurrence_occurrences o ON o.household_id=i.household_id AND o.monthly_item_id=i.id
@@ -107,7 +121,7 @@ export async function readBankCover(
   const dates = items.map((i) => i.expected_date).sort();
   const window = { familyId, from: shift(dates[0], -10), to: shift(dates[dates.length - 1], 11) };
   const competence = await loadCardCompetence(tx, familyId);
-  const card: CoverLine[] = (await readPendingCardPurchases(tx, window))
+  const card: CoverLine[] = (await readBankCardPurchases(tx, window))
     .filter((p) => BigInt(p.amount_cents) < 0n)
     .map((p) => ({
       id: p.id,

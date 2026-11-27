@@ -6,7 +6,7 @@ import {
   type Frequency,
   type RecurrenceRule,
 } from "../../src/domain/recurrence.ts";
-import type { Movement } from "../../src/domain/movements.ts";
+import { movementTitle, type Movement } from "../../src/domain/movements.ts";
 
 export type FrequencyChoice = "month" | "week" | "year" | "custom";
 export type CustomUnit = "day" | "week" | "month";
@@ -30,6 +30,8 @@ export type FixedOrigin = {
   /** Leitura do banco ainda não registrada: o formulário a registra antes de criar. */
   bank?: { id: string; version: number; kind: "card_purchase" | "expense" };
   description: string;
+  /** Nome exibido (apelido quando existe); description segue como chave. */
+  title: string;
   account: string;
   date: string;
   values: FixedFormValues;
@@ -78,10 +80,11 @@ export function fixedOrigin(
     eventId: bank ? "" : row.id.slice("event:".length),
     bank,
     description: row.description,
+    title: movementTitle(row),
     account: row.account,
     date: row.date,
     values: {
-      label: row.description.slice(0, MAX_LABEL),
+      label: movementTitle(row).slice(0, MAX_LABEL),
       frequency: "month",
       every: "2",
       unit: "month",

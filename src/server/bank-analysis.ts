@@ -30,7 +30,9 @@ export async function analyzeBanksTx(tx: Transaction, u: Identity) {
   }));
   const legs = (
     await tx.query<Evidence>(
-      `SELECT e.id,e.description,e.transaction_date::text,l.account_id,l.currency,l.amount_cents::text,e.kind FROM economic_events e JOIN ledger_entries l ON l.event_id=e.id WHERE e.household_id=$1`,
+      `SELECT e.id,e.description,e.transaction_date::text,l.account_id,l.currency,l.amount_cents::text,e.kind,
+        (SELECT array_agg(DISTINCT bt.bank_account_id::text) FROM bank_transactions bt WHERE bt.household_id=e.household_id AND bt.event_id=e.id) AS bank_account_ids
+       FROM economic_events e JOIN ledger_entries l ON l.event_id=e.id WHERE e.household_id=$1`,
       [u.familyId],
     )
   ).rows;

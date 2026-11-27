@@ -410,7 +410,8 @@ export async function readCardProjection(
         [u.familyId],
       )
     ).rows;
-    // Compras de cartão ainda não registradas, não ignoradas, não pagamento.
+    // Compras de cartão não ignoradas, não pagamento, com ou sem evento: aprovar
+    // ou registrar automaticamente não muda a fatura (SPEC-FATOS-CARTAO).
     const purchases = (
       await tx.query<{
         bank_account_id: string;
@@ -434,7 +435,7 @@ export async function readCardProjection(
          FROM bank_transactions b
          JOIN bank_accounts a ON a.id=b.bank_account_id
          WHERE b.household_id=$1 AND a.account_type='CREDIT'
-           AND b.status<>'ignored' AND b.event_id IS NULL
+           AND b.status<>'ignored'
            AND NOT b.changed AND NOT b.missing
            AND b.amount_cents<0
            AND coalesce(b.analysis->>'group','') NOT IN ('duplicate','history')

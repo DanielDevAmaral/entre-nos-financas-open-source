@@ -40,7 +40,10 @@ export type FutureView = {
   discard(): void;
   /** Há aporte ou pausa para gravar e a pessoa pode gravar. */
   canSave: boolean;
-  save(): Promise<void>;
+  /** Devolve true quando gravou tudo (false: nada a gravar ou erro em `error`). */
+  save(): Promise<boolean>;
+  /** Relê os dados do servidor (ex.: depois de gravar um objetivo por outro caminho). */
+  reload(): Promise<void>;
   saving: boolean;
 };
 
@@ -81,8 +84,14 @@ export function FutureProvider({
     };
   }, [state.input, state.scenario, state.months]);
 
+  // Aporte para um objetivo que só existe no rascunho (newGoals) não vai pela
+  // gravação de aportes: quem cria o objetivo é a pergunta do Simular.
+  const draftOnly = new Set((state.scenario.newGoals ?? []).map((g) => g.id));
   const canSave =
-    !reader && (state.scenario.contributions?.length ?? 0) + (state.scenario.pauses?.length ?? 0) > 0;
+    !reader &&
+    (state.scenario.contributions ?? []).filter((c) => !draftOnly.has(c.goalId)).length +
+      (state.scenario.pauses?.length ?? 0) >
+      0;
 
   const view = useMemo<FutureView>(
     () => ({
@@ -108,10 +117,11 @@ export function FutureProvider({
       remove: (list, key) => dispatch({ type: "remove", list, key }),
       discard: () => dispatch({ type: "discard" }),
       canSave,
-      save: canSave ? value.save : async () => {},
+      save: canSave ? value.save : async () => false,
       saving: value.saving,
+      reload: value.reload,
     }),
-    [value.status, value.error, value.save, value.saving, hidden, reader, state, computed, canSave, dispatch],
+    [value.status, value.error, value.save, value.saving, value.reload, hidden, reader, state, computed, canSave, dispatch],
   );
   return <Context.Provider value={view}>{children}</Context.Provider>;
 }

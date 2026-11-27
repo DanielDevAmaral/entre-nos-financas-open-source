@@ -185,7 +185,10 @@ function SignedIn({
       <div
         className={`family-app min-h-dvh bg-canvas text-ink lg:flex${pathname === "/judite" ? " is-chat" : ""}`}
       >
-        <a className="skip-link" href="#family-content">
+        <a
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:border focus:border-border focus:bg-surface focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-ink focus:shadow-lg"
+          href="#family-content"
+        >
           Ir para o conteúdo
         </a>
 
@@ -289,7 +292,7 @@ function SignedIn({
         </aside>
 
         {/* Coluna principal */}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* Header compacto mobile (< lg) */}
           <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border/80 bg-canvas/90 px-4 pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2.5 backdrop-blur-md">
             <div className="flex min-w-0 items-center gap-2">

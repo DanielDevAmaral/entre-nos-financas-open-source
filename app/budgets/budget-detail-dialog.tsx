@@ -4,9 +4,11 @@ import { FamilyDialog } from "../dialogs/family-dialog";
 import { Callout } from "../ds/callout";
 import { StatusChip } from "../ds/status-chip";
 import { monthTitle } from "../lib/dates.ts";
+import { BudgetNums, verdictClass } from "./budget-summary";
 import { BudgetBar } from "./budget-bar";
 import { BudgetDetailSection } from "./budget-detail-section";
 import { BudgetLegend } from "./budget-legend";
+import { CategoryContext } from "./category-context";
 import type { BudgetDetail } from "./budget-detail-model.ts";
 import {
   STATE_VIEW,
@@ -34,30 +36,23 @@ export function BudgetDetailDialog({
   const view = STATE_VIEW[card.state];
   return (
     <FamilyDialog open title={card.name} busy={false} error="" onClose={onClose}>
-      <div className="budget-stack">
-        <div className="budget-top">
+      <div className="flex flex-col gap-4">
+        <div className="flex items-center justify-between gap-2">
           <StatusChip tone={view.tone} label={view.chip} />
-          <span className="fine">Teto {fmt(card.ceiling)}</span>
+          <span className="text-xs opacity-60">Teto {fmt(card.ceiling)}</span>
         </div>
-        <p className="budget-verdict" data-tone={view.tone}>
+        <p className={verdictClass(view.tone)} data-tone={view.tone}>
           {verdictText(card, fmt)}
         </p>
         <BudgetBar card={card} fmt={fmt} />
         <BudgetLegend />
-        <dl className="budget-sum">
-          <div>
-            <dt>Teto</dt>
-            <dd>{fmt(card.ceiling)}</dd>
-          </div>
-          <div>
-            <dt>Já gastou</dt>
-            <dd>{fmt(card.spent)}</dd>
-          </div>
-          <div>
-            <dt>Ainda vai pagar</dt>
-            <dd>{fmt(card.open)}</dd>
-          </div>
-        </dl>
+        <BudgetNums
+          items={[
+            ["Teto", fmt(card.ceiling)],
+            ["Já gastou", fmt(card.spent)],
+            ["Ainda vai pagar", fmt(card.open)],
+          ]}
+        />
         <BudgetDetailSection
           title="Já gastou"
           total={card.spent}
@@ -79,17 +74,18 @@ export function BudgetDetailDialog({
             {detail.note.body}
           </Callout>
         ) : (
-          <p className="fine">
+          <p className="ds-caption">
             Uma conta paga e ligada ao banco conta uma vez só, pelo valor que
             saiu da conta.
           </p>
         )}
-        <p className="fine">
+        <p className="ds-caption">
           O teto de {fmt(card.ceiling)} vale desde{" "}
           {monthTitle(card.from.slice(0, 7))} e segue valendo nos próximos meses
           até você mudar. Criar ou mudar uma conta fixa não muda o teto.
         </p>
-        <div className="budget-actions">
+        <CategoryContext name={card.name} canEdit={canEdit} />
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {canEdit && (
             <Button variant="primary" onClick={onEdit}>
               Alterar o teto

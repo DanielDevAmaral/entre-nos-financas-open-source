@@ -1,3 +1,4 @@
+import type { Transaction } from "@electric-sql/pglite";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { asUser, recordAudit, type Database } from "./db.ts";
@@ -41,28 +42,34 @@ export async function readReserves(db: Database, user: Identity) {
 // disponível), para não embaralhar a ordem em que o Copiloto pergunta.
 export async function createGoal(db: Database, user: Identity, raw: unknown) {
   canWrite(user);
+  return asUser(db, user.userId, (tx) => createGoalTx(tx, user, raw));
+}
+
+export async function createGoalTx(
+  tx: Transaction,
+  user: Identity,
+  raw: unknown,
+) {
   const input = createSchema.parse(raw);
   const target_cents = money(input.target, false);
   const deadline = input.deadline_month ? input.deadline_month + "-01" : null;
-  return asUser(db, user.userId, async (tx) => {
-    const id = randomUUID();
-    const rows = await tx.query<{ max: number | null }>(
-      "SELECT max(priority)::int AS max FROM goals WHERE household_id=$1",
-      [user.familyId],
-    );
-    const priority = Math.min(99, (rows.rows[0]?.max ?? 0) + 1);
-    await tx.query(
-      `INSERT INTO goals(id,household_id,name,target_cents,deadline_month,priority,created_by)
+  const id = randomUUID();
+  const rows = await tx.query<{ max: number | null }>(
+    "SELECT max(priority)::int AS max FROM goals WHERE household_id=$1",
+    [user.familyId],
+  );
+  const priority = Math.min(99, (rows.rows[0]?.max ?? 0) + 1);
+  await tx.query(
+    `INSERT INTO goals(id,household_id,name,target_cents,deadline_month,priority,created_by)
        VALUES($1,$2,$3,$4,$5,$6,$7)`,
-      [id, user.familyId, input.name, target_cents.toString(), deadline, priority, user.userId],
-    );
-    await recordAudit(tx, user.familyId, user.userId, "goal.create", id, {
-      name: input.name,
-      target_cents: target_cents.toString(),
-      deadline_month: deadline,
-    });
-    return { id };
+    [id, user.familyId, input.name, target_cents.toString(), deadline, priority, user.userId],
+  );
+  await recordAudit(tx, user.familyId, user.userId, "goal.create", id, {
+    name: input.name,
+    target_cents: target_cents.toString(),
+    deadline_month: deadline,
   });
+  return { id };
 }
 
 // Nome, meta e prazo são os únicos campos editáveis aqui — prioridade e

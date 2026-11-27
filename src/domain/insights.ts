@@ -9,6 +9,8 @@ export type Spend = {
   date: string;
   cents: bigint;
   merchant: string;
+  // Nome sem dado de pessoa (promptLabel), quando a fonte tem.
+  label?: string;
   categoryName: string | null;
   // Evento que originou o gasto (null para lançamento do banco ainda pendente).
   eventId?: string | null;
@@ -18,21 +20,33 @@ const sum = (l: readonly bigint[]) => l.reduce((a, b) => a + b, 0n);
 const monthOf = (day: string) => day.slice(0, 7);
 
 // Médias só dos meses fechados (o mês atual ainda está pela metade).
+/**
+ * Médias de entrada, saída e sobra dos meses dados (regra única, a do
+ * Panorama): cada média trunca em centavos e a sobra é avg(in) − avg(out).
+ * Só compare resultados com a mesma população (mesma leitura, período e
+ * competência); o histórico confirmado da Judite (T1) é outra população.
+ */
+export function averageFlows(months: readonly MonthFlow[]) {
+  const n = BigInt(months.length);
+  if (n === 0n) return null;
+  const avgIn = sum(months.map((m) => m.in)) / n;
+  const avgOut = sum(months.map((m) => m.out)) / n;
+  return { avgIn, avgOut, kept: avgIn - avgOut };
+}
+
 export function monthSummary(months: readonly MonthFlow[], currentMonth: string) {
   const closed = months.filter((m) => m.month < currentMonth && (m.in > 0n || m.out > 0n));
   if (!closed.length) return null;
-  const n = BigInt(closed.length);
-  const avgIn = sum(closed.map((m) => m.in)) / n;
-  const avgOut = sum(closed.map((m) => m.out)) / n;
+  const { avgIn, avgOut, kept: keptAvg } = averageFlows(closed)!;
   const kept = closed.map((m) => m.in - m.out);
   const best = closed.reduce((a, m) => (m.in - m.out > a.in - a.out ? m : a));
   return {
     months: closed.length,
     avgIn,
     avgOut,
-    keptAvg: avgIn - avgOut,
+    keptAvg,
     // Percentual inteiro do que entra e fica; null sem entrada.
-    keptPct: avgIn > 0n ? Number(((avgIn - avgOut) * 100n) / avgIn) : null,
+    keptPct: avgIn > 0n ? Number((keptAvg * 100n) / avgIn) : null,
     best: { month: best.month, kept: best.in - best.out },
     negative: closed.filter((m, i) => kept[i] < 0n).map((m) => m.month),
   };
@@ -66,6 +80,16 @@ function daysIn(month: string): number {
 
 // Este mês até hoje (com os mesmos dias do mês passado), o mês passado
 // inteiro e os 3 meses fechados. Ordenado do maior para o menor.
+// Dia de referência do Panorama para o mês pedido na URL. Mês passado: o
+// último dia dele (o Panorama mostra como tudo estava quando o mês fechou).
+// Mês atual, futuro ou nenhum: hoje (o futuro ainda não tem lançamentos).
+export function insightsAnchor(today: string, month?: string) {
+  const thisMonth = today.slice(0, 7);
+  if (!month || month >= thisMonth)
+    return { today, current: true, future: !!month && month > thisMonth };
+  return { today: `${month}-${String(daysIn(month)).padStart(2, "0")}`, current: false, future: false };
+}
+
 export function categoryPeriods(spend: readonly Spend[], today: string) {
   const month = monthOf(today);
   const last = shiftMonth(month, -1);
@@ -135,6 +159,8 @@ export function dailySpend(spend: readonly Spend[], today: string): (bigint | nu
 
 export type Place = {
   merchant: string;
+  // Nome sem dado de pessoa (o label do primeiro gasto), quando a fonte tem.
+  safeLabel?: string;
   category: string | null;
   visits: number;
   total: bigint;
@@ -145,10 +171,10 @@ export type Place = {
 // Lugares a partir de `from` (inclusive): visitas, total, média e a última
 // vez. Categoria = a mais frequente do lugar.
 export function places(spend: readonly Spend[], from: string): Place[] {
-  const acc = new Map<string, { total: bigint; visits: number; last: string; cats: Map<string, number> }>();
+  const acc = new Map<string, { total: bigint; visits: number; last: string; label?: string; cats: Map<string, number> }>();
   for (const r of spend) {
     if (r.date < from || !r.merchant || r.cents <= 0n) continue;
-    const a = acc.get(r.merchant) ?? { total: 0n, visits: 0, last: r.date, cats: new Map() };
+    const a = acc.get(r.merchant) ?? { total: 0n, visits: 0, last: r.date, label: r.label, cats: new Map() };
     a.total += r.cents;
     a.visits += 1;
     if (r.date > a.last) a.last = r.date;
@@ -158,6 +184,7 @@ export function places(spend: readonly Spend[], from: string): Place[] {
   return [...acc]
     .map(([merchant, a]) => ({
       merchant,
+      ...(a.label !== undefined ? { safeLabel: a.label } : {}),
       category: [...a.cats].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null,
       visits: a.visits,
       total: a.total,

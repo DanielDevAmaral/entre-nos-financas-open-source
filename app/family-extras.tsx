@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "./ds/select";
 import { useEffect, useState } from "react";
 import { Field } from "./field";
 
@@ -70,7 +71,7 @@ export function ThemeControl() {
   }, [theme]);
   return (
     <Field className="family-theme" label="Aparência">
-      <select
+      <Select
         aria-label="Aparência"
         value={theme}
         onChange={(e) => {
@@ -84,7 +85,7 @@ export function ThemeControl() {
         <option value="system">Do aparelho</option>
         <option value="light">Claro</option>
         <option value="dark">Escuro</option>
-      </select>
+      </Select>
     </Field>
   );
 }

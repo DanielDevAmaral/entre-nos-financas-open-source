@@ -27,7 +27,7 @@ export function PeriodFields({
           aria-describedby={`${idPrefix}-hint-since ${idPrefix}-error-since`}
         />
       </label>
-      <p className="fine" id={`${idPrefix}-hint-since`}>
+      <p className="ds-caption" id={`${idPrefix}-hint-since`}>
         Os meses antes do início entram como pagos, com o mesmo valor. Se houver um pagamento parecido no mês, ele fica ligado à conta.
       </p>
       <FieldError id={`${idPrefix}-error-since`} text={errors.since} />

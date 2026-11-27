@@ -32,3 +32,8 @@ coverage/
 !/prototypes/.gitkeep
 .next-check/
 data-from-main/
+
+# Ferramentas locais e lixo de sistema: nunca vão para o repositório público.
+.impeccable/
+.kirograph/
+.DS_Store

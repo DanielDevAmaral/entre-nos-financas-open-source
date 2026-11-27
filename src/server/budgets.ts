@@ -6,6 +6,7 @@ import {
   type CeilingRow,
   type CommitmentItem,
   type OutflowRow,
+  UNCATEGORIZED,
 } from "../domain/budget.ts";
 
 export type BudgetView = {
@@ -26,6 +27,8 @@ export type OutflowView = {
   spent_cents: string;
   open_planned_cents: string;
   committed_cents: string;
+  /** Parte do "a pagar" que é saída agendada no banco (já somada em summary.expense_cents). */
+  scheduled_cents: string;
 };
 
 type MonthItem = CommitmentItem & { id: string; category_id: string | null };
@@ -43,6 +46,7 @@ export async function readCommitments(
   currency: string,
   spending: ReadonlyMap<string, bigint>,
   covered: ReadonlyMap<string, object> = new Map(),
+  scheduled: ReadonlyMap<string, bigint> = new Map(),
 ): Promise<{ budgets: BudgetView[]; outflow: OutflowView[] }> {
   const ceilings = (
     await tx.query<
@@ -59,8 +63,11 @@ export async function readCommitments(
     )
   ).rows.map((i) => ({ ...i, bank_cover: covered.get(i.id) ?? null }));
   return {
-    budgets: budgetViews(ceilings, items, month, spending),
-    outflow: categoryOutflow(spending, items).map(outflowView),
+    budgets: budgetViews(ceilings, items, month, spending, scheduled),
+    outflow: categoryOutflow(spending, items, scheduled).map((r) => ({
+      ...outflowView(r),
+      scheduled_cents: (scheduled.get(r.category_id ?? UNCATEGORIZED) ?? 0n).toString(),
+    })),
   };
 }
 
@@ -75,7 +82,7 @@ export async function readBudgets(
     .budgets;
 }
 
-function outflowView(r: OutflowRow): OutflowView {
+function outflowView(r: OutflowRow): Omit<OutflowView, "scheduled_cents"> {
   return {
     category_id: r.category_id,
     spent_cents: r.realized_cents.toString(),
@@ -92,6 +99,7 @@ function budgetViews(
   items: readonly MonthItem[],
   month: string,
   spending: ReadonlyMap<string, bigint>,
+  scheduled: ReadonlyMap<string, bigint> = new Map(),
 ): BudgetView[] {
   const byCategory = new Map<string, CeilingRow[]>();
   const names = new Map<string, string>();
@@ -103,11 +111,13 @@ function budgetViews(
   for (const [categoryId, rows] of byCategory) {
     const { ceiling_cents, from } = pickCeiling(rows, month);
     if (ceiling_cents === null || from === null) continue;
-    const realized = spending.get(categoryId) ?? 0n;
+    const later = scheduled.get(categoryId) ?? 0n;
+    const realized = (spending.get(categoryId) ?? 0n) - later;
     const c = commitment({
       ceiling_cents,
       realized_cents: realized,
       items: items.filter((i) => i.category_id === categoryId),
+      scheduled_cents: later,
     });
     views.push({
       category_id: categoryId,

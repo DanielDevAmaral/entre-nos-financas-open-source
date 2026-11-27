@@ -9,7 +9,7 @@ import {
   type StatusItem,
 } from "../fixed-status.ts";
 import type { MonthItem } from "../../hooks/use-month-data.ts";
-import { activeCaption, frequencyDescription, nextLabel } from "./overview-copy.ts";
+import { activeCaption, cardBillLabel, endLabel, frequencyDescription, nextLabel } from "./overview-copy.ts";
 import type {
   Chip,
   Overview,
@@ -23,11 +23,13 @@ export type SeriesGroups = Record<SeriesSection, OverviewSeries[]>;
 
 /** Mesma regra do servidor: pausada ou com fim no passado não gera mais contas. */
 export function seriesPhase(
-  series: Pick<OverviewSeries, "paused" | "end_date">,
+  series: Pick<OverviewSeries, "paused" | "end_date" | "start_date">,
   today: string,
 ): SeriesPhase {
   if (series.paused) return "paused";
-  return series.end_date !== null && series.end_date < today ? "ended" : "active";
+  if (series.end_date === null) return "active";
+  // Fim no passado, ou antes do início (encerrada sem nunca ter tido conta).
+  return series.end_date < today || series.end_date < series.start_date ? "ended" : "active";
 }
 
 export function liveOccurrences(series: OverviewSeries): OverviewOccurrence[] {
@@ -110,7 +112,9 @@ export function seriesRow(
   return {
     id: series.id,
     title: series.label,
-    sub: `${frequencyDescription(series)} · ${nextLabel(series)}`,
+    sub: [frequencyDescription(series), nextLabel(series), endLabel(series), cardBillLabel(series.card ?? null)]
+      .filter(Boolean)
+      .join(" · "),
     cents: live ? occurrenceCents(live) : series.expected_cents,
     chips,
   };

@@ -39,6 +39,7 @@ test("conta em aberto: todas as ações habilitadas, sem aviso de bloqueio", () 
     "change-due": true,
     skip: true,
     end: true,
+    delete: true,
   });
   assert.equal(menu.blockedNote, null);
   assert.equal(menu.summary, "R$ 612,00 · vence em 15/11 · conta fixa, todo mês");
@@ -62,10 +63,11 @@ test("conta paga: mês, vencimento e pular bloqueados com o motivo; editar e enc
     "change-due": false,
     skip: false,
     end: true,
+    delete: false,
   });
   assert.equal(
     menu.blockedNote,
-    "Esta conta já foi paga, por isso não dá para mudar o mês, o vencimento nem pular. Editar e encerrar continuam disponíveis.",
+    "Esta conta já foi paga, por isso não dá para mudar o mês, o vencimento, pular nem excluir. Editar e encerrar continuam disponíveis.",
   );
   assert.equal(menu.summary, "R$ 100,00 · vencia em 15/11 · conta fixa, todo mês");
 });

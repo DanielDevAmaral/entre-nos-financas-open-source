@@ -55,6 +55,8 @@ const occurrence = (patch: Partial<OverviewOccurrence> = {}): OverviewOccurrence
 
 const series = (patch: Partial<OverviewSeries> = {}): OverviewSeries => ({
   id: "s1",
+  card: null,
+  next_item: null,
   label: "Aluguel",
   frequency: "month",
   every: 1,
@@ -81,6 +83,7 @@ const suggestion = (patch: Partial<OverviewSuggestion> = {}): OverviewSuggestion
   account_id: "a1",
   decision: null,
   previously_confirmed: false,
+  installments: null,
   ...patch,
 });
 
@@ -101,6 +104,7 @@ test("fase da série segue a regra do servidor", () => {
   assert.equal(seriesPhase(series({ paused: true }), today), "paused");
   assert.equal(seriesPhase(series({ end_date: "2026-11-10" }), today), "ended");
   assert.equal(seriesPhase(series({ end_date: "2026-11-11" }), today), "active");
+  assert.equal(seriesPhase(series({ start_date: "2026-12-07", end_date: "2026-12-06" }), today), "ended");
 });
 
 test("diária e semanal são agrupadas; sem ocorrência vai para outros meses", () => {
@@ -136,6 +140,8 @@ test("linha da série mostra situação, diferença de valor, pausa e pulo", () 
   const today = "2026-11-11";
   const planned = seriesRow(series(), today, false);
   assert.equal(planned.sub, "Todo mês, dia 5 · próxima 05/12");
+  const onCard = seriesRow(series({ card: { name: "Nubank", next_month: "2026-12", next_due_date: "2026-12-26" } }), today, false);
+  assert.equal(onCard.sub, "Todo mês, dia 5 · próxima 05/12 · no Nubank · entra na fatura de dezembro, vence 26/12");
   assert.deepEqual(planned.chips.map((c) => c.label), ["Previsto"]);
 
   const paidMore = occurrence({ status: "done", planned_cents: "8500", paid_cents: "10000" });

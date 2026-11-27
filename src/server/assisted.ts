@@ -696,14 +696,24 @@ export async function assignEventCategory(
       event_id: z.uuid(),
       category_name: z.string().trim().min(1).max(120),
       learn_match_text: z.string().trim().min(3).max(120).nullable().default(null),
+      tag_id: z.uuid().nullable().default(null),
     })
     .strict()
     .parse(raw);
   return asUser(db, user.userId, async (tx) => {
     const categoryId = await category(tx, user.familyId, input.category_name);
+    if (input.tag_id) {
+      const tag = await tx.query(
+        "SELECT 1 FROM category_tags WHERE id=$1 AND household_id=$2 AND category_id=$3",
+        [input.tag_id, user.familyId, categoryId],
+      );
+      if (!tag.rows.length)
+        throw new UserError("Etiqueta indisponível para esta categoria.");
+    }
+    // Trocar de categoria sem etiqueta limpa a etiqueta antiga (era de outra categoria).
     const result = await tx.query(
-      "UPDATE economic_events SET category_id=$1 WHERE id=$2 AND household_id=$3 RETURNING id",
-      [categoryId, input.event_id, user.familyId],
+      "UPDATE economic_events SET category_id=$1,tag_id=$4 WHERE id=$2 AND household_id=$3 RETURNING id",
+      [categoryId, input.event_id, user.familyId, input.tag_id],
     );
     if (!result.rows.length) throw new UserError("Movimento indisponível.");
     if (input.learn_match_text) {
@@ -716,6 +726,10 @@ export async function assignEventCategory(
     await recordAudit(tx, user.familyId, user.userId, "event.recategorize", input.event_id, {
       category: input.category_name,
     });
-    return { event_id: input.event_id, category_name: input.category_name };
+    return {
+      event_id: input.event_id,
+      category_name: input.category_name,
+      tag_id: input.tag_id,
+    };
   });
 }

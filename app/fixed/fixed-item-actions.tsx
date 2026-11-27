@@ -13,11 +13,12 @@ import type { SeriesItem } from "./fixed-status.ts";
 import { MoveMonthDialog } from "./move-month-dialog";
 import { SeriesPreviewDialog } from "./series-preview-dialog";
 import { SkipOccurrenceDialog } from "./skip-occurrence-dialog";
+import { DeleteSeriesDialog } from "./delete-series-dialog";
 import { AmountAllDialog } from "./amount-all-dialog";
 import { SinceDialog } from "./since-dialog";
 import { SeriesEditDialog } from "./series-edit-dialog";
 
-type View = "menu" | "done" | "edit" | "only" | "next" | "all" | "since" | "end" | "move" | "due" | "skip";
+type View = "menu" | "done" | "edit" | "only" | "next" | "all" | "since" | "end" | "move" | "due" | "skip" | "delete";
 
 const VIEW_OF: Record<FixedAction, View> = {
   "edit-series": "edit",
@@ -29,6 +30,7 @@ const VIEW_OF: Record<FixedAction, View> = {
   "change-due": "due",
   skip: "skip",
   end: "end",
+  delete: "delete",
 };
 
 /**
@@ -80,7 +82,7 @@ export function FixedItemActions({
           error=""
           onClose={onClose}
         >
-          <p className="fine">{menu.summary}</p>
+          <p className="ds-caption">{menu.summary}</p>
           {view === "done" ? (
             <>
               <Callout tone="ok" icon="✓" title="Feito">
@@ -91,7 +93,7 @@ export function FixedItemActions({
               </Button>
             </>
           ) : reader ? (
-            <p className="fine">
+            <p className="ds-caption">
               Só quem pode editar muda esta conta. Aqui você só acompanha.
             </p>
           ) : (
@@ -105,7 +107,7 @@ export function FixedItemActions({
                 }}
               />
               {menu.blockedNote && (
-                <p className="fine" id={reasonId}>
+                <p className="ds-caption" id={reasonId}>
                   {menu.blockedNote}
                 </p>
               )}
@@ -143,6 +145,7 @@ export function FixedItemActions({
       {view === "move" && <MoveMonthDialog {...sub} />}
       {view === "due" && <ChangeDueDialog {...sub} />}
       {view === "skip" && <SkipOccurrenceDialog {...sub} />}
+      {view === "delete" && <DeleteSeriesDialog {...sub} />}
     </>
   );
 }

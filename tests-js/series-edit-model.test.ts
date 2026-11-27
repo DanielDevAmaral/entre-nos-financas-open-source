@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { seriesChanges, seriesEditErrors, seriesEditValues } from "../app/fixed/series-edit-model.ts";
+import { editFrom, seriesChanges, seriesEditErrors, seriesEditValues } from "../app/fixed/series-edit-model.ts";
 
 const item = (frequency: "day" | "week" | "month" | "year", every: number) => ({
   label: "Votorantim",
@@ -28,10 +28,13 @@ test("valores iniciais vêm da conta deste mês", () => {
   assert.deepEqual([biennial.frequency, biennial.every, biennial.unit], ["custom", "24", "month"]);
 });
 
-test("mudanças só valem desta conta em diante e o fim é opcional", () => {
+test("data antes desta conta: a edição passa a valer dela; o fim é opcional", () => {
   const base = seriesEditValues(item("month", 1));
-  assert.ok(seriesEditErrors({ ...base, startDate: "2026-11-01" }, "2026-11-10").startDate);
-  assert.equal(seriesChanges({ ...base, startDate: "2026-11-01" }, "2026-11-10"), null);
+  assert.equal(seriesEditErrors({ ...base, startDate: "2026-11-01" }, "2026-11-10").startDate, undefined);
+  const earlier = seriesChanges({ ...base, startDate: "2026-11-01" }, "2026-11-10");
+  assert.equal(earlier?.start_date, "2026-11-01");
+  assert.equal(editFrom(earlier, "2026-11-10"), "2026-11-01");
+  assert.equal(editFrom({ start_date: "2026-11-20" }, "2026-11-10"), "2026-11-10");
   assert.deepEqual(seriesChanges({ ...base, label: "Votorantim energia", amount: "200,00" }, "2026-11-10"), {
     label: "Votorantim energia",
     expected_cents: 20000,
@@ -39,7 +42,16 @@ test("mudanças só valem desta conta em diante e o fim é opcional", () => {
     every: 1,
     start_date: "2026-11-10",
     category_id: "cat-1",
+    end_date: null,
   });
   assert.equal(seriesChanges({ ...base, endDate: "2027-06-30" }, "2026-11-10")?.end_date, "2027-06-30");
   assert.ok(seriesEditErrors({ ...base, endDate: "2026-10-01" }, "2026-11-10").endDate);
+});
+
+test("série com fim: o campo mostra o fim e apagar tira o fim", () => {
+  const ending = { ...item("month", 1), recurrence: { ...item("month", 1).recurrence, end_date: "2026-11-26" } };
+  const base = seriesEditValues(ending);
+  assert.equal(base.endDate, "2026-11-26");
+  assert.equal(seriesChanges(base, "2026-11-10")?.end_date, "2026-11-26");
+  assert.equal(seriesChanges({ ...base, endDate: "" }, "2026-11-10")?.end_date, null);
 });

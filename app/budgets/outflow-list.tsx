@@ -43,13 +43,13 @@ export function OutflowList({
     />
   );
   return (
-    <div className="outflow-list">
+    <div className="flex flex-col">
       {main.map(row)}
       {rest.length > 0 && (
-        <div className="outflow-item">
+        <div className="border-t border-border">
           <button
             type="button"
-            className="outflow-more btn btn-ghost btn-sm"
+            className="ui-reset-btn inline-flex items-center gap-1.5 py-2.5 text-sm font-medium text-accent-ink hover:underline cursor-pointer"
             aria-expanded={restOpen}
             aria-controls={restId}
             onClick={onToggleRest}

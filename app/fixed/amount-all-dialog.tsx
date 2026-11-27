@@ -48,7 +48,7 @@ export function AmountAllDialog({
         }}
         noValidate
       >
-        <p className="fine">
+        <p className="ds-caption">
           Muda o valor de {item.label} em todos os meses, também nos anteriores. Meses ligados a um pagamento real continuam com o valor pago.
         </p>
         <label>
@@ -63,11 +63,11 @@ export function AmountAllDialog({
           />
         </label>
         {showError && (
-          <p className="family-error text-error text-sm" id="amount-all-error" role="alert">
+          <p className="text-sm text-danger" id="amount-all-error" role="alert">
             {amount.error}
           </p>
         )}
-        <div className="fixed-choices">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="primary" disabled={action.busy}>
             Atualizar todas
           </Button>

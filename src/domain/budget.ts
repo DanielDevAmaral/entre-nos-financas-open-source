@@ -59,8 +59,10 @@ export function commitment(input: {
   ceiling_cents: bigint | null;
   realized_cents: bigint;
   items: readonly CommitmentItem[];
+  /** Saída agendada no banco que ainda não saiu: conta como "a pagar". */
+  scheduled_cents?: bigint;
 }): Commitment {
-  const open = openPlannedCents(input.items);
+  const open = openPlannedCents(input.items) + (input.scheduled_cents ?? 0n);
   const committed = input.realized_cents + open;
   return {
     ceiling_cents: input.ceiling_cents,
@@ -87,9 +89,12 @@ export type OutflowRow = {
 // Comprometido do mês por categoria (realizado + previsto em aberto), com ou
 // sem teto: a mesma conta de `commitment`, para todas as categorias com saída.
 // Itens e realizado sem categoria caem juntos em "Sem categoria" (null).
+// `scheduled`: saída agendada no banco, já somada em `spending`, que ainda não
+// saiu da conta; passa do realizado para o "a pagar" (o comprometido não muda).
 export function categoryOutflow(
   spending: ReadonlyMap<string, bigint>,
   items: readonly (CommitmentItem & { category_id: string | null })[],
+  scheduled: ReadonlyMap<string, bigint> = new Map(),
 ): OutflowRow[] {
   const key = (id: string | null) => id ?? UNCATEGORIZED;
   const byKey = new Map<string, CommitmentItem[]>();
@@ -98,8 +103,9 @@ export function categoryOutflow(
   const keys = new Set([...spending.keys(), ...byKey.keys()]);
   const rows: OutflowRow[] = [];
   for (const k of keys) {
-    const realized = spending.get(k) ?? 0n;
-    const open = openPlannedCents(byKey.get(k) ?? []);
+    const later = scheduled.get(k) ?? 0n;
+    const realized = (spending.get(k) ?? 0n) - later;
+    const open = openPlannedCents(byKey.get(k) ?? []) + later;
     const committed = realized + open;
     // Só some a categoria sem movimento; líquido negativo (estorno) continua na lista.
     if (realized === 0n && open === 0n) continue;

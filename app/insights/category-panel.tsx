@@ -8,14 +8,8 @@ import type { InsightsWire } from "../../src/server/insights.ts";
 import { categoryColor } from "../month/palette.ts";
 import { toReais } from "../month/format.ts";
 import { ChoiceChips } from "./choice-chips.tsx";
-import { categoryReading, type CategoryPeriod, type Money } from "./model.ts";
+import { anchorCopy, categoryReading, type CategoryPeriod, type Money } from "./model.ts";
 
-const PERIODS = [["month", "Este mês"], ["lastMonth", "Mês passado"], ["quarter", "3 meses"]] as const;
-const SUB: Record<CategoryPeriod, string> = {
-  month: "este mês até hoje · barra clara = mesmos dias do mês passado",
-  lastMonth: "mês passado inteiro",
-  quarter: "últimos 3 meses fechados",
-};
 
 export function CategoryPanel({
   data,
@@ -30,13 +24,21 @@ export function CategoryPanel({
 }) {
   const [period, setPeriod] = useState<CategoryPeriod>("month");
   const rows = data.categories[period];
-  const reading = period === "month" && !hidden ? categoryReading(rows, money) : "";
+  const copy = anchorCopy(data);
+  const periods = [["month", copy.month], ["lastMonth", copy.lastMonth], ["quarter", "3 meses"]] as const;
+  const sub: Record<CategoryPeriod, string> = {
+    month: copy.monthSub,
+    lastMonth: copy.lastMonthSub,
+    quarter: copy.quarterSub,
+  };
+  const reading = period === "month" && !hidden ? categoryReading(rows, money, copy.prevReading) : "";
   return (
     <Panel title="Por categoria">
-      <p className="ins-sub">{SUB[period]}</p>
-      <ChoiceChips label="Período" options={PERIODS} value={period} onChange={setPeriod} />
+      <p className="text-[0.875rem] text-ink-2">{sub[period]}</p>
+      <ChoiceChips label="Período" options={periods} value={period} onChange={setPeriod} />
       <CompareBarChart
         aria="Gasto por categoria"
+        animate
         items={rows.map((r) => ({
           label: r.name,
           value: toReais(r.cents),
@@ -45,14 +47,14 @@ export function CategoryPanel({
         }))}
         fmt={(v) => money(BigInt(Math.round(Number(v) * 100)))}
         labelWidth={140}
-        valueLabel={period === "month" ? "Este mês" : "Total"}
-        prevLabel="Mesmos dias do mês passado"
+        valueLabel={period === "month" ? copy.month : "Total"}
+        prevLabel={copy.prevLabel}
         empty={hidden || rows.length === 0}
         emptyText={hidden ? "Valores ocultos." : "Nenhum gasto no período."}
       />
       {reading && (
-        <p className="ds-caption">
-          <b>{reading}</b>
+        <p className="text-[0.875rem] leading-relaxed text-ink-2">
+          <strong className="font-semibold text-ink">{reading}</strong>
         </p>
       )}
     </Panel>

@@ -7,6 +7,7 @@ import { UserError } from "./imports.ts";
 import { canWrite } from "./reserves.ts";
 import { isManuallyEdited, nthOccurrence, occurrencesBetween, startBackTo } from "../domain/recurrence.ts";
 import { populateSeries } from "./recurrence-backfill.ts";
+import { brDate } from "../domain/format.ts";
 import {
   generatedItem,
   horizonEnd,
@@ -146,10 +147,31 @@ export async function classify(tx: Transaction, r: RecurrenceRow, from: string):
   return groups;
 }
 
+/**
+ * Até onde uma edição pode voltar: o dia seguinte ao fim da versão anterior
+ * (antes dele as contas são dela). Sem versão anterior não há limite: antes do
+ * início a série não tem contas. Assim nada já contado ganha uma cópia.
+ */
+async function editFloor(tx: Transaction, r: RecurrenceRow): Promise<string | null> {
+  const { rows } = await tx.query<{ floor: string | null }>(
+    `SELECT (max(p.end_date) + 1)::text AS floor FROM recurrences p
+      WHERE p.household_id=$1 AND p.id=(SELECT replaces_id FROM recurrences WHERE household_id=$1 AND id=$2)`,
+    [r.household_id, r.id],
+  );
+  return rows[0]?.floor ?? null;
+}
+
+async function checkFloor(tx: Transaction, r: RecurrenceRow, from: string) {
+  const floor = await editFloor(tx, r);
+  if (floor !== null && from < floor)
+    throw new UserError(`Dá para voltar até ${brDate(floor)}. Antes disso as contas são da versão anterior desta conta fixa.`);
+}
+
 export async function previewFromDate(db: Database, user: Identity, raw: unknown) {
   const input = fromSchema.parse(raw);
   return asUser(db, user.userId, async (tx) => {
     const r = await loadRecurrence(tx, user.familyId, input.recurrence_id);
+    await checkFloor(tx, r, input.from);
     return { recurrence_id: r.id, from: input.from, groups: await classify(tx, r, input.from) };
   });
 }
@@ -195,6 +217,7 @@ export async function applyFromDateTx(tx: Transaction, user: Identity, raw: unkn
   const old = await loadRecurrence(tx, user.familyId, input.recurrence_id);
   if (input.changes.start_date !== undefined && input.changes.start_date < input.from)
     throw new UserError("O novo início não pode ser antes da data de aplicação.");
+  await checkFloor(tx, old, input.from);
   const next: RecurrenceRow = { ...old, ...input.changes, id: randomUUID(), start_date: input.changes.start_date ?? anchorFrom(old, input.from), expected_cents: input.changes.expected_cents === undefined ? old.expected_cents : String(input.changes.expected_cents) };
   await validateSeries(tx, user.familyId, next);
   const { archive, keep } = resolve(await classify(tx, old, input.from), input.decisions, input.versions);

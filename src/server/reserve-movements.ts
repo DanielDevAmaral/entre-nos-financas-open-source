@@ -54,48 +54,54 @@ async function checkBankLine(
 
 export async function addMovement(db: Database, user: Identity, raw: unknown) {
   canWrite(user);
+  return asUser(db, user.userId, (tx) => addMovementTx(tx, user, raw));
+}
+
+export async function addMovementTx(
+  tx: Transaction,
+  user: Identity,
+  raw: unknown,
+) {
   const input = movementSchema.parse(raw);
   const amount = money(input.amount, false);
   const date = dateOnly(input.date);
-  return asUser(db, user.userId, async (tx) => {
-    const { location } = await lockGoal(tx, user.familyId, input.goal_id);
-    // Sem saber onde o dinheiro fica, o motor não sabe se desconta do livre.
-    if (location === null)
-      throw new UserError("Antes de guardar, diga onde esse dinheiro fica.");
-    if (input.kind === "withdrawal") {
-      const { saved } = goalBalance(
-        await loadMovements(tx, user.familyId, input.goal_id),
-      );
-      if (amount > saved)
-        throw new UserError("A retirada é maior que o saldo guardado.");
-    }
-    if (input.bank_transaction_id)
-      await checkBankLine(tx, user, {
-        id: input.bank_transaction_id,
-        kind: input.kind,
-      });
-    const id = randomUUID();
-    await tx.query(
-      `INSERT INTO reserve_movements(id,household_id,goal_id,plan_id,kind,cents,date,bank_transaction_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [
-        id,
-        user.familyId,
-        input.goal_id,
-        input.plan_id ?? null,
-        input.kind,
-        amount,
-        date,
-        input.bank_transaction_id ?? null,
-        user.userId,
-      ],
+  const { location } = await lockGoal(tx, user.familyId, input.goal_id);
+  // Sem saber onde o dinheiro fica, o motor não sabe se desconta do livre.
+  if (location === null)
+    throw new UserError("Antes de guardar, diga onde esse dinheiro fica.");
+  if (input.kind === "withdrawal") {
+    const { saved } = goalBalance(
+      await loadMovements(tx, user.familyId, input.goal_id),
     );
-    await recordAudit(tx, user.familyId, user.userId, "reserve.movement", id, {
-      goal_id: input.goal_id,
+    if (amount > saved)
+      throw new UserError("A retirada é maior que o saldo guardado.");
+  }
+  if (input.bank_transaction_id)
+    await checkBankLine(tx, user, {
+      id: input.bank_transaction_id,
       kind: input.kind,
-      cents: amount.toString(),
     });
-    return { id };
+  const id = randomUUID();
+  await tx.query(
+    `INSERT INTO reserve_movements(id,household_id,goal_id,plan_id,kind,cents,date,bank_transaction_id,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+    [
+      id,
+      user.familyId,
+      input.goal_id,
+      input.plan_id ?? null,
+      input.kind,
+      amount,
+      date,
+      input.bank_transaction_id ?? null,
+      user.userId,
+    ],
+  );
+  await recordAudit(tx, user.familyId, user.userId, "reserve.movement", id, {
+    goal_id: input.goal_id,
+    kind: input.kind,
+    cents: amount.toString(),
   });
+  return { id };
 }
 
 export async function voidMovement(db: Database, user: Identity, raw: unknown) {

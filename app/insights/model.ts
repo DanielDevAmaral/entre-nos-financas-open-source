@@ -45,12 +45,55 @@ export function balanceReading(
   return `Menor saldo no período: ${money(BigInt(low.cents))}, em ${ddmm(low.day)}.`;
 }
 
-export function categoryReading(rows: CategoryRow[], money: Money): string {
+const LONG = new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" });
+const longMonth = (month: string) => LONG.format(new Date(`${month}-01T00:00:00Z`));
+
+/**
+ * Textos que dependem do mês de referência. No mês atual: "este mês", "até
+ * hoje". Num mês passado, o Panorama é como estava no fim dele, então os
+ * rótulos dizem o nome do mês ("agosto", "julho").
+ */
+export function anchorCopy(w: Pick<InsightsWire, "today" | "current">) {
+  const month = w.today.slice(0, 7);
+  const prev = shiftMonthKey(month, -1);
+  if (w.current)
+    return {
+      month: "Este mês",
+      lastMonth: "Mês passado",
+      monthSub: "este mês até hoje · barra clara = mesmos dias do mês passado",
+      lastMonthSub: "mês passado inteiro",
+      quarterSub: "últimos 3 meses fechados",
+      prevLabel: "Mesmos dias do mês passado",
+      prevReading: "mesmos dias do mês passado",
+      meta: "este mês",
+    };
+  const name = longMonth(month);
+  const prevName = longMonth(prev);
+  return {
+    month: cap(name),
+    lastMonth: cap(prevName),
+    monthSub: `${name} inteiro · barra clara = mesmos dias de ${prevName}`,
+    lastMonthSub: `${prevName} inteiro`,
+    quarterSub: `os 3 meses antes de ${name}`,
+    prevLabel: `Mesmos dias de ${prevName}`,
+    prevReading: `mesmos dias de ${prevName}`,
+    meta: name,
+  };
+}
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+function shiftMonthKey(month: string, n: number): string {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+}
+
+export function categoryReading(rows: CategoryRow[], money: Money, prevReading = "mesmos dias do mês passado"): string {
   const up = rows
     .filter((r) => r.prev !== null && BigInt(r.cents) - BigInt(r.prev) >= 5000n && BigInt(r.cents) * 4n > BigInt(r.prev) * 5n)
     .slice(0, 3)
     .map((r) => `${r.name.toLowerCase()} +${money(BigInt(r.cents) - BigInt(r.prev!))}`);
-  return up.length ? `Acima dos mesmos dias do mês passado: ${up.join(", ")}.` : "";
+  return up.length ? `Acima dos ${prevReading}: ${up.join(", ")}.` : "";
 }
 
 export function fixedReading(w: InsightsWire): string {

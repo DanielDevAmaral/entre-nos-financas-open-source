@@ -1,6 +1,6 @@
 "use client";
 import { MonthRail } from "../ds/index.ts";
-import { cx } from "../ds/shared.ts";
+import { Panel } from "../ds/panel.tsx";
 import { useFutureContext } from "./future-context.tsx";
 import { StationCard } from "./station-card.tsx";
 import { railItems } from "./view-model.ts";
@@ -17,8 +17,7 @@ export function MonthStations({ title = "Mês a mês" }: { title?: string }) {
   const columns = Math.min(f.months, result.rows.length);
   const items = railItems(input, result, columns, f.hidden);
   return (
-    <section className={cx("ds-reset", "fut-stations")}>
-      <h2 className="fut-stations-title">{title}</h2>
+    <Panel title={title}>
       <MonthRail
         label="Meses da jornada"
         items={items}
@@ -26,6 +25,6 @@ export function MonthStations({ title = "Mês a mês" }: { title?: string }) {
         onSelect={f.select}
         renderSelected={(i) => <StationCard index={i} />}
       />
-    </section>
+    </Panel>
   );
 }

@@ -9,15 +9,19 @@ import { withinTolerance } from "../domain/everyday-bill-match.ts";
 export type SeriesContext = {
   account_id: string | null;
   card: boolean;
+  /** Nome do cartão quando a série é cobrada num cartão; null fora dele. */
+  card_name: string | null;
   id: string;
   frequency: Frequency;
   every: number;
   start_date: string;
+  /** Último dia da série; null quando não tem fim. */
+  end_date: string | null;
   occurrence_date: string;
 };
 export type ItemRecurrence = Pick<
   SeriesContext,
-  "id" | "frequency" | "every" | "start_date" | "occurrence_date"
+  "id" | "frequency" | "every" | "start_date" | "end_date" | "occurrence_date" | "card_name"
 >;
 export type EventCandidate = {
   id: string;
@@ -60,8 +64,8 @@ export async function loadSeriesContexts(
   const contexts = new Map<string, SeriesContext>();
   if (!itemIds.length) return contexts;
   const { rows } = await tx.query<SeriesContext & { item_id: string }>(
-    `SELECT o.monthly_item_id AS item_id, r.account_id, COALESCE(a.kind='card', false) AS card,
-            r.id, r.frequency, r.every, r.start_date::text AS start_date, o.occurrence_date::text AS occurrence_date
+    `SELECT o.monthly_item_id AS item_id, r.account_id, COALESCE(a.kind='card', false) AS card, CASE WHEN a.kind='card' THEN a.name END AS card_name,
+            r.id, r.frequency, r.every, r.start_date::text AS start_date, r.end_date::text AS end_date, o.occurrence_date::text AS occurrence_date
        FROM recurrence_occurrences o
        JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
        LEFT JOIN accounts a ON a.household_id=r.household_id AND a.id=r.account_id

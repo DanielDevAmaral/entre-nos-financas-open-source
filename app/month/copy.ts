@@ -2,7 +2,7 @@
 // iguais ao que month-screen.tsx tinha espalhado em 4 lugares. Sem React.
 // Extraído de month-screen.tsx (Etapa 1).
 import type { Currency } from "../../src/domain/finance.ts";
-import { formatted } from "../../src/domain/format.ts";
+import { money } from "../lib/money.ts";
 import type { GapKind, PendingGap } from "../projection-view.ts";
 import type { MonthAnalysis } from "../month-analysis.ts";
 import type { Tone } from "../ds/shared.ts";
@@ -69,8 +69,9 @@ export function gapHref(kind: GapKind): string | undefined {
 export function lowDayCaption(
   low: { day: string; cents: string },
   currency: Currency,
+  hidden = false,
 ): string {
-  return `No pior dia (${ddmm(low.day)}), o saldo chega a ${formatted(low.cents, currency)}.`;
+  return `No pior dia (${ddmm(low.day)}), o saldo chega a ${money(low.cents, currency, hidden)}.`;
 }
 
 /** Frase da ressalva no topo: diz POR QUE o número tem ressalva, a partir da
@@ -79,9 +80,10 @@ export function gapSentence(
   g: PendingGap,
   snapshotDate: string | null,
   currency: Currency,
+  hidden = false,
 ): string {
   const amount =
-    g.impactCents === "unbounded" ? null : formatted(g.impactCents, currency);
+    g.impactCents === "unbounded" ? null : money(g.impactCents, currency, hidden);
   switch (g.kind) {
     case "stale-balance":
       return snapshotDate

@@ -100,7 +100,7 @@ test("subtítulo da linha", () => {
 });
 
 test("só despesa de série é conta fixa; entrada de série não é", () => {
-  const rec = { id: "r1", frequency: "month", every: 1, start_date: "2026-11-15", occurrence_date: "2026-11-15" } as const;
+  const rec = { id: "r1", frequency: "month", every: 1, start_date: "2026-11-15", occurrence_date: "2026-11-15", card_name: null } as const;
   assert.equal(isSeriesBill({ purpose: "expense", recurrence: rec }), true);
   assert.equal(isSeriesBill({ purpose: "income", recurrence: rec }), false);
   assert.equal(isSeriesBill({ purpose: "expense", recurrence: null }), false);

@@ -5,7 +5,7 @@ import { Button } from "../button";
 import { Collapse } from "../ds/collapse";
 import { StatusChip } from "../ds/status-chip";
 import { BudgetReference } from "./budget-reference";
-import { BudgetSummary } from "./budget-summary";
+import { BudgetNums, BudgetSummary } from "./budget-summary";
 import { STATE_VIEW, type Money } from "./budget-view-model.ts";
 import type { OutflowRowModel } from "./outflow-model.ts";
 
@@ -31,33 +31,33 @@ export function OutflowRow(props: Props) {
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
   return (
-    <div className="outflow-item">
+    <div className="border-t border-border first:border-t-0">
       <button
         type="button"
-        className="outflow-row"
+        className="ui-reset-btn grid min-h-0 w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 rounded-none border-0 bg-transparent px-0 py-3 text-left text-ink hover:bg-transparent"
         aria-expanded={open}
         aria-controls={bodyId}
         onClick={onToggle}
       >
-        <span className="outflow-dot" style={{ background: row.color }} aria-hidden="true" />
-        <span className="outflow-name">
-          <strong>{row.name}</strong>
+        <span className="size-3 shrink-0 rounded-sm" style={{ background: row.color }} aria-hidden="true" />
+        <span className="flex min-w-0 flex-col items-start gap-1">
+          <strong className="text-sm font-medium">{row.name}</strong>
           {view ? (
             <StatusChip tone={view.tone} label={view.chip} />
           ) : (
-            <small>{row.categoryId ? "Sem teto" : "Saídas sem categoria"}</small>
+            <small className="text-xs text-muted">{row.categoryId ? "Sem teto" : "Saídas sem categoria"}</small>
           )}
         </span>
-        <span className="outflow-val">
-          <b>
+        <span className="flex flex-col items-end tabular-nums">
+          <b className="text-sm font-medium whitespace-nowrap">
             {fmt(row.committed)}
-            <span className="ds-collapse-arrow" aria-hidden="true">↓</span>
+            <span className="ds-collapse-arrow ml-1 text-muted" aria-hidden="true">↓</span>
           </b>
-          <small>{row.percent}%</small>
+          <small className="text-xs text-muted">{row.percent}%</small>
         </span>
       </button>
       <Collapse id={bodyId} open={open}>
-        <div className="outflow-body">
+        <div className="flex flex-col gap-3 pb-3">
           {seen && <OutflowBody {...props} />}
         </div>
       </Collapse>
@@ -72,10 +72,10 @@ function OutflowBody({ row, fmt, month, hidden, reader, onDetail, onForm }: Prop
     return (
       <>
         <BudgetSummary card={row.card} fmt={fmt} />
-        <div className="budget-actions">
-          <Button onClick={() => onDetail(id)}>Ver o que compõe</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => onDetail(id)}>Ver o que compõe</Button>
           {!reader && (
-            <Button variant="quiet" onClick={() => onForm(id)}>
+            <Button size="sm" variant="quiet" onClick={() => onForm(id)}>
               Alterar o teto
             </Button>
           )}
@@ -83,24 +83,22 @@ function OutflowBody({ row, fmt, month, hidden, reader, onDetail, onForm }: Prop
       </>
     );
   const nums = (
-    <div className="budget-nums">
-      <span>
-        Já gastou<b>{fmt(row.spent)}</b>
-      </span>
-      <span>
-        Ainda vai pagar<b>{fmt(row.open)}</b>
-      </span>
-    </div>
+    <BudgetNums
+      items={[
+        ["Já gastou", fmt(row.spent)],
+        ["Ainda vai pagar", fmt(row.open)],
+      ]}
+    />
   );
   if (!id)
     return (
       <>
         {nums}
-        <p className="fine">
+        <p className="ds-caption">
           Dê uma categoria a essas saídas em Movimentos para elas entrarem na
           conta certa.
         </p>
-        <div className="budget-actions">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={() => router.push("/movimentos")}>
             Ir para Movimentos
           </Button>
@@ -118,7 +116,7 @@ function OutflowBody({ row, fmt, month, hidden, reader, onDetail, onForm }: Prop
         onUse={(cents) => onForm(id, cents)}
       />
       {!reader && (
-        <div className="budget-actions">
+        <div className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={() => onForm(id)}>
             Definir um teto
           </Button>

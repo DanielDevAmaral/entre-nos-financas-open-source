@@ -38,7 +38,7 @@ export function FixedFromMovementDialog({
     >
       {pending ? (
         <FixedPendingNotice
-          description={origin.description}
+          description={origin.title}
           confirming={mode === "confirming"}
           onApprove={() => {
             onClose();

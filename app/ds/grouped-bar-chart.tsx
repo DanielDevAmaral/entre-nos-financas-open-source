@@ -1,5 +1,6 @@
 "use client";
 import { BarChart, XAxis, YAxis, Bar, CartesianGrid } from "recharts";
+import { useChartAnimation } from "./use-motion.ts";
 import { ChartFrame } from "./chart-frame";
 import { chartTooltip } from "./chart-tooltip";
 
@@ -12,9 +13,13 @@ type GroupedBarChartProps = {
   groups: Group[];
   series: Series[];
   height?: number;
+  /** Com isto, mostra o eixo Y com valores de referência (ex.: "R$ 20 mil"). */
+  yFmt?: (value: number) => string;
   /** Formata o valor no tooltip (toque/hover). */
   fmt?: (value: number) => string | number;
   aria?: string;
+  /** Anima entrada e troca de dados (respeita movimento reduzido). */
+  animate?: boolean;
   empty?: boolean;
   emptyText?: string;
 };
@@ -28,10 +33,13 @@ export function GroupedBarChart({
   series,
   height = 180,
   fmt = (v) => v,
+  yFmt,
   aria,
+  animate,
   empty,
   emptyText,
 }: GroupedBarChartProps) {
+  const motion = useChartAnimation(animate);
   const data = groups.map((g) => ({
     label: g.label,
     ...Object.fromEntries(g.values.map((v, i) => [`s${i}`, v])),
@@ -54,7 +62,18 @@ export function GroupedBarChart({
             tick={{ fontSize: 10, fill: t.label }}
             interval={0}
           />
-          <YAxis hide />
+          {yFmt ? (
+            <YAxis
+              width={40}
+              tickLine={false}
+              axisLine={false}
+              tickCount={4}
+              tick={{ fontSize: 10, fill: t.label }}
+              tickFormatter={(v: number) => yFmt(v)}
+            />
+          ) : (
+            <YAxis hide />
+          )}
           {chartTooltip(t, fmt)}
           {series.map((s, i) => (
             <Bar
@@ -63,7 +82,7 @@ export function GroupedBarChart({
               name={s.label}
               fill={s.color}
               radius={[3, 3, 0, 0]}
-              isAnimationActive={false}
+              {...motion}
             />
           ))}
         </BarChart>

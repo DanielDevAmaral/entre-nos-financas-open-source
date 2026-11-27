@@ -7,7 +7,7 @@ export function LegacyFixedLink() {
   const router = useRouter();
   return (
     <div>
-      <p className="fine">
+      <p className="ds-caption">
         Este item foi marcado como fixo à mão e não se repete sozinho.
       </p>
       <Button

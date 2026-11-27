@@ -9,7 +9,9 @@ export function UpcomingBlock({ model }: MonthBlockProps) {
   if (!model.show.upcoming) return null;
   return (
     <Panel title="Vem aí" meta="em aberto">
-      {model.upcomingRows.length > 0 ? (
+      {model.hidden ? (
+        <p className="ds-caption">Valores ocultos.</p>
+      ) : model.upcomingRows.length > 0 ? (
         <RowList rows={model.upcomingRows} />
       ) : (
         <p className="ds-caption">Nada em aberto neste mês.</p>

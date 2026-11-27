@@ -1,117 +1,47 @@
 /* Entrada única de CSS do app.
  *
- * Camadas: o CSS legado fica em `legacy` (menor prioridade). Tailwind v4
- * (`theme`, `base`, `components`, `utilities`) vence qualquer regra legada.
- * A ponte do daisyUI permanece temporariamente apenas para as telas que ainda
- * serão migradas nas fases 2–4; os primitivos do DS, o AppShell e a tela Mês
- * usam tokens `--ui-*` e utilitários Tailwind puros.
+ * Camadas: `theme` -> `base` -> `components` (ds-extra, future.css, controles
+ * nativos) -> `utilities` (utilitários Tailwind v4).
  */
-@layer legacy, theme, base, components, utilities;
-
-@import "./globals.css" layer(legacy);
-@import "./family.css" layer(legacy);
-@import "./ds/ds-extra.css" layer(legacy);
-@import "./future/future.css" layer(legacy);
+@layer theme, base, components, utilities;
 
 @import "tailwindcss/theme.css" layer(theme);
+@import "./ds/ds-extra.css" layer(components);
+@import "./future/future.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities);
 
 @source "../app";
 @source "../src";
 
-@plugin "daisyui" {
-  themes: false;
-}
-
-@plugin "daisyui/theme" {
-  name: "dark";
-  default: false;
-  prefersdark: true;
-  color-scheme: "dark";
-  --color-base-100: #181822;
-  --color-base-200: #111117;
-  --color-base-300: #2a2a3a;
-  --color-base-content: #f4f3f9;
-  --color-primary: #a988ff;
-  --color-primary-content: #16112b;
-  --color-secondary: #60a5fa;
-  --color-secondary-content: #0c192c;
-  --color-accent: #d6f786;
-  --color-accent-content: #1e260b;
-  --color-neutral: #222230;
-  --color-neutral-content: #f4f3f9;
-  --color-info: #38bdf8;
-  --color-info-content: #0c1f2e;
-  --color-success: #4ade80;
-  --color-success-content: #0c2415;
-  --color-warning: #fbbf24;
-  --color-warning-content: #291d06;
-  --color-error: #f87171;
-  --color-error-content: #2b0f11;
-  --radius-selector: 0.75rem;
-  --radius-field: 0.75rem;
-  --radius-box: 1rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 0;
-  --noise: 0;
-}
-
-@plugin "daisyui/theme" {
-  name: "emerald";
-  default: true;
-  prefersdark: false;
-  color-scheme: "light";
-  --color-base-100: #ffffff;
-  --color-base-200: #f6f6fa;
-  --color-base-300: #e4e3ee;
-  --color-base-content: #16151f;
-  --color-primary: #5844d8;
-  --color-primary-content: #ffffff;
-  --color-secondary: #1d4ed8;
-  --color-secondary-content: #ffffff;
-  --color-accent: #c7e86a;
-  --color-accent-content: #1e260b;
-  --color-neutral: #16151f;
-  --color-neutral-content: #ffffff;
-  --color-info: #0369a1;
-  --color-info-content: #ffffff;
-  --color-success: #15803d;
-  --color-success-content: #ffffff;
-  --color-warning: #b45309;
-  --color-warning-content: #ffffff;
-  --color-error: #dc2626;
-  --color-error-content: #ffffff;
-  --radius-selector: 0.75rem;
-  --radius-field: 0.75rem;
-  --radius-box: 1rem;
-  --size-selector: 0.25rem;
-  --size-field: 0.25rem;
-  --border: 1px;
-  --depth: 0;
-  --noise: 0;
-}
-
 /* ==========================================================================
  * Tokens do Design System (--ui-*) · Crisp Fintech Editorial
  * ========================================================================== */
 :root {
+  color-scheme: light;
+
   --ui-bg: #f6f6fa;
   --ui-surface: #ffffff;
   --ui-surface-2: #efeff5;
+  --ui-surface-3: #e4e3ee;
   --ui-border: #e4e3ee;
   --ui-border-strong: #cfcde0;
   --ui-ink: #16151f;
   --ui-muted: #5c5870;
   --ui-subtle: #78748c;
+  --ui-ink-2: var(--ui-muted);
+  --ui-ink-3: var(--ui-subtle);
 
   --ui-ok: #15803d;
   --ui-ok-bg: #e7f6ec;
+  --ui-success: var(--ui-ok);
+  --ui-success-soft: var(--ui-ok-bg);
   --ui-warn: #b45309;
   --ui-warn-bg: #fef3c7;
+  --ui-warning: var(--ui-warn);
+  --ui-warning-soft: var(--ui-warn-bg);
   --ui-danger: #dc2626;
   --ui-danger-bg: #fee2e2;
+  --ui-danger-soft: var(--ui-danger-bg);
   --ui-info: #0369a1;
   --ui-info-bg: #e0f2fe;
 
@@ -132,6 +62,23 @@
   --ui-hero-surface: rgba(255, 255, 255, 0.1);
   --ui-hero-surface-hover: rgba(255, 255, 255, 0.16);
   --ui-hero-divider: rgba(255, 255, 255, 0.16);
+
+  /* Categorias (matiz fixo) */
+  --family-on-category: #ffffff;
+  --family-cat-1: #1f9d6b;
+  --family-cat-2: #d84a86;
+  --family-cat-3: #d98a2e;
+  --family-cat-4: #2a90ac;
+  --family-cat-5: #8a7fcf;
+  --family-cat-6: #5844d8;
+  --family-cat-7: #c2523c;
+  --family-cat-8: #6f8f22;
+  --family-cat-9: #3a72c9;
+  --family-cat-10: #a3489a;
+  --family-cat-11: #a8841a;
+  --family-cat-12: #2f8a78;
+  --family-cat-cards: #4a4560;
+  --family-cat-none: #9a96a8;
 }
 
 :root[data-accent="esmeralda"] {
@@ -162,9 +109,12 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
+
   --ui-bg: #111117;
   --ui-surface: #181822;
   --ui-surface-2: #222230;
+  --ui-surface-3: #2a2a3a;
   --ui-border: #2a2a3a;
   --ui-border-strong: #3d3d54;
   --ui-ink: #f4f3f9;
@@ -193,6 +143,21 @@
   --ui-hero-fg: #f5f3ff;
   --ui-hero-muted: rgba(245, 243, 255, 0.76);
   --ui-hero-border: rgba(255, 255, 255, 0.12);
+
+  --family-cat-1: #4fcf97;
+  --family-cat-2: #f06ba3;
+  --family-cat-3: #f0a650;
+  --family-cat-4: #5fc3dc;
+  --family-cat-5: #b0a4d0;
+  --family-cat-6: #a988ff;
+  --family-cat-7: #ef7a63;
+  --family-cat-8: #a9c654;
+  --family-cat-9: #6aa5f0;
+  --family-cat-10: #d27ac8;
+  --family-cat-11: #e0bd4a;
+  --family-cat-12: #5fbfa9;
+  --family-cat-cards: #8c86a6;
+  --family-cat-none: #5d5970;
 }
 
 :root[data-theme="dark"][data-accent="esmeralda"] {
@@ -224,9 +189,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
     --ui-bg: #111117;
     --ui-surface: #181822;
     --ui-surface-2: #222230;
+    --ui-surface-3: #2a2a3a;
     --ui-border: #2a2a3a;
     --ui-border-strong: #3d3d54;
     --ui-ink: #f4f3f9;
@@ -255,6 +223,21 @@
     --ui-hero-fg: #f5f3ff;
     --ui-hero-muted: rgba(245, 243, 255, 0.76);
     --ui-hero-border: rgba(255, 255, 255, 0.12);
+
+    --family-cat-1: #4fcf97;
+    --family-cat-2: #f06ba3;
+    --family-cat-3: #f0a650;
+    --family-cat-4: #5fc3dc;
+    --family-cat-5: #b0a4d0;
+    --family-cat-6: #a988ff;
+    --family-cat-7: #ef7a63;
+    --family-cat-8: #a9c654;
+    --family-cat-9: #6aa5f0;
+    --family-cat-10: #d27ac8;
+    --family-cat-11: #e0bd4a;
+    --family-cat-12: #5fbfa9;
+    --family-cat-cards: #8c86a6;
+    --family-cat-none: #5d5970;
   }
   :root:not([data-theme="light"])[data-accent="esmeralda"] {
     --ui-accent: #34d399;
@@ -286,9 +269,12 @@
   --color-canvas: var(--ui-bg);
   --color-surface: var(--ui-surface);
   --color-surface-2: var(--ui-surface-2);
+  --color-surface-3: var(--ui-surface-3);
   --color-border: var(--ui-border);
   --color-border-strong: var(--ui-border-strong);
   --color-ink: var(--ui-ink);
+  --color-ink-2: var(--ui-muted);
+  --color-ink-3: var(--ui-subtle);
   --color-muted: var(--ui-muted);
   --color-subtle: var(--ui-subtle);
   --color-accent: var(--ui-accent);
@@ -300,36 +286,26 @@
   --color-on-lime: var(--ui-on-lime);
   --color-ok: var(--ui-ok);
   --color-ok-bg: var(--ui-ok-bg);
+  --color-success: var(--ui-ok);
+  --color-success-soft: var(--ui-ok-bg);
   --color-warn: var(--ui-warn);
   --color-warn-bg: var(--ui-warn-bg);
+  --color-warning: var(--ui-warn);
+  --color-warning-soft: var(--ui-warn-bg);
   --color-danger: var(--ui-danger);
   --color-danger-bg: var(--ui-danger-bg);
+  --color-danger-soft: var(--ui-danger-bg);
   --color-info: var(--ui-info);
   --color-info-bg: var(--ui-info-bg);
   --font-sans: var(--family-font-sans), system-ui, -apple-system, sans-serif;
+  --font-display: var(--family-font-sans), system-ui, -apple-system, sans-serif;
   --font-numeric: var(--family-font-numeric), var(--family-font-sans), system-ui, sans-serif;
 }
 
-/* Ponte: todos os tokens legados (--family-*, --color-primary, etc.) seguem --ui-*
- * para que telas ainda não migradas herdem a paleta limpa e o acento da pessoa. */
+/* Aliases `--family-*` consumidos por `ds-extra.css`, `future.css` e gráficos JS */
 :root,
 :root[data-theme],
 :root[data-accent] {
-  --color-base-100: var(--ui-surface);
-  --color-base-200: var(--ui-bg);
-  --color-base-300: var(--ui-border);
-  --color-base-content: var(--ui-ink);
-  --color-primary: var(--ui-accent);
-  --color-primary-content: var(--ui-on-accent);
-  --color-primary-ink: var(--ui-accent-ink);
-  --color-primary-tint: var(--ui-accent-soft);
-  --color-accent: var(--ui-lime);
-  --color-accent-content: var(--ui-on-lime);
-  --color-success: var(--ui-ok);
-  --color-warning: var(--ui-warn);
-  --color-error: var(--ui-danger);
-  --color-info: var(--ui-info);
-
   --family-accent: var(--ui-accent);
   --family-on-accent: var(--ui-on-accent);
   --family-accent-soft: var(--ui-accent-soft);
@@ -344,7 +320,7 @@
   --family-muted: var(--ui-muted);
   --family-line: var(--ui-border);
   --family-soft: var(--ui-surface-2);
-  --family-soft-strong: var(--ui-border);
+  --family-soft-strong: var(--ui-border-strong);
   --family-track: var(--ui-border);
   --family-track-2: var(--ui-border-strong);
 
@@ -360,42 +336,87 @@
   --family-chart-axis: var(--ui-border-strong);
   --family-chart-label: var(--ui-muted);
 
+  --family-hero-bg: var(--ui-accent-soft);
+  --family-hero-bg-gradient: var(--ui-hero-bg);
+  --family-hero-fg: var(--ui-hero-fg);
+  --family-hero-sub: var(--ui-hero-muted);
+  --family-hero-line: var(--ui-accent);
+
   --family-radius-sm: 10px;
   --family-radius-md: 14px;
   --family-radius-lg: 16px;
   --family-radius-xl: 20px;
+  --family-radius-pill: 999px;
 
-  --green: var(--ui-accent);
-  --green-deep: var(--ui-accent-hover);
-  --mint: var(--ui-accent-soft);
-  --lime: var(--ui-lime);
-  --ink: var(--ui-ink);
-  --muted: var(--ui-muted);
-  --line: var(--ui-border);
-  --paper: var(--ui-bg);
-  --white: var(--ui-surface);
-  --red: var(--ui-danger);
-  --radius: 16px;
+  --family-space-1: 4px;
+  --family-space-2: 8px;
+  --family-space-3: 12px;
+  --family-space-4: 14px;
+  --family-space-5: 18px;
+  --family-space-6: 22px;
+  --family-space-7: 28px;
 }
 
 .family-app,
 .family-login {
-  --family-soft: var(--ui-surface-2);
-  --family-soft-strong: var(--ui-border);
-  --family-line: var(--ui-border);
   background: var(--ui-bg);
   color: var(--ui-ink);
 }
 
 /* ==========================================================================
- * Base: tipografia unificada (DM Sans + Space Grotesk), piso de 12px, resets
+ * Base: reset mínimo (sem preflight destrutivo), tipografia e piso de 12px
  * ========================================================================== */
 @layer base {
+  *,
+  ::before,
+  ::after,
+  ::backdrop,
+  ::file-selector-button {
+    box-sizing: border-box;
+    border: 0 solid;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: var(--family-font-sans), system-ui, -apple-system, sans-serif;
+    background: var(--ui-bg);
+    color: var(--ui-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  select,
+  optgroup,
+  textarea,
+  ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+
+  button {
+    margin: 0;
+    padding: 0;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
+  a {
+    color: inherit;
+  }
+
   [hidden]:where(:not([hidden="until-found"])) {
     display: none !important;
   }
 
-  /* Elimina Georgia serif (legado) e Instrument Sans (Copiloto): DM Sans em tudo. */
   .family-app h1,
   .family-login h1 {
     font-family: var(--family-font-sans), system-ui, sans-serif;
@@ -406,126 +427,180 @@
     --family-font-sans: var(--family-font-sans), system-ui, sans-serif;
   }
 
-  /* Piso de 12px: neutraliza o 10px !important de globals.css (.fine) e nav */
-  .family-app .fine,
-  .family-login .fine {
-    font-size: 0.75rem !important;
-    line-height: 1.45;
-  }
-
   .family-app dd {
     margin-inline-start: 0;
   }
-  .family-app ::placeholder {
+  .family-app ::placeholder,
+  .family-login ::placeholder {
     color: var(--ui-subtle);
   }
 
-  /* Desfaz vazamentos de elemento do globals.css / family.css para componentes
-     do DS e classes Tailwind (.ui-*, .btn, .input, etc.). */
-  .family-app :is(.ui-btn, .ui-icon-btn, .ui-stepper-btn, .ui-seg-tab, .ui-nav-item, .ui-row-btn, .ui-reset-btn, .btn, .tab, .input, .select, .textarea, .menu li > *),
-  .family-app :is(select, textarea),
-  .family-app input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
-  .family-login :is(.btn, .input, .select, select, input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
-    min-height: auto;
+  .family-app .fine,
+  .family-login .fine {
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--ui-muted);
   }
 
-  .family-app :is(.ui-btn, .ui-icon-btn, .ui-stepper-btn, .ui-seg-tab, .ui-nav-item, .ui-row-btn, .ui-reset-btn) {
-    border-width: 0;
-    background-color: transparent;
-    padding: 0;
-    font-weight: inherit;
-    justify-content: initial;
-  }
-
-  .family-app .btn,
-  .family-login .btn {
-    padding-block: 0;
-  }
-  .family-app :is(.btn-circle, .btn-square) {
-    padding: 0;
-  }
-  .family-app :is(.input, .select, .textarea, select, textarea),
-  .family-app input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
-  .family-login :is(.input, .select, select, input) {
-    font-weight: 400;
-  }
-  .family-app :is(.input, .select, select),
-  .family-app input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]),
-  .family-login :is(.input, .select, select, input) {
-    padding-block: 0;
-  }
-  .family-app .input > input {
-    font-size: inherit;
-    font-weight: inherit;
-    min-height: 0;
-    background: transparent;
-    padding: 0;
-  }
-  .family-app .menu li > :is(button, a) {
-    justify-content: start;
-    text-align: start;
-    font-weight: 400;
-    border: 0;
-    background-color: transparent;
-  }
-  .family-app label.input {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.5rem;
-    color: var(--ui-ink);
-  }
-  .family-app label:not(.category-choice):has(> input[type="checkbox"], > input[type="radio"]) {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 0.5rem;
-    font-weight: 400;
-  }
   .family-app .ds-caption {
     margin: 0;
     font-size: 0.8125rem;
     line-height: 1.5;
     color: var(--ui-muted);
   }
+
+  .family-header-slot {
+    display: contents;
+  }
 }
 
 /* ==========================================================================
- * Ponte temporária de campos nativos para telas não migradas (fases 2–4)
+ * Controles nativos e formulários de diálogo (Tailwind v4 / --ui-*)
  * ========================================================================== */
 @layer components {
-  .family-app :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"], .input *, .ds-amount-field *)),
-  .family-login :where(input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
-    @apply input w-full;
+  .family-app :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"], .ds-chip-input, .ds-search-field, .ds-amount-field *)),
+  .family-login :where(input:not([type="checkbox"], [type="radio"], [type="hidden"])),
+  .family-app :where(select),
+  .family-login :where(select),
+  .family-app :where(textarea:not(.chat-composer textarea)) {
+    width: 100%;
+    min-height: 2.5rem;
+    border: 1px solid var(--ui-border);
+    border-radius: 0.75rem;
+    background: var(--ui-surface);
+    color: var(--ui-ink);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9375rem;
+    font-weight: 400;
+    line-height: 1.4;
+    transition:
+      border-color 150ms ease,
+      box-shadow 150ms ease;
   }
+
   .family-app :where(select),
   .family-login :where(select) {
-    @apply select w-full;
+    appearance: none;
   }
+
+  .family-app :where(.ds-select-sm) {
+    min-height: 2rem;
+    padding: 0.25rem 2rem 0.25rem 0.625rem;
+    font-size: 0.8125rem;
+  }
+
   .family-app :where(textarea:not(.chat-composer textarea)) {
-    @apply textarea w-full;
+    min-height: 5.5rem;
+    resize: vertical;
   }
-  .family-app .chat-composer textarea {
-    @apply textarea textarea-ghost border-0 bg-transparent shadow-none focus:outline-none;
+
+  .family-app :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"], .ds-chip-input, .ds-search-field, .ds-amount-field *), select, textarea:not(.chat-composer textarea)):hover:not(:disabled),
+  .family-login :where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select):hover:not(:disabled) {
+    border-color: var(--ui-border-strong);
   }
-  .family-app :where(input[type="checkbox"]:not([role="switch"])) {
-    @apply checkbox checkbox-sm min-h-0 max-w-none;
+
+  .family-app :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"], .ds-chip-input, .ds-search-field, .ds-amount-field *), select, textarea:not(.chat-composer textarea)):focus-visible,
+  .family-login :where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select):focus-visible {
+    outline: none;
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--ui-accent) 20%, transparent);
   }
+
+  .family-app :where(input, select, textarea):disabled,
+  .family-login :where(input, select):disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .family-app :where(input[type="checkbox"]:not([role="switch"]), input[type="radio"]:not(.sr-only)) {
+    accent-color: var(--ui-accent);
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
   .family-app :where(input[type="checkbox"][role="switch"]) {
-    @apply toggle toggle-sm min-h-0 max-w-none;
+    appearance: none;
+    position: relative;
+    width: 2.5rem;
+    height: 1.375rem;
+    border-radius: 999px;
+    background: var(--ui-border-strong);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 150ms ease;
   }
-  .family-app :where(input[type="radio"]:not(.category-choice > input)) {
-    @apply radio radio-sm min-h-0 max-w-none;
+  .family-app :where(input[type="checkbox"][role="switch"])::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(1.375rem - 4px);
+    height: calc(1.375rem - 4px);
+    border-radius: 999px;
+    background: var(--ui-surface);
+    box-shadow: 0 1px 2px rgba(16, 15, 28, 0.18);
+    transition: transform 150ms ease;
   }
+  .family-app :where(input[type="checkbox"][role="switch"]:checked) {
+    background: var(--ui-accent);
+  }
+  .family-app :where(input[type="checkbox"][role="switch"]:checked)::before {
+    transform: translateX(1.125rem);
+  }
+
   .family-app :where(input[type="range"]) {
-    @apply range range-sm;
+    accent-color: var(--ui-accent);
+    width: 100%;
+    cursor: pointer;
   }
-  .family-app :where(input[type="file"]) {
-    @apply file-input w-full;
+
+  .family-app :where(input[type="file"]:not(.hidden)) {
+    width: 100%;
+    border: 1px dashed var(--ui-border-strong);
+    border-radius: 0.75rem;
+    background: var(--ui-surface-2);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    cursor: pointer;
+  }
+
+  .family-dialog form {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+
+  .family-dialog label:not(.category-choice):not(:has(> input[type="checkbox"], > input[type="radio"])) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--ui-ink);
+  }
+
+  .family-app label:not(.category-choice):has(> input[type="checkbox"], > input[type="radio"]) {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 0.625rem;
+    font-size: 0.875rem;
+    font-weight: 400;
+    color: var(--ui-ink);
+  }
+
+  .family-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
   }
 }
 
 /* ==========================================================================
- * Layout adaptativo do AppShell + sobrescritas de largura legada
+ * Layout adaptativo do AppShell
  * ========================================================================== */
 .family-app .family-main {
   max-width: 1048px;
@@ -533,9 +608,38 @@
   margin: 0 auto;
   padding: 1.25rem 1rem calc(6.25rem + env(safe-area-inset-bottom));
 }
+.family-app.is-chat {
+  height: var(--chat-viewport-height, 100dvh);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.family-app.is-chat .family-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  padding: 0.5rem 1rem 0.5rem;
+}
+.family-chat-slot {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.family-chat-slot[hidden] {
+  display: none;
+}
+
 @media (min-width: 640px) {
   .family-app .family-main {
     padding: 1.5rem 1.5rem calc(6.5rem + env(safe-area-inset-bottom));
+  }
+  .family-app.is-chat .family-main {
+    padding: 0.75rem 1.5rem 0.5rem;
   }
 }
 @media (min-width: 1024px) {
@@ -551,7 +655,7 @@
   }
 }
 
-/* Foco acessível limpo (substitui outline #946d29 de family.css) */
+/* Foco acessível limpo */
 .family-app :focus-visible,
 .family-login :focus-visible {
   outline: 2px solid var(--ui-accent);
@@ -563,14 +667,15 @@
   :root:root {
     --size-field: 0.275rem;
   }
-  .family-app :is(.input, .select, .textarea),
-  .family-login :is(.input, .select) {
+  .family-app :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"]), select, textarea),
+  .family-login :where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select) {
+    min-height: 2.75rem;
     font-size: 1rem;
   }
 }
 
 /* ==========================================================================
- * Herói invertido (Branded Hero): garante contraste branco sobre o gradiente
+ * Herói invertido (Branded Hero)
  * ========================================================================== */
 .family-app .is-hero-inverted {
   background: var(--ui-hero-bg);
@@ -632,11 +737,11 @@
     border-color var(--ds-dur-fast) var(--ds-ease),
     box-shadow var(--ds-dur-fast) var(--ds-ease);
 }
-.family-app .ds-select.select-sm {
+.family-app .ds-select.ds-select-sm {
   padding-inline: 0.625rem 2rem;
 }
 @media (pointer: fine) {
-  .family-app .ds-select.select-sm {
+  .family-app .ds-select.ds-select-sm {
     font-size: 0.8125rem;
   }
 }
@@ -721,12 +826,15 @@
 /* Busca expansível */
 .family-app .ds-search {
   --ds-search-size: calc(var(--size-field, 0.25rem) * 10);
+  display: inline-flex;
+  align-items: center;
+  height: var(--ds-search-size);
   flex: 0 0 var(--ds-search-size);
   min-width: var(--ds-search-size);
   margin-inline-start: auto;
   gap: 0;
   padding-inline: calc((var(--ds-search-size) - 18px) / 2 - 1px);
-  border-color: transparent;
+  border: 1px solid transparent;
   border-radius: 999px;
   background-color: var(--ui-accent-soft);
   box-shadow: none;
@@ -769,7 +877,13 @@
 .family-app .ds-search .ds-search-field {
   flex: 0 0 0;
   width: 0;
+  min-width: 0;
   opacity: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: 0.9375rem;
+  color: var(--ui-ink);
   transition: opacity var(--ds-dur-fast) var(--ds-ease);
 }
 .family-app .ds-search[data-open] .ds-search-field {
@@ -845,7 +959,210 @@
 }
 
 /* Teclado aberto (iOS): o FamilyDialog sobe para o topo. */
-:root[data-chat-keyboard="open"] .modal:has(> .family-dialog) {
+:root[data-chat-keyboard="open"] .ui-dialog-backdrop:has(> .family-dialog) {
   align-items: start;
   padding-top: calc(env(safe-area-inset-top) + 12px);
+}
+
+/* MonthRail dentro de Panel sem .card-body */
+.family-app .ds-panel > .ds-panel-h + .ds-mrail > .ds-mrail-nav {
+  margin-top: -36px;
+}
+
+/* Judite: tipografia, fluxo de texto e animações */
+.family-app .chat-empty h2 {
+  font-family: var(--family-font-sans), system-ui, sans-serif;
+}
+.family-app .chat-disclaimer {
+  font-size: 0.75rem;
+}
+.family-app .chat-text {
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.family-app .chat-text p {
+  color: inherit;
+  margin: 0 0 0.45rem;
+}
+.family-app .chat-text p:last-child {
+  margin-bottom: 0;
+}
+
+@keyframes judite-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes chat-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes chat-appear {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.family-app .judite-avatar {
+  position: relative;
+}
+.family-app .judite-avatar.is-working::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  border-top-color: var(--ui-accent);
+  border-right-color: var(--ui-accent-ink);
+  pointer-events: none;
+}
+.family-app .chat-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.family-app .chat-dots > span {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .family-app .judite-avatar.is-working::after {
+    animation: judite-orbit 1.1s linear infinite;
+  }
+  .family-app .chat-dots > span {
+    animation: chat-dot 1.2s ease-in-out infinite;
+  }
+  .family-app .chat-dots > span:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+  .family-app .chat-dots > span:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+  .family-app .chat-message:last-of-type,
+  .family-app .chat-waiting {
+    animation: chat-appear 200ms var(--ds-ease) both;
+  }
+}
+
+/* Barra de rascunho no Copiloto desktop: sem bottom dock, desce para 1rem. */
+@media (min-width: 1024px) {
+  :root .family-app .fut-screen .ds-draftbar {
+    bottom: 1rem;
+  }
+}
+
+/* Guided tour (overlay nativo) */
+dialog.guided-tour {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  background: transparent;
+  overflow: hidden;
+  color: var(--ui-ink);
+}
+dialog.guided-tour:not([open]) {
+  display: none;
+}
+.guided-tour::backdrop {
+  background: transparent;
+}
+.guided-shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.guided-bubble {
+  position: absolute;
+  width: min(340px, calc(100vw - 32px));
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+  padding: 18px;
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 20px;
+  box-shadow: 0 16px 48px rgba(16, 15, 28, 0.28);
+}
+.guided-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.75rem;
+  color: var(--ui-muted);
+}
+.guided-bubble h2 {
+  font-size: 1.125rem;
+  line-height: 1.3;
+  margin: 8px 0 8px;
+  color: var(--ui-ink);
+}
+.guided-bubble p {
+  font-size: 0.875rem;
+  line-height: 1.55;
+  margin: 0 0 16px;
+  color: var(--ui-muted);
+}
+.guided-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* Home editor (reordenação de blocos em Nosso espaço / Início) */
+.is-editing .personal-home-block {
+  border: 2px dashed var(--ui-accent);
+  border-radius: 18px;
+  padding: 8px;
+  background: var(--ui-surface);
+  transition: box-shadow 150ms ease, opacity 150ms ease;
+}
+.is-editing .personal-home-block.is-dragging {
+  opacity: 0.65;
+  border-style: solid;
+}
+.home-card-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 8px;
+  min-width: 0;
+}
+.home-card-tools > div {
+  display: flex;
+  gap: 4px;
+  flex: none;
+}
+.family-app .home-drag-handle {
+  touch-action: none;
+  cursor: grab;
+  flex: 1;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.75rem;
+}
+.home-remove-card {
+  color: var(--ui-danger) !important;
 }

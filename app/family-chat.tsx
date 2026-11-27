@@ -1,7 +1,16 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Button } from "./button";
-import { Collapsible } from "./collapsible";
+import { Button } from "./ds/button.tsx";
+import { IconButton } from "./ds/icon-button.tsx";
+import { takeJuditeQuestion } from "./chat/handoff.ts";
+import {
+  JuditeAvatar,
+  JuditeInProgress,
+  JuditeWaiting,
+} from "./chat/judite-waiting.tsx";
+import { Panel } from "./ds/panel.tsx";
+import { Icon } from "./ds/icon.tsx";
+import { cx } from "./ds/shared.ts";
 import type { Currency } from "../src/domain/finance.ts";
 
 import type {
@@ -172,6 +181,13 @@ export function HelpPanel({
       if (sequence === selectSequence.current) setLoading(false);
     }
   }
+  // Pergunta pronta vinda de outra tela (ex.: "Conversar com a Judite" no Simular).
+  // Só depois de abrir a conversa: abrir limpa o rascunho.
+  useEffect(() => {
+    if (!active || loading) return;
+    const q = takeJuditeQuestion();
+    if (q) setDraft(q);
+  }, [active, loading]);
   useEffect(() => {
     const c = new AbortController();
     void fetch("/api/help/status", { cache: "no-store", signal: c.signal })
@@ -486,26 +502,41 @@ export function HelpPanel({
     }
   }
   return (
-    <section className="family-chat" aria-label="Conversa com Judite">
-      <header className="chat-toolbar">
-        <Button
-          className="chat-mode h-auto min-h-12 py-2"
+    <section className="family-chat flex min-h-0 flex-1 flex-col gap-3" aria-label="Conversa com Judite">
+      {/* Cabeçalho: quem é (avatar, nome, modo — abre as configurações) à
+          esquerda; ações da conversa, discretas, à direita. Sem caixas: a
+          conversa é o conteúdo, o topo só orienta. */}
+      <header className="chat-toolbar flex items-center gap-1.5 border-b border-border pb-2.5">
+        <button
+          type="button"
+          className="ui-reset-btn flex min-w-0 flex-1 items-center justify-start gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-surface-2"
           aria-expanded={settings}
           onClick={() => setSettings((s) => !s)}
         >
-          <span className="chat-spark" aria-hidden="true">
-            ✧
-          </span>
-          <span>
-            <strong>Judite</strong>
-            <small>
-              Histórico da família · {external ? "Com IA" : "Sem envio externo"}
+          <JuditeAvatar working={busy || pending} />
+          <span className="flex min-w-0 flex-col">
+            <strong className="text-[0.9375rem] leading-tight font-semibold text-ink">
+              Judite
+            </strong>
+            <small className="truncate text-[0.75rem] leading-tight text-ink-2">
+              {busy || pending
+                ? "Respondendo…"
+                : "Histórico da família · " +
+                  (external ? "Com IA" : "Sem envio externo")}
             </small>
           </span>
-          <span aria-hidden="true">⌄</span>
-        </Button>
-        <Button
-          className="chat-history-toggle"
+          <Icon
+            name="down"
+            size={14}
+            className={cx(
+              "shrink-0 text-ink-2 transition-transform duration-(--ds-dur)",
+              settings && "rotate-180",
+            )}
+          />
+        </button>
+        <button
+          type="button"
+          className="ui-reset-btn inline-flex min-h-8.5 shrink-0 items-center rounded-xl px-3 text-[0.8125rem] font-medium text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50 aria-expanded:bg-accent-soft aria-expanded:text-accent-ink"
           aria-label="Histórico de conversas"
           aria-expanded={historyOpen}
           disabled={busy || !!saving || hidden}
@@ -515,75 +546,87 @@ export function HelpPanel({
           }}
         >
           Histórico
-        </Button>
-        <Button
-          className="chat-new"
+        </button>
+        <IconButton
+          icon="plus"
+          label="Nova conversa"
           disabled={busy || !!saving || loading || hidden}
-          aria-label="Nova conversa"
-          title="Nova conversa"
           onClick={() => void newConversation()}
-        >
-          ＋
-        </Button>
+        />
       </header>
       {historyOpen && !hidden && (
-        <section className="chat-history rounded-box border border-base-300 bg-base-100" aria-label="Suas conversas salvas">
-          <div className="family-section">
-            <h2>Suas conversas</h2>
-            <Button
-              aria-label="Fechar histórico"
-              onClick={() => setHistoryOpen(false)}
-            >
-              ×
-            </Button>
-          </div>
-          <p>
-            Privadas para o seu acesso. Novas conversas não apagam as
-            anteriores.
-          </p>
-          {!conversations.length ? (
-            <p>A primeira conversa ficará salva aqui.</p>
-          ) : (
-            conversations.map((c) => (
+        <div role="region" aria-label="Suas conversas salvas">
+          <Panel title="Suas conversas">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-[0.875rem] text-ink-2">
+                Privadas para o seu acesso. Novas conversas não apagam as
+                anteriores.
+              </p>
+              <IconButton
+                icon="close"
+                label="Fechar histórico"
+                onClick={() => setHistoryOpen(false)}
+              />
+            </div>
+            {!conversations.length ? (
+              <p className="text-[0.875rem] text-ink-2">
+                A primeira conversa ficará salva aqui.
+              </p>
+            ) : (
+              <ul className="-mx-2 m-0 flex list-none flex-col gap-1 p-0">
+                {conversations.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      className="ui-reset-btn flex w-full flex-col items-start justify-start gap-0.5 rounded-xl px-3 py-2 text-left transition-colors hover:bg-accent-soft/60 disabled:opacity-50 aria-[current=true]:bg-accent-soft aria-[current=true]:text-accent-ink"
+                      aria-current={
+                        c.id === conversation?.id ? "true" : undefined
+                      }
+                      disabled={loading}
+                      onClick={() => void choose(c.id)}
+                    >
+                      <span className="w-full truncate text-[0.9375rem] leading-snug font-medium text-ink">
+                        {c.title}
+                      </span>
+                      <span className="text-[0.75rem] leading-snug text-ink-2 tabular-nums">
+                        {c.month} · {c.currency}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {hasMore && (
               <Button
-                key={c.id}
-                className="chat-history-item"
-                aria-current={c.id === conversation?.id ? "true" : undefined}
+                variant="quiet"
+                size="sm"
                 disabled={loading}
-                onClick={() => void choose(c.id)}
+                onClick={() =>
+                  void list(true).catch((e) => setError(e.message))
+                }
               >
-                <strong>{c.title}</strong>
-                <small>
-                  {c.month} · {c.currency}
-                </small>
+                Carregar mais conversas
               </Button>
-            ))
-          )}
-          {hasMore && (
-            <Button
-              disabled={loading}
-              onClick={() => void list(true).catch((e) => setError(e.message))}
-            >
-              Carregar mais conversas
-            </Button>
-          )}
-        </section>
+            )}
+          </Panel>
+        </div>
       )}
       {settings && !historyOpen && (
-        <div className="chat-settings">
-          <p>
+        <Panel title="Como a Judite funciona">
+          <p className="text-[0.875rem] leading-relaxed text-ink-2">
             Consulte todos os meses da família. Diga o período na pergunta para
             focar ou comparar meses. Para alterações, informe mês, valor e data.
           </p>
-          <p>
+          <p className="text-[0.875rem] leading-relaxed text-ink-2">
             Suas conversas ficam salvas no banco privado, vinculadas ao seu
             acesso. Você pode retomá-las em outro aparelho; a outra pessoa da
             família tem seu próprio histórico.
           </p>
           {ready && !reader ? (
-            <label className="family-consent">
+            <label className="m-0 flex cursor-pointer items-start gap-2.5 rounded-xl border border-border bg-surface-2 p-3 text-[0.8125rem] leading-relaxed text-ink">
               <input
                 type="checkbox"
+                className="mt-1 size-4 shrink-0 rounded border-border accent-accent"
                 checked={external}
                 disabled={busy}
                 onChange={(e) => setExternal(e.target.checked)}
@@ -597,25 +640,42 @@ export function HelpPanel({
               </span>
             </label>
           ) : (
-            <p>
+            <p className="text-[0.875rem] text-ink-2">
               {reader
                 ? "Seu acesso permite apenas consultas locais."
                 : "A IA externa ainda não está configurada. As consultas locais continuam disponíveis."}
             </p>
           )}
-          <Button onClick={() => setSettings(false)}>Pronto</Button>
-        </div>
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              variant="quiet"
+              onClick={() => setSettings(false)}
+            >
+              Pronto
+            </Button>
+          </div>
+        </Panel>
       )}
       {hidden ? (
-        <div className="chat-empty">
-          <span aria-hidden="true">◌</span>
-          <h2>Conversa protegida</h2>
-          <p>Mostre os valores no topo para continuar.</p>
+        <div className="chat-empty flex flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+          <span
+            className="flex size-14 items-center justify-center rounded-2xl bg-surface-2 text-ink-2"
+            aria-hidden="true"
+          >
+            <Icon name="eye" size={24} />
+          </span>
+          <h2 className="font-display text-xl font-medium tracking-tight text-ink">
+            Conversa protegida
+          </h2>
+          <p className="max-w-sm text-[0.9375rem] text-ink-2">
+            Mostre os valores no topo para continuar.
+          </p>
         </div>
       ) : (
         <>
           <div
-            className="chat-log"
+            className="chat-log flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pr-1"
             ref={log}
             role="log"
             aria-label="Mensagens"
@@ -632,31 +692,49 @@ export function HelpPanel({
             }}
           >
             {hasOlder && (
-              <Button
-                className="chat-older"
-                disabled={loading}
-                onClick={() => void older()}
-              >
-                Carregar mensagens anteriores
-              </Button>
+              <div className="flex justify-center py-1">
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  disabled={loading}
+                  onClick={() => void older()}
+                >
+                  Carregar mensagens anteriores
+                </Button>
+              </div>
             )}
             {loading && (
-              <p className="chat-loading alert alert-soft alert-info" role="status">
+              <p className="flex items-center justify-center gap-2 py-4 text-[0.875rem] text-ink-2" role="status">
+                <span className="chat-dots text-accent-ink" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </span>
                 Carregando conversa…
               </p>
             )}
             {!messages.length && !loading && (
-              <div className="chat-empty">
-                <span className="chat-emblem" aria-hidden="true">
-                  ✧
+              <div className="chat-empty mx-auto flex max-w-lg flex-1 flex-col items-center justify-center gap-4 px-2 py-8 text-center">
+                <span
+                  className="flex size-14 items-center justify-center rounded-2xl bg-accent-soft text-accent-ink"
+                  aria-hidden="true"
+                >
+                  <Icon name="sparkle" size={26} />
                 </span>
-                <h2>O que vamos cuidar hoje?</h2>
-                <p>
-                  Entenda o mês, planeje uma conta ou registre um gasto. Eu
-                  preparo, vocês conferem.
-                </p>
-                <div className="chat-suggestions">
+                <div className="flex flex-col gap-1.5">
+                  <h2 className="font-display text-[1.375rem] leading-tight font-medium tracking-tight text-ink">
+                    O que vamos cuidar hoje?
+                  </h2>
+                  <p className="text-[0.9375rem] leading-relaxed text-ink-2">
+                    Entenda o mês, planeje uma conta ou registre um gasto. Eu
+                    preparo, vocês conferem.
+                  </p>
+                </div>
+                <div className="flex w-full flex-col gap-2">
                   {[
+                    ...(external
+                      ? ["Analise nossas finanças e me diga onde melhorar"]
+                      : []),
                     "O que falta pagar neste mês?",
                     "Quanto sobra no planejamento?",
                     ...(external
@@ -666,15 +744,32 @@ export function HelpPanel({
                         ]
                       : ["Como estão nossos investimentos?"]),
                   ].map((q) => (
-                    <Button key={q} disabled={busy} onClick={() => void ask(q)}>
-                      {q}
-                      <span aria-hidden="true">↗</span>
-                    </Button>
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void ask(q)}
+                      className="ui-reset-btn flex w-full items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-3 text-left text-[0.9375rem] font-medium text-ink transition-colors hover:border-border-strong hover:bg-surface-2 disabled:opacity-50"
+                    >
+                      <span>{q}</span>
+                      <Icon
+                        name="right"
+                        size={16}
+                        className="shrink-0 text-ink-2"
+                      />
+                    </button>
                   ))}
                 </div>
+                {external && (
+                  <p className="text-[0.8125rem] leading-relaxed text-ink-2">
+                    Para uma análise completa, peça com palavras como
+                    “analise”, “o que poderia fazer diferente”, “onde dá para
+                    economizar” ou “o que está pesando nas finanças”.
+                  </p>
+                )}
                 {!external && ready && !reader && (
                   <Button
-                    className="chat-enable"
+                    variant="primary"
                     onClick={() => setSettings(true)}
                   >
                     Ativar conversa com IA
@@ -684,143 +779,220 @@ export function HelpPanel({
             )}
             {messages.map((m) => (
               <article
-                className={`chat-message chat-${m.role} chat ${m.role === "user" ? "chat-end" : "chat-start"}`}
+                className={cx(
+                  "chat-message flex gap-2.5",
+                  m.role === "user" ? "justify-end" : "items-start justify-start",
+                )}
                 key={m.id}
                 aria-label={m.role === "user" ? "Você" : "Judite"}
               >
                 {m.role === "assistant" && (
-                  <span className="chat-avatar chat-image avatar" aria-hidden="true">
-                    ✧
-                  </span>
+                  // Mesmo avatar do cabeçalho; no topo da mensagem, não no pé.
+                  <JuditeAvatar
+                    size="sm"
+                    working={m.pending}
+                    className="mt-0.5"
+                  />
                 )}
-                <div className={`chat-message-body chat-bubble ${m.role === "user" ? "chat-bubble-primary" : "bg-base-200 text-base-content"}`}>
-                  <MessageText text={m.text} />
+                <div
+                  className={cx(
+                    "min-w-0 text-[0.9375rem] leading-relaxed shadow-xs [overflow-wrap:anywhere]",
+                    m.role === "user"
+                      ? "max-w-[85%] rounded-2xl rounded-br-md bg-accent px-4 py-2.5 text-white sm:max-w-[75%]"
+                      : "max-w-[88%] rounded-2xl rounded-tl-md border border-border bg-surface px-4 py-3 text-ink sm:max-w-[80%]",
+                  )}
+                >
+                  {m.pending ? (
+                    <JuditeInProgress />
+                  ) : m.error ? (
+                    <div className="flex items-start gap-2">
+                      <Icon
+                        name="alert"
+                        size={16}
+                        className="mt-1 shrink-0 text-danger"
+                      />
+                      <MessageText text={m.text} />
+                    </div>
+                  ) : (
+                    <MessageText text={m.text} />
+                  )}
+                  {m.contas && (
+                    <details className="group mt-2.5 text-[0.75rem] text-ink-2">
+                      <summary className="inline-flex min-h-0 cursor-pointer list-none items-center gap-1 rounded py-1 hover:text-ink [&::-webkit-details-marker]:hidden">
+                        Ver as contas
+                        <Icon
+                          name="down"
+                          size={12}
+                          className="transition-transform duration-(--ds-dur) group-open:rotate-180"
+                        />
+                      </summary>
+                      <p className="m-0 mt-1 whitespace-pre-line leading-relaxed text-inherit">
+                        {m.contas}
+                      </p>
+                    </details>
+                  )}
                   {m.action && (
-                    <section
-                      className="chat-action rounded-box border border-base-300 bg-base-100 text-base-content"
+                    <div
+                      role="region"
                       aria-label="Prévia da alteração"
+                      className="mt-3"
                     >
-                      <small>
-                        {m.action.status === "confirmed"
-                          ? "✓ SALVO"
-                          : m.action.status === "cancelled"
-                            ? "CANCELADO"
-                            : m.action.status === "expired"
-                              ? "PRÉVIA EXPIRADA"
-                              : "PRÉVIA · AINDA NÃO SALVO"}
-                      </small>
-                      <h3>{m.action.title}</h3>
-                      <ul>
-                        {m.action.details.map((d, i) => (
-                          <li key={i}>{d}</li>
-                        ))}
-                      </ul>
-                      {m.action.status === "pending" && (
-                        <>
-                          <p className="fine">
-                            Válida por 30 minutos. Confira valores, contas e
-                            datas.
-                          </p>
-                          <div className="chat-action-buttons">
-                            <Button
-                              variant="primary"
-                              disabled={
-                                !!saving ||
-                                busy ||
-                                reader ||
-                                referenceOnly ||
-                                loading
-                              }
-                              onClick={() =>
-                                void resolve(m.action!.id, "confirm")
-                              }
+                      <Panel
+                        title={m.action.title}
+                        meta={
+                          m.action.status === "confirmed"
+                            ? "✓ SALVO"
+                            : m.action.status === "cancelled"
+                              ? "CANCELADO"
+                              : m.action.status === "expired"
+                                ? "PRÉVIA EXPIRADA"
+                                : "PRÉVIA · AINDA NÃO SALVO"
+                        }
+                      >
+                        <ul className="m-0 flex list-none flex-col divide-y divide-border p-0 text-[0.875rem]">
+                          {m.action.details.map((d, i) => (
+                            <li
+                              key={i}
+                              className="py-2 leading-snug text-ink [overflow-wrap:anywhere]"
                             >
-                              {saving === m.action.id
-                                ? "Processando…"
-                                : "Confirmar e salvar"}
-                            </Button>
-                            <Button
-                              disabled={
-                                !!saving ||
-                                busy ||
-                                reader ||
-                                referenceOnly ||
-                                loading
-                              }
-                              onClick={() =>
-                                void resolve(m.action!.id, "cancel")
-                              }
-                            >
-                              Cancelar
-                            </Button>
-                          </div>
-                        </>
+                              {d}
+                            </li>
+                          ))}
+                        </ul>
+                        {m.action.status === "pending" && (
+                          <>
+                            <p className="text-[0.8125rem] text-ink-2">
+                              Válida por 30 minutos. Confira valores, contas e
+                              datas.
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                disabled={
+                                  !!saving ||
+                                  busy ||
+                                  reader ||
+                                  referenceOnly ||
+                                  loading
+                                }
+                                onClick={() =>
+                                  void resolve(m.action!.id, "confirm")
+                                }
+                              >
+                                {saving === m.action.id
+                                  ? "Processando…"
+                                  : "Confirmar e salvar"}
+                              </Button>
+                              <Button
+                                variant="quiet"
+                                size="sm"
+                                disabled={
+                                  !!saving ||
+                                  busy ||
+                                  reader ||
+                                  referenceOnly ||
+                                  loading
+                                }
+                                onClick={() =>
+                                  void resolve(m.action!.id, "cancel")
+                                }
+                              >
+                                Cancelar
+                              </Button>
+                            </div>
+                          </>
+                        )}
+                      </Panel>
+                    </div>
+                  )}
+                  {m.origem && (
+                    <p
+                      className={cx(
+                        "mt-2 text-[0.75rem]",
+                        m.role === "user" ? "text-white/80" : "text-ink-2",
                       )}
-                    </section>
+                    >
+                      {m.origem.externo
+                        ? m.origem.modelo
+                          ? `Com IA · ${m.origem.modelo}`
+                          : "Com IA"
+                        : "Sem envio externo"}
+                    </p>
                   )}
                   {m.source && (
-                    <Collapsible
-                      className="chat-sources"
-                      summary="Fontes e limites da resposta"
-                    >
-                      <p>{m.source}</p>
-                      <p>{m.coverage}</p>
-                    </Collapsible>
+                    <details className="group mt-2 text-[0.75rem] text-ink-2">
+                      <summary className="inline-flex min-h-0 cursor-pointer list-none items-center gap-1 rounded py-1 hover:text-ink [&::-webkit-details-marker]:hidden">
+                        Fontes e limites da resposta
+                        <Icon
+                          name="down"
+                          size={12}
+                          className="transition-transform duration-(--ds-dur) group-open:rotate-180"
+                        />
+                      </summary>
+                      <div className="mt-1 flex flex-col gap-1 leading-relaxed">
+                        <p className="m-0 text-inherit">{m.source}</p>
+                        <p className="m-0 text-inherit">{m.coverage}</p>
+                      </div>
+                    </details>
                   )}
                 </div>
               </article>
             ))}
-            {busy && (
-              <div className="chat-thinking alert alert-soft alert-info" role="status">
-                <span aria-hidden="true">✧</span> Pensando no seu pedido…
-              </div>
-            )}
+            {busy && <JuditeWaiting onStop={stop} />}
           </div>
-          <div className="chat-compose-wrap">
+          <div className="chat-compose-wrap flex shrink-0 flex-col gap-2 pt-1">
             {referenceOnly && (
-              <p className="family-footnote">
-                Esta conversa em {conversation?.currency} fica como referência.{" "}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-3.5 py-2 text-[0.875rem] text-ink-2">
+                <span>
+                  Esta conversa em {conversation?.currency} fica como referência.
+                </span>
                 <Button
+                  variant="quiet"
+                  size="sm"
                   disabled={loading}
                   onClick={() => void newConversation()}
                 >
                   Conversar em reais
                 </Button>
-              </p>
+              </div>
             )}
             {error && (
-              <p className="family-error alert alert-soft alert-error" role="alert">
-                {error}{" "}
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/25 bg-danger-soft px-3.5 py-2.5 text-[0.875rem] text-danger"
+                role="alert"
+              >
+                <span>{error}</span>
                 {conversation && (
                   <Button
-                    type="button"
+                    variant="quiet"
+                    size="sm"
                     disabled={busy || loading}
                     onClick={() => void choose(conversation.id)}
                   >
                     Atualizar conversa
                   </Button>
                 )}
-              </p>
+              </div>
             )}
+            {/* Compositor: uma pílula só. Anexar (discreto) · texto que cresce
+                com o conteúdo (1 a ~6 linhas) · enviar (primário). Botões no
+                pé (items-end): com várias linhas, ficam junto da última. */}
             <form
-              className="chat-composer"
+              className="chat-composer m-0 flex items-end gap-1.5 rounded-[1.375rem] border border-border bg-surface p-1.5 shadow-xs transition-[border-color,box-shadow] duration-(--ds-dur-fast) focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20"
               onSubmit={(e) => {
                 e.preventDefault();
                 void ask(draft);
               }}
             >
-              <Button
-                type="button"
-                className="chat-attach"
-                aria-label="Abrir formulário de movimento"
-                title="Registrar pelo formulário"
+              <IconButton
+                icon="plus"
+                label="Abrir formulário de movimento"
                 disabled={
                   reader || referenceOnly || !!saving || busy || loading
                 }
                 onClick={record}
-              >
-                ＋
-              </Button>
+              />
               <label className="sr-only" htmlFor="chat-draft">
                 Mensagem para Judite
               </label>
@@ -831,7 +1003,8 @@ export function HelpPanel({
                 enterKeyHint="enter"
                 disabled={loading || referenceOnly}
                 ref={input}
-                rows={2}
+                rows={1}
+                className="min-h-10 max-h-36 flex-1 resize-none border-0 bg-transparent px-1.5 py-2 text-base leading-6 text-ink placeholder:text-ink-3 focus:outline-none [@media(pointer:fine)]:text-[0.9375rem] [field-sizing:content]"
                 maxLength={600}
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -843,18 +1016,22 @@ export function HelpPanel({
                 }
               />
               {busy ? (
-                <Button
+                <button
                   type="button"
-                  className="chat-send"
+                  className="ui-reset-btn grid size-10 shrink-0 place-items-center rounded-full bg-ink text-surface transition-opacity hover:opacity-90"
                   onClick={stop}
-                  aria-label="Parar resposta"
+                  aria-label="Parar a espera"
+                  title="Parar a espera"
                 >
-                  ■
-                </Button>
+                  <span
+                    className="size-3 rounded-[3px] bg-current"
+                    aria-hidden="true"
+                  />
+                </button>
               ) : (
-                <Button
+                <button
                   type="submit"
-                  className="chat-send"
+                  className="ui-reset-btn grid size-10 shrink-0 place-items-center rounded-full bg-accent text-white transition-all hover:brightness-95 disabled:bg-surface-3 disabled:text-ink-3"
                   disabled={
                     draft.trim().length < 3 ||
                     !!saving ||
@@ -864,11 +1041,11 @@ export function HelpPanel({
                   }
                   aria-label="Enviar mensagem"
                 >
-                  ↑
-                </Button>
+                  <Icon name="up" size={18} />
+                </button>
               )}
             </form>
-            <p className="chat-disclaimer">
+            <p className="chat-disclaimer m-0 mt-1 px-2 text-center text-[0.75rem] leading-snug text-ink-2">
               {external
                 ? "A IA pode errar. Alterações só são salvas ao confirmar."
                 : "Ajuda local para consultas. Ative a IA acima para pedir registros e edições."}

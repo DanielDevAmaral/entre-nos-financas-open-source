@@ -1,4 +1,5 @@
 import {
+  contributionMonths,
   monthLong,
   monthShort,
   neededMonthly,
@@ -12,7 +13,7 @@ import {
 } from "../../src/domain/future-months.ts";
 import { formatCents, formatReais, formatSignedReais, toReais, maskMoney } from "../lib/cents.ts";
 import type { BarLayer, CalcLine, DiffRow, Lane, RailItem } from "../ds/types.ts";
-import { cardLayerColor, categoryLayerColor, goalColor } from "./colors.ts";
+import { cardLayerColor, categoryLayerColor, goalColor, outrasLayerColor } from "./colors.ts";
 
 // Modelos de visualização do Futuro: toda a conta que os componentes precisam,
 // pura e testada. Os componentes só chamam estas funções e desenham.
@@ -125,6 +126,7 @@ export function monthCalc(
 }
 
 const MAX_CATEGORY_LAYERS = 6;
+const VAGUE_CATEGORIES = new Set(["Sem categoria", "Outras despesas"]);
 
 /** Camadas e valores do gráfico da fatura, somando todos os cartões. */
 export function cardBars(
@@ -138,25 +140,34 @@ export function cardBars(
   layers: BarLayer[];
   values: number[][];
   footnotes: (string | null)[];
+  /** Texto de apoio por coluna/camada: rótulo e valor exato. */
+  tooltips: (string | null)[][];
+  /** Legenda: uma linha por categoria nomeada, mais uma só pra "Demais categorias" (que no gráfico vem partida em várias camadas, uma por categoria real, sem aparecer aqui uma a uma). */
+  legend: BarLayer[];
 } {
   const rows = result.rows.slice(0, months);
   // Parcelas e recorrentes agrupados pela categoria da compra (as maiores com
-  // nome, o resto em "Outras categorias"). A compra simulada fica numa camada
-  // só dela, por cima, e a estimativa e o valor do banco seguem como estão.
+  // nome, o resto em "Demais categorias"). Categoria vaga ("Sem categoria",
+  // "Outras despesas") não ganha camada própria: vai direto para "Demais".
+  // A compra simulada fica numa camada só dela, por cima, e a estimativa e o
+  // valor do banco seguem como estão.
   type Kind = "categoria" | "simulada" | "estimado" | "fatura";
   const categoryOfPart = (p: CardPart) => p.category ?? "Sem categoria";
   const simulated = (p: CardPart) => p.key.startsWith("sim:");
   const categoryTotals = new Map<string, bigint>();
+  const categorized = (p: CardPart) =>
+    (p.kind === "parcela" || p.kind === "recorrente" || (p.kind === "estimado" && p.category !== undefined)) && !simulated(p) && p.cents > 0n;
   for (const row of rows)
     for (const c of row.cardParts)
       for (const p of c.parts)
-        if ((p.kind === "parcela" || p.kind === "recorrente") && !simulated(p) && p.cents > 0n)
+        if (categorized(p))
           categoryTotals.set(categoryOfPart(p), (categoryTotals.get(categoryOfPart(p)) ?? 0n) + p.cents);
-  const byTotal = [...categoryTotals.entries()].sort((a, b) =>
+  const byTotal = [...categoryTotals.entries()].filter(([name]) => !VAGUE_CATEGORIES.has(name)).sort((a, b) =>
     a[1] === b[1] ? a[0].localeCompare(b[0]) : a[1] > b[1] ? -1 : 1,
   );
+  const vague = [...categoryTotals.keys()].some((name) => VAGUE_CATEGORIES.has(name));
   const named = new Set(
-    (byTotal.length <= MAX_CATEGORY_LAYERS ? byTotal : byTotal.slice(0, MAX_CATEGORY_LAYERS - 1)).map(([k]) => k),
+    (byTotal.length + (vague ? 1 : 0) <= MAX_CATEGORY_LAYERS ? byTotal : byTotal.slice(0, MAX_CATEGORY_LAYERS - 1)).map(([k]) => k),
   );
   const layerKeys: string[] = [];
   const labels = new Map<string, string>();
@@ -168,19 +179,24 @@ export function cardBars(
       layerKeys.push(key);
     }
   };
+  // "Demais categorias" quebra em uma camada por categoria real (pra poder
+  // ver/tocar cada uma na própria barra), mas todas elas viram UMA linha só
+  // na legenda — ver `legend` mais abaixo.
+  const OUTRAS_PREFIX = "cat:outras:";
   const layerOf = (p: CardPart) => {
     if (simulated(p)) {
       note(`sim:${p.key}`, p.label, "simulada");
       return `sim:${p.key}`;
     }
-    if (p.kind === "parcela" || p.kind === "recorrente") {
+    if (categorized(p)) {
       const name = categoryOfPart(p);
-      const key = named.has(name) ? `cat:${name}` : "cat:outras";
-      note(key, named.has(name) ? name : "Outras categorias", "categoria");
+      const key = named.has(name) ? `cat:${name}` : `${OUTRAS_PREFIX}${name}`;
+      note(key, name, "categoria");
       return key;
     }
-    note(p.kind, p.kind === "estimado" ? "Outras compras" : "Valor informado pelo banco", p.kind);
-    return p.kind;
+    const kind = p.kind as "estimado" | "fatura";
+    note(kind, kind === "estimado" ? "Outras compras, fatura em aberto" : "Na fatura, sem detalhe (banco)", kind);
+    return kind;
   };
   const cents = rows.map(() => new Map<string, bigint>());
   rows.forEach((row, i) => {
@@ -203,14 +219,24 @@ export function cardBars(
       }
     }
   });
-  // De baixo para cima: categorias (maior primeiro, "Outras" por último),
-  // estimativa, valor do banco e a compra simulada no topo.
+  // De baixo para cima: categorias (maior primeiro; dentro de "Demais", suas
+  // categorias reais também maior primeiro, por último), estimativa, valor
+  // do banco e a compra simulada no topo.
+  const outrasByTotal = [...categoryTotals.entries()].filter(([name]) => !named.has(name)).sort((a, b) =>
+    a[1] === b[1] ? a[0].localeCompare(b[0]) : a[1] > b[1] ? -1 : 1,
+  );
+  const outrasRank = new Map(outrasByTotal.map(([name], i) => [name, i]));
   const order = { categoria: 0, estimado: 1, fatura: 2, simulada: 3 } as const;
-  const rank = (k: string) => (k === "cat:outras" ? byTotal.length : byTotal.findIndex(([name]) => `cat:${name}` === k));
+  const rank = (k: string) =>
+    k.startsWith(OUTRAS_PREFIX) ? byTotal.length + outrasRank.get(k.slice(OUTRAS_PREFIX.length))! : byTotal.findIndex(([name]) => `cat:${name}` === k);
   const sorted = [...layerKeys].sort(
     (a, b) => order[kinds.get(a)!] - order[kinds.get(b)!] || rank(a) - rank(b),
   );
+  // Cor de cada categoria dentro de "Demais" vem de um degradê próprio
+  // (outrasLayerColor), não da paleta de categoria nomeada — senão uma delas
+  // repetiria a cor de uma categoria de verdade em outro lugar da mesma barra.
   let categoryIndex = 0;
+  let outrasIndex = 0;
   const layers: BarLayer[] = sorted.map((k) => {
     const kind = kinds.get(k)!;
     return {
@@ -218,8 +244,8 @@ export function cardBars(
       label: labels.get(k)!,
       color:
         kind === "categoria"
-          ? k === "cat:outras"
-            ? cardLayerColor("recorrente")
+          ? k.startsWith(OUTRAS_PREFIX)
+            ? outrasLayerColor(outrasIndex++)
             : categoryLayerColor(categoryIndex++)
           : kind === "simulada"
             ? cardLayerColor("pontual")
@@ -227,6 +253,17 @@ export function cardBars(
       ...(kind === "estimado" ? { estimate: true } : {}),
     };
   });
+  // Legenda: uma linha por categoria nomeada, e UMA SÓ pra todas as camadas
+  // "Demais categorias" (a quebra por categoria real e seu degradê de cor
+  // ficam só nas barras/tooltip) — o selo da legenda usa a cor base do grupo.
+  const legendSeen = new Set<string>();
+  const legend: BarLayer[] = [];
+  for (const l of layers) {
+    const key = l.key.startsWith(OUTRAS_PREFIX) ? "cat:outras" : l.key;
+    if (legendSeen.has(key)) continue;
+    legendSeen.add(key);
+    legend.push(key === "cat:outras" ? { key, label: "Demais categorias", color: cardLayerColor("recorrente") } : l);
+  }
   const values = rows.map((_, i) => sorted.map((k) => toReais(cents[i].get(k) ?? 0n)));
   // Cada camada arredonda sozinha; a diferença vai para a maior, para o topo
   // da barra bater com a fatura em reais (R$ 8.535, não R$ 8.536).
@@ -238,6 +275,15 @@ export function cardBars(
       col[big] += diff;
     }
   });
+  // Tooltip por coluna/camada: rótulo e valor exato (em centavos, sem o
+  // arredondamento da barra) — cada categoria de "Demais" já é sua própria
+  // camada, então o tooltip de qualquer uma delas é só isso, igual às outras.
+  const tooltips = rows.map((_, i) =>
+    sorted.map((k) => {
+      const total = cents[i].get(k);
+      return total ? `${labels.get(k)!}: ${formatCents(total, hidden)}` : null;
+    }),
+  );
   // Mês seguinte ao fim de parcelas: quanto a fatura cai.
   const footnotes = rows.map((_, i) => {
     if (i === 0) return null;
@@ -254,6 +300,8 @@ export function cardBars(
     layers,
     values,
     footnotes,
+    tooltips,
+    legend,
   };
 }
 
@@ -447,8 +495,6 @@ export function minFree(result: FutureResult, months: number): bigint {
 
 // ------------------------------------------------------------------ aporte, decisões e rascunho (T29)
 
-const monthsBetween = (a: string, b: string) =>
-  Number(b.slice(0, 4)) * 12 + Number(b.slice(5, 7)) - (Number(a.slice(0, 4)) * 12 + Number(a.slice(5, 7)));
 
 /** Aporte mensal vigente de um objetivo no mês `month` (0n se não há). Exportado para os componentes. */
 export const plannedMonthly = plannedAt;
@@ -471,7 +517,8 @@ export function neededForDeadline(
   goal: { target: bigint; saved: bigint; deadlineMonth: string | null },
 ): bigint | null {
   if (!goal.deadlineMonth) return null;
-  const n = monthsBetween(startMonth, goal.deadlineMonth) + 1;
+  // Mesma regra do motor: o mês corrente não conta (contributionMonths).
+  const n = contributionMonths(startMonth, goal.deadlineMonth);
   if (n <= 0) return null;
   const need = neededMonthly(goal.target, goal.saved, n);
   return need > 0n ? need : null;

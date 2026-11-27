@@ -1,4 +1,5 @@
 import { dateOnly } from "./finance.ts";
+import { diffDays } from "./day.ts";
 import type { Day } from "./projection.ts";
 import type { ReconciledFlow } from "./projection-reconcile-shared.ts";
 import {
@@ -72,8 +73,24 @@ export function reconcile(input: ReconcileInput): ReconciledFlow[] {
     ),
   );
 
-  for (const item of input.scheduled)
+  // Débito automático da fatura agendado na conta corrente: é o pagamento da
+  // própria fatura, não uma saída a mais. Casa por valor exato e até 3 dias do
+  // vencimento; cada fatura absorve um agendamento só.
+  const billFlows = flows.filter((f) => f.key.startsWith("bill:") && !f.key.includes(":sched:"));
+  const absorbed = new Set<string>();
+  for (const item of input.scheduled) {
+    const bill = billFlows.find(
+      (f) =>
+        !absorbed.has(f.key) &&
+        f.cons.cents === item.cents &&
+        Math.abs(diffDays(f.cons.date, dateOnly(item.date))) <= 3,
+    );
+    if (bill) {
+      absorbed.add(bill.key);
+      continue;
+    }
     flows.push(...reconcileScheduled(item, today));
+  }
 
   for (const item of input.receipts)
     flows.push(...reconcileReceipt(item, today, input.strictToday === true));

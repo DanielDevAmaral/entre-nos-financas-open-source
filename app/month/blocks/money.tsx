@@ -11,7 +11,8 @@ import { toReais } from "../format.ts";
 // renderizado continua vindo de formatted() sobre os centavos exatos — o
 // number só passa pelos quadros intermediários da subida. Único lugar que
 // define isto (hero-block.tsx e path-block.tsx importam daqui).
-export function countUpMoney(cents: string, currency: Currency): ReactNode {
+export function countUpMoney(cents: string, currency: Currency, hidden = false): ReactNode {
+  if (hidden) return "••••";
   return (
     <CountUp
       value={toReais(cents)}

@@ -1,4 +1,6 @@
 "use client";
+import { Button } from "../ds/button.tsx";
+import { Select } from "../ds/select";
 import { useState } from "react";
 import { FamilyDialog } from "../dialogs/family-dialog";
 import { CategoryPicker } from "../family-categories";
@@ -111,7 +113,7 @@ function ItemForm({
       </label>
       <label>
         Tipo
-        <select
+        <Select
           name="purpose"
           value={itemPurpose}
           onChange={(e) => setItemPurpose(e.target.value)}
@@ -122,7 +124,7 @@ function ItemForm({
               {l}
             </option>
           ))}
-        </select>
+        </Select>
         {selected && (
           <input type="hidden" name="purpose" value={selected.purpose} />
         )}
@@ -130,7 +132,7 @@ function ItemForm({
       {["expense", "card", "benefit"].includes(itemPurpose) && (
         <label>
           Como aparece no mês
-          <select
+          <Select
             name="cost_type"
             defaultValue={selected?.cost_type ?? initialCostType}
           >
@@ -139,7 +141,7 @@ function ItemForm({
             <option value="variable">
               Custo variável · gasto que varia
             </option>
-          </select>
+          </Select>
         </label>
       )}
       <label>
@@ -179,18 +181,24 @@ function ItemForm({
         />
       </label>
       {selected?.source_note && (
-        <p className="fine">Na planilha: {selected.source_note}</p>
+        <p className="ds-caption">Na planilha: {selected.source_note}</p>
       )}
       {selected?.actual_reference_cents && (
-        <p className="fine">
+        <p className="ds-caption">
           Valor de referência da planilha:{" "}
           {money(selected.actual_reference_cents, selected.currency, hidden)}.
           Não gera um novo movimento.
         </p>
       )}
-      <button className="primary btn btn-primary" disabled={busy || reader}>
-        {busy ? "Salvando…" : "Salvar no nosso mês"}
-      </button>
+      <Button
+        type="submit"
+        variant="primary"
+        busy={busy}
+        busyLabel="Salvando…"
+        disabled={reader}
+      >
+        Salvar no nosso mês
+      </Button>
     </form>
   );
 }

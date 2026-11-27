@@ -27,6 +27,7 @@ function makeItem(over: Partial<ItemInput> & { id: string }): ItemInput {
     paidDate: null,
     derived: false,
     eventCovered: null,
+    bankCovered: false,
     ...over,
   };
 }
@@ -553,4 +554,45 @@ test("resultado determinístico: inputs embaralhados dão o mesmo resultado e n�
   // ordenado por key.
   const keys = a.map((f) => f.key);
   assert.deepEqual(keys, [...keys].sort());
+});
+
+test("débito automático agendado da fatura não conta duas vezes", () => {
+  const flows = byKey(
+    run({
+      bills: [makeBill({ card: "c1", due: "2026-11-26", bankTotal: 1183683n, bankClosed: true })],
+      scheduled: [
+        makeSched({ id: "deb", cents: 1183683n, date: "2026-11-26", coverage: "not_covered" }),
+        makeSched({ id: "outro", cents: 40000n, date: "2026-11-26", coverage: "not_covered" }),
+      ],
+    }),
+  );
+  assert.equal(flows.get("bill:c1:2026-11")?.cons.cents, 1183683n);
+  assert.equal(flows.has("sched:deb"), false);
+  assert.equal(flows.get("sched:outro")?.cons.cents, 40000n);
+});
+
+test("agendamento com valor da fatura mas longe do vencimento continua saindo", () => {
+  const flows = byKey(
+    run({
+      bills: [makeBill({ card: "c1", due: "2026-11-26", bankTotal: 50000n, bankClosed: true })],
+      scheduled: [makeSched({ id: "pix", cents: 50000n, date: "2026-11-15", coverage: "not_covered" })],
+    }),
+  );
+  assert.equal(flows.has("sched:pix"), true);
+  assert.equal(flows.has("bill:c1:2026-11"), true);
+});
+
+test("conta fixa coberta por linha do banco não sai de novo", () => {
+  const flows = byKey(
+    run({
+      items: [
+        makeItem({ id: "pix", planned: 16330n, due: "2026-12-01", bankCovered: true }),
+        makeItem({ id: "faxina", planned: 23000n, due: "2026-11-27" }),
+      ],
+      scheduled: [makeSched({ id: "agendado", cents: 16330n, date: "2026-12-01", coverage: "not_covered" })],
+    }),
+  );
+  assert.equal(flows.has("item:pix"), false);
+  assert.equal(flows.get("sched:agendado")?.cons.cents, 16330n);
+  assert.equal(flows.get("item:faxina")?.cons.cents, 23000n);
 });

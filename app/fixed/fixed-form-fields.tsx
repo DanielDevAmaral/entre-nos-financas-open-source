@@ -54,13 +54,13 @@ export function FixedFormFields({
         categories={categories}
       />
       <PeriodFields initial={initial} errors={errors} idPrefix="fixed" />
-      <p className="fine">Conta: {account}. A conta e a categoria vieram do movimento.</p>
+      <p className="ds-caption">Conta: {account}. A conta e a categoria vieram do movimento.</p>
       {next && (
-        <p className="fine" role="status">
+        <p className="ds-caption" role="status">
           Próximas: {next}
         </p>
       )}
-      <p className="fine">
+      <p className="ds-caption">
         {startsAtOrigin
           ? "Esta transação já conta como a primeira."
           : "Esta transação continua como está e não entra como a primeira."}

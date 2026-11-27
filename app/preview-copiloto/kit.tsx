@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "../ds/select.tsx";
 import {
   createContext,
   useCallback,
@@ -1124,13 +1125,13 @@ function WizardBody({ onClose }: { onClose: () => void }) {
           {kind === "data" ? (
             <div className="cf-field">
               <label htmlFor="goal-due">Para quando?</label>
-              <select id="goal-due" value={due} onChange={(e) => setDue(Number(e.target.value))}>
+              <Select id="goal-due" value={due} onChange={(e) => setDue(Number(e.target.value))}>
                 {Array.from({ length: 24 }, (_, k) => (
                   <option key={k} value={k}>
                     {monthLong(k)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           ) : null}
         </div>

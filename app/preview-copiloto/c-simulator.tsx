@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "../ds/select.tsx";
 import { useRef, useState } from "react";
 import { baseBudget, fmt, monthLong, monthName, monthShort, type Plan, type Projection, type Row } from "./engine.ts";
 import {
@@ -342,13 +343,13 @@ function ShockControls() {
             <MoneyStepper compact label="Valor" value={shock.amount} step={100} onChange={(v) => upsert(baseExp.id, { amount: v, label: `Imprevisto de ${fmt(v)}` }, baseExp)} />
             <div className="cf-field">
               <label htmlFor="shock-month">Mês</label>
-              <select id="shock-month" value={shock.from} onChange={(e) => upsert(baseExp.id, { from: Number(e.target.value) }, baseExp)}>
+              <Select id="shock-month" value={shock.from} onChange={(e) => upsert(baseExp.id, { from: Number(e.target.value) }, baseExp)}>
                 {Array.from({ length: s.horizon }, (_, i) => (
                   <option key={i} value={i}>
                     {monthShort(i)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         ) : null}
@@ -363,13 +364,13 @@ function ShockControls() {
             <MoneyStepper compact label="Redução por mês" value={income.amount} step={100} onChange={(v) => upsert(baseInc.id, { amount: v }, baseInc)} />
             <div className="cf-field">
               <label htmlFor="inc-months">Por quantos meses</label>
-              <select id="inc-months" value={income.months} onChange={(e) => upsert(baseInc.id, { months: Number(e.target.value) }, baseInc)}>
+              <Select id="inc-months" value={income.months} onChange={(e) => upsert(baseInc.id, { months: Number(e.target.value) }, baseInc)}>
                 {[1, 2, 3, 4, 6].map((m) => (
                   <option key={m} value={m}>
                     {m} {m === 1 ? "mês" : "meses"} desde {monthShort(income.from)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         ) : null}

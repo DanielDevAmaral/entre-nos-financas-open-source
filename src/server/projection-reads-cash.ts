@@ -1,5 +1,6 @@
 import type { Transaction } from "@electric-sql/pglite";
 import { includedInCashSql } from "./projection-reads.ts";
+import { diffDays } from "../domain/day.ts";
 
 // F1a do Copiloto (leituras de caixa): saldo conservador (sConf), configuração
 // financeira da família e a defasagem (staleness) do saldo. Toda leitura é por
@@ -13,10 +14,13 @@ export type CashSnapshot = {
   sConf: bigint;
   snapshotDate: string | null;
   unbounded: { key: string; reason: string }[];
+  /** Saldo de cada conta que entrou em sConf (a soma é sConf), com a data da leitura. */
+  accounts: { id: string; name: string; cents: bigint; date: string | null }[];
 };
 
 type CashRow = {
   id: string;
+  name: string;
   opening_cents: string | null;
   balance_confirmed_cents: string | null;
   balance_confirmed_at: string | null;
@@ -31,7 +35,7 @@ export async function readCashSnapshot(
 ): Promise<CashSnapshot> {
   const rows = (
     await tx.query<CashRow>(
-      `SELECT a.id,a.opening_cents::text,a.balance_confirmed_cents::text,a.balance_confirmed_at::text,
+      `SELECT a.id,a.name,a.opening_cents::text,a.balance_confirmed_cents::text,a.balance_confirmed_at::text,
         coalesce(sum(l.amount_cents),0)::text AS ledger_cents,
         bk.balance_cents::text AS bank_balance_cents,bk.read_at::text AS bank_read_at
        FROM accounts a
@@ -44,7 +48,7 @@ export async function readCashSnapshot(
          ORDER BY ba.read_at DESC LIMIT 1
        ) bk ON true
        WHERE a.household_id=$1 AND ${includedInCashSql("a")}
-       GROUP BY a.id,bk.balance_cents,bk.read_at
+       GROUP BY a.id,a.name,bk.balance_cents,bk.read_at
        ORDER BY a.id`,
       [familyId],
     )
@@ -52,6 +56,7 @@ export async function readCashSnapshot(
   let sConf = 0n;
   let snapshotDate: string | null = null;
   const unbounded: { key: string; reason: string }[] = [];
+  const accounts: CashSnapshot["accounts"] = [];
   for (const r of rows) {
     let balance: bigint | null = null;
     let date: string | null = null;
@@ -73,10 +78,11 @@ export async function readCashSnapshot(
       continue;
     }
     sConf += balance;
+    accounts.push({ id: r.id, name: r.name, cents: balance, date });
     if (date !== null && (snapshotDate === null || date < snapshotDate))
       snapshotDate = date;
   }
-  return { sConf, snapshotDate, unbounded };
+  return { sConf, snapshotDate, unbounded, accounts };
 }
 
 // Configuração financeira da família para o motor: colchão (cushion) e a
@@ -113,12 +119,6 @@ export async function readFinanceSettings(
     everydayWeekly: big(row?.everyday_weekly_cents),
     copilotMargin: big(row?.copilot_margin_cents),
   };
-}
-
-function diffDays(from: string, to: string): number {
-  const a = Date.parse(from + "T12:00:00Z");
-  const b = Date.parse(to + "T12:00:00Z");
-  return Math.round((b - a) / 86_400_000);
 }
 
 // Defasagem do saldo (staleness): days = today - snapshotDate (null quando não

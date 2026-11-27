@@ -56,3 +56,16 @@ export function cardLayerColor(
 export function categoryLayerColor(index: number): string {
   return CATEGORY_COLORS[wrap(index, CATEGORY_COLORS.length)];
 }
+
+// Degradê da cor de "Demais categorias" (não a paleta de categoria nomeada:
+// senão uma delas repetiria a cor de uma categoria de verdade em outro lugar
+// da mesma barra). Mistura com a superfície do tema, então clareia no claro e
+// escurece no escuro — a direção certa nos dois temas, sem fixar branco/preto.
+const OUTRAS_MIX_PCT = [0, 22, 38, 52] as const;
+
+/** Cor de cada categoria dentro de "Demais categorias", pela posição (a maior é 0). */
+export function outrasLayerColor(index: number): string {
+  const pct = OUTRAS_MIX_PCT[wrap(index, OUTRAS_MIX_PCT.length)];
+  const base = cardLayerColor("recorrente");
+  return pct === 0 ? base : `color-mix(in srgb, ${base} ${100 - pct}%, var(--family-surface) ${pct}%)`;
+}

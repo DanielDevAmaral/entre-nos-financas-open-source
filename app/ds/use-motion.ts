@@ -84,3 +84,19 @@ export function useChanged(value: unknown): boolean {
   }, [key]);
   return on;
 }
+
+/**
+ * Props de animação do recharts para um primitivo de gráfico. Desligado por
+ * padrão (os gráficos do app são estáticos); com `animate`, as barras/linhas
+ * crescem na entrada e vão do valor antigo ao novo quando os dados mudam.
+ * Movimento reduzido: sempre desligado.
+ */
+export function useChartAnimation(animate = false) {
+  const reduced = useReducedMotion();
+  const on = animate && !reduced;
+  return {
+    isAnimationActive: on,
+    animationDuration: 420,
+    animationEasing: "ease-out" as const,
+  };
+}

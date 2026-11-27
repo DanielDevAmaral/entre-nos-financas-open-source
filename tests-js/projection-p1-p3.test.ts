@@ -99,11 +99,12 @@ test("P1: compra pendente e compra aprovada do mesmo ciclo somam na fatura, sem 
       ]);
     });
 
-    // Aba Mês (default): cálculo antigo, só a pendente entra na estimativa.
+    // Aba Mês: aprovar não muda a fatura (SPEC-FATOS-CARTAO), pendente e
+    // aprovada entram, como no Copiloto.
     const month = await readProjection(db, user, { today: TODAY });
     const monthBill = month.flows.find((f) => f.key === `bill:${card}:2026-12`);
     assert.ok(monthBill);
-    assert.equal(monthBill.cons.cents, 30000n);
+    assert.equal(monthBill.cons.cents, 50000n);
 
     const report = await readProjection(db, user, {
       today: TODAY,

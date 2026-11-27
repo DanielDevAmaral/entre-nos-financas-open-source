@@ -611,7 +611,14 @@ function CycleForm({
           </Button>
         </form>
       )}
-      {message && <p role="status" className="alert alert-soft alert-info">{message}</p>}
+      {message && (
+        <p
+          role="status"
+          className="rounded-xl border border-info/25 bg-info-bg px-3.5 py-2.5 text-sm text-ink"
+        >
+          {message}
+        </p>
+      )}
     </Collapsible>
   );
 }
@@ -724,7 +731,14 @@ function ManualCardForm({
           Salvar limite e fatura
         </Button>
       </form>
-      {message && <p role="status" className="alert alert-soft alert-info">{message}</p>}
+      {message && (
+        <p
+          role="status"
+          className="rounded-xl border border-info/25 bg-info-bg px-3.5 py-2.5 text-sm text-ink"
+        >
+          {message}
+        </p>
+      )}
     </Collapsible>
   );
 }

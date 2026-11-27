@@ -7,6 +7,19 @@ import {
 import { readCopilot, toCopilotWire } from "../../../src/server/copilot.ts";
 import { readFuture, toFutureWire } from "../../../src/server/future-plan.ts";
 import {
+  deleteNote,
+  listContext,
+  readSobraPaths,
+  saveNote,
+  setProtected,
+} from "../../../src/server/context-notes.ts";
+import { saveMemory } from "../../../src/server/ai-assistant-memories.ts";
+import {
+  dismissSuggestion,
+  listDismissed,
+  restoreSuggestions,
+} from "../../../src/server/dismissed-suggestions.ts";
+import {
   createGoal,
   readReserves,
   saveGoalLocation,
@@ -86,7 +99,7 @@ import {
   readRecurringAccounts,
   saveRecurrenceDecision,
 } from "../../../src/server/recurrences.ts";
-import { readInsights } from "../../../src/server/insights.ts";
+import { readCategorySpend, readInsights } from "../../../src/server/insights.ts";
 import { readBudgetReference } from "../../../src/server/budget-reference.ts";
 import { searchCandidates } from "../../../src/server/recurrence-match.ts";
 import {
@@ -96,6 +109,7 @@ import {
   endRecurrence,
   setPaused,
 } from "../../../src/server/recurrence-series.ts";
+import { deleteRecurrence } from "../../../src/server/recurrence-delete.ts";
 import { setAmountAll, setSince } from "../../../src/server/recurrence-period.ts";
 import { linkEventToSeries } from "../../../src/server/recurrence-link.ts";
 import { syncRecurrences } from "../../../src/server/recurrence-sync.ts";
@@ -128,6 +142,16 @@ import {
   learnMerchantRule,
   assignEventCategory,
 } from "../../../src/server/assisted.ts";
+import { renameEvent, renameAccount } from "../../../src/server/rename.ts";
+import { readMerchantAlias, setMerchantAlias } from "../../../src/server/merchant-alias.ts";
+import { cancelEvent, restoreEvent } from "../../../src/server/event-cancel.ts";
+import { changeEventKind } from "../../../src/server/event-kind.ts";
+import {
+  createCategoryTag,
+  renameCategoryTag,
+  deleteCategoryTag,
+  setBankTransactionTag,
+} from "../../../src/server/category-tags.ts";
 import { z } from "zod";
 import { getDb, asUser, recordAudit } from "../../../src/server/db.ts";
 import {
@@ -419,6 +443,8 @@ async function handleRequest(
     }
     if (route === "help" && request.method === "POST")
       return json(await askHelp(db, user, await bodyJson(request)));
+    if (route === "memories" && request.method === "POST")
+      return json(await saveMemory(db, user, await bodyJson(request)));
     if (route === "help/status" && request.method === "GET")
       return json(helpStatus());
     if (route === "help/conversations" && request.method === "GET")
@@ -435,6 +461,9 @@ async function handleRequest(
       return json(await openConversation(db, user, await bodyJson(request)));
     if (route === "help/conversations/send" && request.method === "POST")
       return json(await sendChat(db, user, await bodyJson(request)));
+    // Leitura que usa corpo (POST): leitor também pode, não grava nada.
+    if (route === "family/sobra-paths" && request.method === "POST")
+      return json(await readSobraPaths(db, user, await bodyJson(request)));
     if (mutating && user.role === "reader")
       return json({ error: "Seu acesso é somente para leitura." }, 403);
     const url = new URL(request.url);
@@ -499,8 +528,36 @@ async function handleRequest(
       return json(await reviewBankBatch(db, user, await bodyJson(request)));
     if (route === "banks/learn-category" && request.method === "POST")
       return json(await learnMerchantRule(db, user, await bodyJson(request)));
+    if (route === "banks/tag" && request.method === "POST")
+      return json(await setBankTransactionTag(db, user, await bodyJson(request)));
     if (route === "events/categorize" && request.method === "POST")
       return json(await assignEventCategory(db, user, await bodyJson(request)));
+    if (route === "merchant-alias" && request.method === "GET")
+      return json(
+        await readMerchantAlias(
+          db,
+          user,
+          new URL(request.url).searchParams.get("movement_id"),
+        ),
+      );
+    if (route === "merchant-alias" && request.method === "POST")
+      return json(await setMerchantAlias(db, user, await bodyJson(request)));
+    if (route === "events/rename" && request.method === "POST")
+      return json(await renameEvent(db, user, await bodyJson(request)));
+    if (route === "events/cancel" && request.method === "POST")
+      return json(await cancelEvent(db, user, await bodyJson(request)));
+    if (route === "events/restore" && request.method === "POST")
+      return json(await restoreEvent(db, user, await bodyJson(request)));
+    if (route === "events/kind" && request.method === "POST")
+      return json(await changeEventKind(db, user, await bodyJson(request)));
+    if (route === "categories/tags" && request.method === "POST")
+      return json(await createCategoryTag(db, user, await bodyJson(request)));
+    if (route === "categories/tags/rename" && request.method === "POST")
+      return json(await renameCategoryTag(db, user, await bodyJson(request)));
+    if (route === "categories/tags/delete" && request.method === "POST")
+      return json(await deleteCategoryTag(db, user, await bodyJson(request)));
+    if (route === "accounts/rename" && request.method === "POST")
+      return json(await renameAccount(db, user, await bodyJson(request)));
     if (route === "help/actions" && request.method === "POST")
       return json(await resolveAction(db, user, await bodyJson(request)));
     if (route === "investments" && request.method === "GET")
@@ -553,8 +610,21 @@ async function handleRequest(
       return json(
         await saveRecurrenceDecision(db, user, await bodyJson(request)),
       );
-    if (route === "family/insights" && request.method === "GET")
-      return json(await readInsights(db, user));
+    if (route === "family/insights" && request.method === "GET") {
+      const month = z
+        .string()
+        .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+        .optional()
+        .parse(url.searchParams.get("month") ?? undefined);
+      return json(await readInsights(db, user, { month }));
+    }
+    if (route === "family/spend-by-category" && request.method === "GET") {
+      const { month } = z
+        .object({ month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) })
+        .strict()
+        .parse({ month: url.searchParams.get("month") });
+      return json(await readCategorySpend(db, user, month));
+    }
     if (route === "budgets/reference" && request.method === "GET") {
       const input = z
         .object({
@@ -582,6 +652,26 @@ async function handleRequest(
           }),
         ),
       );
+    if (route === "future/dismissed" && request.method === "GET")
+      return json(await listDismissed(db, user));
+    if (route === "future/dismiss" && request.method === "POST")
+      return json(await dismissSuggestion(db, user, await bodyJson(request)));
+    if (route === "future/dismissed/restore" && request.method === "POST")
+      return json(await restoreSuggestions(db, user));
+    if (route === "family/context" && request.method === "GET") {
+      const month = z
+        .string()
+        .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+        .optional()
+        .parse(url.searchParams.get("month") ?? undefined);
+      return json(await listContext(db, user, { month }));
+    }
+    if (route === "family/context/note" && request.method === "POST")
+      return json(await saveNote(db, user, await bodyJson(request)));
+    if (route === "family/context/note/delete" && request.method === "POST")
+      return json(await deleteNote(db, user, await bodyJson(request)));
+    if (route === "family/context/protect" && request.method === "POST")
+      return json(await setProtected(db, user, await bodyJson(request)));
     if (route === "reserves" && request.method === "GET")
       return json(await readReserves(db, user));
     if (route === "reserves/plan" && request.method === "POST")
@@ -640,6 +730,8 @@ async function handleRequest(
       return json(await applyFromDate(db, user, await bodyWithoutToday(request)));
     if (route === "recurrences/end" && request.method === "POST")
       return json(await endRecurrence(db, user, await bodyJson(request)));
+    if (route === "recurrences/delete" && request.method === "POST")
+      return json(await deleteRecurrence(db, user, await bodyJson(request)));
     if (route === "recurrences/since" && request.method === "POST")
       return json(await setSince(db, user, await bodyWithoutToday(request)));
     if (route === "recurrences/amount-all" && request.method === "POST")
@@ -815,6 +907,12 @@ async function handleRequest(
         .parse(await bodyJson(request));
       const id = input.id || randomUUID();
       await asUser(db, user.userId, async (tx) => {
+        const duplicate = await tx.query(
+          "SELECT 1 FROM categories WHERE household_id=$1 AND name=$2 AND id<>$3",
+          [user.familyId, input.name, id],
+        );
+        if (duplicate.rows.length)
+          throw new UserError("Já existe uma categoria com esse nome.");
         if (input.id) {
           const result = await tx.query(
             "UPDATE categories SET name=$1,essential=$2 WHERE id=$3 AND household_id=$4 RETURNING id",

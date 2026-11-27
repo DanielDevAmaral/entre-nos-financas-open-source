@@ -61,6 +61,14 @@ export type ProjectionView = {
   // Saldo de partida da projeção (sConf) e a data do retrato do saldo. date
   // null quando a fonte não informa (ex.: toProjectionView, só em teste).
   start: { cents: string | null; date: Day | null };
+  // Só no mês atual: saldo por conta (soma = start.cents), o que sai até o fim
+  // do horizonte (véspera do pagamento) e as datas para contar os dias.
+  cash: {
+    today: Day;
+    payDate: Day | null;
+    accounts: { id: string; name: string; cents: string; date: Day | null }[];
+    scheduledOutCents: string;
+  } | null;
   // Primeiro dia em que o saldo conservador fica negativo e quanto falta.
   deficit: { cents: string; day: Day } | null;
 };
@@ -270,7 +278,7 @@ export function toProjectionView(input: ProjectionViewInput): ProjectionView {
 
   const categories = summarizeCategories(flows);
 
-  return { hero, flow, upcoming, categories, path, gaps, start, deficit };
+  return { hero, flow, upcoming, categories, path, gaps, start, cash: null, deficit };
 }
 
 export type ProjectionMode = "current" | "future" | "closed" | "unavailable";
@@ -338,6 +346,18 @@ export function wireToView(
       wire.mode === "future"
         ? { cents: wire.startCents, date: wire.monthStart }
         : { cents: wire.sConf, date: wire.snapshotDate },
+    cash:
+      wire.mode === "current"
+        ? (() => {
+            const out = summarizeFlowBuckets(horizonFlows);
+            return {
+              today: wire.today,
+              payDate: wire.nextIncomeDate,
+              accounts: wire.accounts,
+              scheduledOutCents: (BigInt(out.firmCents) + BigInt(out.estimatedCents)).toString(),
+            };
+          })()
+        : null,
     deficit: wire.deficit,
   };
 }

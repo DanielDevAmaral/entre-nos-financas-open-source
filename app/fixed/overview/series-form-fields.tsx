@@ -64,7 +64,7 @@ export function SeriesFormFields({
         <PeriodFields initial={initial} errors={errors} idPrefix="overview" />
       )}
       {next && (
-        <p className="fine" role="status">
+        <p className="ds-caption" role="status">
           Próximas: {next}
         </p>
       )}

@@ -23,8 +23,8 @@ export function BudgetReference({
   const view = referenceView(ref, fmt);
   const { suggestion } = view;
   return (
-    <div className="budget-reference" role="status">
-      <p className="fine">{view.text}</p>
+    <div className="flex flex-col items-start gap-2" role="status">
+      <p className="ds-caption">{view.text}</p>
       {suggestion !== null && !hidden && (
         <Button variant="quiet" onClick={() => onUse(suggestion)}>
           Usar {fmt(suggestion)}

@@ -28,7 +28,7 @@ export function FixedPendingNotice({
           {description} já aparece nos seus totais, mas o banco ainda não
           confirmou. Depois de aprovada, ela poderá virar conta fixa.
         </Callout>
-        <div className="family-actions">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="primary" onClick={onClose}>
             Entendi
           </Button>
@@ -45,7 +45,7 @@ export function FixedPendingNotice({
         {description} veio do banco e ainda espera o seu OK. Assim a conta
         fixa já nasce com o valor e a categoria que você conferiu.
       </Callout>
-      <div className="family-actions">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="quiet" onClick={onClose}>
           Agora não
         </Button>

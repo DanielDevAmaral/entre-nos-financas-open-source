@@ -449,12 +449,24 @@ test("family bank staging isolates secrets, requires account mapping and review,
       return syncBank(db, user, { id: connection.id, force: true }, factory);
     };
     await read();
+    // A transferência própria (par único e mútuo) vira um evento na leitura
+    // (SPEC-FATOS-CARTAO, fase 3). A compra "old" coincide com o histórico e
+    // segue pendente para vínculo.
     assert.equal(
       (await db.query("SELECT id FROM economic_events")).rows.length,
-      1,
+      2,
     );
+    const pair = (
+      await db.query<{ remote_id: string; event_id: string; kind: string }>(
+        "SELECT b.remote_id,b.event_id,e.kind FROM bank_transactions b JOIN economic_events e ON e.id=b.event_id WHERE b.remote_id IN ('transfer-out','transfer-in') ORDER BY b.remote_id",
+      )
+    ).rows;
+    assert.equal(pair.length, 2);
+    assert.equal(pair[0].event_id, pair[1].event_id);
+    assert.equal(pair[0].kind, "transfer");
     state = await readBanks(db, user);
-    assert.equal(state.reviews.length, 4);
+    // Na fila só ficam "old" (histórico) e o agendado; o par já virou evento.
+    assert.equal(state.reviews.length, 2);
     const oldRow = state.reviews.find((r) => r.remote_id === "old")!;
     assert.equal(oldRow.candidates.events[0].id, old);
     await assert.rejects(
@@ -479,23 +491,6 @@ test("family bank staging isolates secrets, requires account mapping and review,
       version: oldRow.version,
       decision: "link",
       event_id: old,
-    });
-    const outgoing = state.reviews.find((r) => r.remote_id === "transfer-out")!;
-    await reviewBankTransaction(db, user, {
-      id: outgoing.id,
-      version: outgoing.version,
-      decision: "record",
-      kind: "transfer",
-      counter_account_id: localB,
-    });
-    state = await readBanks(db, user);
-    const incoming = state.reviews.find((r) => r.remote_id === "transfer-in")!;
-    assert.equal(incoming.candidates.events.length, 1);
-    await reviewBankTransaction(db, user, {
-      id: incoming.id,
-      version: incoming.version,
-      decision: "link",
-      event_id: incoming.candidates.events[0].id,
     });
     assert.equal(
       (await db.query("SELECT id FROM economic_events")).rows.length,

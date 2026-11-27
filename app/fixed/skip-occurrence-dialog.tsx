@@ -31,7 +31,7 @@ export function SkipOccurrenceDialog({
         {item.label} de {name} sai do plano e não volta. Os meses seguintes
         continuam normais.
       </p>
-      <div className="fixed-choices">
+      <div className="flex flex-wrap gap-2">
         <Button
           variant="primary"
           disabled={action.busy}

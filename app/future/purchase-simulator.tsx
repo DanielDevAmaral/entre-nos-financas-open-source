@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "../ds/select.tsx";
 import { useId, useState } from "react";
 import { AmountStepper, Button, Icon } from "../ds/index.ts";
 import { cx } from "../ds/shared.ts";
@@ -63,7 +64,7 @@ export function PurchaseSimulator({ titled = true }: { titled?: boolean } = {}) 
         />
         <div className="fut-field">
           <label htmlFor={`${id}-times`}>Parcelas</label>
-          <select
+          <Select
             id={`${id}-times`}
             value={times}
             onChange={(e) => {
@@ -77,12 +78,12 @@ export function PurchaseSimulator({ titled = true }: { titled?: boolean } = {}) 
                 {installmentLabel(value, t, f.hidden)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         {input.cards.length > 1 ? (
           <div className="fut-field">
             <label htmlFor={`${id}-card`}>Cartão</label>
-            <select
+            <Select
               id={`${id}-card`}
               value={chosenCard}
               onChange={(e) => {
@@ -95,12 +96,12 @@ export function PurchaseSimulator({ titled = true }: { titled?: boolean } = {}) 
                   {c.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         ) : null}
         <div className="fut-field">
           <label htmlFor={`${id}-day`}>Dia da compra</label>
-          <select
+          <Select
             id={`${id}-day`}
             value={chosenDay}
             onChange={(e) => {
@@ -113,7 +114,7 @@ export function PurchaseSimulator({ titled = true }: { titled?: boolean } = {}) 
                 {o.label}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
       </div>
       <div className="fut-purchase-actions">

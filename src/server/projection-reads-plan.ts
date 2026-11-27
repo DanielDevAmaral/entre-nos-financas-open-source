@@ -7,6 +7,7 @@ import type {
 import { includedInCashSql } from "./projection-reads.ts";
 import { scheduledSql, settledSql } from "./bank-settled.ts";
 import { loadSeriesContexts } from "./recurrence-match.ts";
+import { readBankCover } from "./fixed-bank-cover.ts";
 
 // F1a do Copiloto (leituras do plano): itens do plano, recebimentos previstos e
 // saídas agendadas. Toda leitura é por família (RLS cuida do escopo); nada aqui
@@ -51,6 +52,7 @@ export async function readItems(
     familyId,
     rows.filter((r) => r.purpose === "expense").map((r) => r.id),
   );
+  const bankCover = await readBankCover(tx, familyId, months);
   return rows.map((r) => ({
     id: r.id,
     purpose:
@@ -64,6 +66,7 @@ export async function readItems(
     paidDate: r.paid_date,
     derived: r.derived,
     eventCovered: r.event_covered,
+    bankCovered: bankCover.has(r.id),
   }));
 }
 

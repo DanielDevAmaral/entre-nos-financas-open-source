@@ -108,7 +108,7 @@ test("cartão: parcelas por compra e recorrente somado à estimativa enquanto n�
     });
     const { input, result } = await future(w, 6);
     const c = input.cards[0];
-    const sofa = c.installments.filter((p) => p.label === "SOFA LOJA TESTE");
+    const sofa = c.installments.filter((p) => p.label === "Sofa Loja Teste");
     assert.deepEqual(sofa.map((p) => [p.month, p.k, p.n]), [["2026-12", 2, 6], ["2027-01", 3, 6], ["2027-02", 4, 6], ["2027-03", 5, 6], ["2027-04", 6, 6]]);
     assert.ok(sofa.every((p) => p.lastMonth === "2027-04" && p.cents === 20000n));
     const recurringIn = (m: string) => c.recurring.filter((r) => r.month === m).reduce((s, r) => s + r.cents, 0n);
@@ -122,7 +122,7 @@ test("cartão: parcelas por compra e recorrente somado à estimativa enquanto n�
     for (const row of result.rows)
       for (const part of row.cardParts) assert.equal(part.parts.reduce((s, p) => s + p.cents, 0n), row.card);
     const end = result.milestones.find((m) => m.kind === "installment-end")!;
-    assert.deepEqual([end.month, end.title], ["2027-04", "Última parcela: SOFA LOJA TESTE"]);
+    assert.deepEqual([end.month, end.title], ["2027-04", "Última parcela: Sofa Loja Teste"]);
     // Parcelas depois do horizonte contam como compromisso: em jan/27 faltam fev, mar e abr.
     const short = await future(w, 3);
     assert.equal(short.result.rows[2].committed, 60000n);

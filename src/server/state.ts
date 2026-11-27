@@ -19,6 +19,7 @@ import {
 import { merchantKey, resolveCategory } from "./assisted.ts";
 import { readAutoCountedChecking, readPendingCardPurchases } from "./realized-spend.ts";
 import { shiftMonth } from "../domain/card-cycle.ts";
+import { eventName } from "../domain/event-name.ts";
 import { fixedEventIds } from "./fixed-events.ts";
 import { readCommitments } from "./budgets.ts";
 import { readBankCover, type BankCover } from "./fixed-bank-cover.ts";
@@ -30,6 +31,8 @@ export type EventRow = {
   kind: Kind;
   transaction_date: string;
   description: string;
+  display_name: string | null;
+  alias_name?: string | null;
   amount_cents: string;
   currency: Currency;
   account_id: string;
@@ -38,9 +41,18 @@ export type EventRow = {
   counter_amount_cents: string | null;
   category_id: string | null;
   category_name: string | null;
+  tag_id: string | null;
+  tag_name: string | null;
   account_name: string;
   created_by: string;
   sources: unknown[];
+  // Fase 4 de docs/SPEC-FATOS-CARTAO.md: removido (fora dos totais), criado
+  // pelo app a partir do banco, e removido porque o banco deixou de trazer.
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+  related_event_id: string | null;
+  auto: boolean;
+  gone: boolean;
 };
 type AccountView = {
   observed_balance_cents?: string | null;
@@ -127,6 +139,17 @@ export async function readState(
         [user.familyId, currency, month, accountId ?? null, categoryId ?? null],
       )
     ).rows;
+    const tagRows = (
+      await tx.query<{
+        id: string;
+        category_id: string;
+        name: string;
+        uses: number;
+      }>(
+        "SELECT t.id,t.category_id,t.name,(SELECT count(*)::int FROM economic_events e WHERE e.household_id=t.household_id AND e.tag_id=t.id) + (SELECT count(*)::int FROM bank_transactions b WHERE b.household_id=t.household_id AND b.tag_id=t.id AND b.status='pending') AS uses FROM category_tags t WHERE t.household_id=$1",
+        [user.familyId],
+      )
+    ).rows.sort((a, b) => a.name.localeCompare(b.name, "pt"));
     const categories = (
       await tx.query<{
         id: string;
@@ -138,7 +161,12 @@ export async function readState(
         "SELECT id,name,essential,fixed,color_index FROM categories WHERE household_id=$1 ORDER BY name",
         [user.familyId],
       )
-    ).rows;
+    ).rows.map((c) => ({
+      ...c,
+      tags: tagRows
+        .filter((t) => t.category_id === c.id)
+        .map((t) => ({ id: t.id, name: t.name, uses: t.uses })),
+    }));
     const planning = (
       await tx.query<{
         sheet: string;
@@ -160,7 +188,7 @@ export async function readState(
     ).rows;
     const events = (
       await tx.query<EventRow>(
-        "SELECT e.id,e.kind,e.transaction_date::text,e.description,e.amount_cents::text,e.currency,e.account_id,e.counter_account_id,e.counter_currency,e.counter_amount_cents::text,e.category_id,c.name AS category_name,a.name AS account_name,e.created_by,coalesce((SELECT json_agg(json_build_object('file',f.filename,'locator',s.locator,'original_description',s.original_description,'bank_id',s.bank_id)) FROM event_sources es JOIN staged_transactions s ON s.id=es.staged_id JOIN import_batches b ON b.id=s.batch_id JOIN source_files f ON f.id=b.source_id WHERE es.event_id=e.id),'[]')::jsonb || coalesce((SELECT jsonb_agg(jsonb_build_object('file','Meu Pluggy','locator',bt.remote_id,'source_kind','bank')) FROM bank_transactions bt WHERE bt.event_id=e.id AND bt.household_id=e.household_id),'[]'::jsonb) AS sources FROM economic_events e JOIN accounts a ON a.id=e.account_id LEFT JOIN categories c ON c.id=e.category_id WHERE e.household_id=$1 AND (e.currency=$2 OR e.counter_currency=$2) AND e.transaction_date>=$3::date AND e.transaction_date<($3::date+interval '1 month') AND ($4::uuid IS NULL OR EXISTS(SELECT 1 FROM ledger_entries l WHERE l.event_id=e.id AND l.account_id=$4)) AND ($5::uuid IS NULL OR e.category_id=$5) ORDER BY e.transaction_date DESC,e.created_at DESC",
+        "SELECT e.id,e.kind,e.transaction_date::text,e.description,e.display_name,ma.alias AS alias_name,e.amount_cents::text,e.currency,e.account_id,e.counter_account_id,e.counter_currency,e.counter_amount_cents::text,e.category_id,c.name AS category_name,e.tag_id,t.name AS tag_name,a.name AS account_name,e.created_by,e.cancelled_at::text,e.cancel_reason,e.related_event_id,EXISTS(SELECT 1 FROM bank_transactions ab WHERE ab.event_id=e.id AND ab.household_id=e.household_id AND ab.auto_recorded) AS auto,EXISTS(SELECT 1 FROM bank_transactions gb WHERE gb.event_id=e.id AND gb.household_id=e.household_id AND gb.auto_recorded AND gb.missing) AS gone,coalesce((SELECT json_agg(json_build_object('file',f.filename,'locator',s.locator,'original_description',s.original_description,'bank_id',s.bank_id)) FROM event_sources es JOIN staged_transactions s ON s.id=es.staged_id JOIN import_batches b ON b.id=s.batch_id JOIN source_files f ON f.id=b.source_id WHERE es.event_id=e.id),'[]')::jsonb || coalesce((SELECT jsonb_agg(jsonb_build_object('file','Meu Pluggy','locator',bt.remote_id,'source_kind','bank')) FROM bank_transactions bt WHERE bt.event_id=e.id AND bt.household_id=e.household_id),'[]'::jsonb) AS sources FROM economic_events e JOIN accounts a ON a.id=e.account_id LEFT JOIN categories c ON c.id=e.category_id LEFT JOIN category_tags t ON t.id=e.tag_id AND t.household_id=e.household_id LEFT JOIN merchant_aliases ma ON ma.household_id=e.household_id AND ma.key=merchant_key(e.description) WHERE e.household_id=$1 AND (e.currency=$2 OR e.counter_currency=$2) AND e.transaction_date>=$3::date AND e.transaction_date<($3::date+interval '1 month') AND ($4::uuid IS NULL OR EXISTS(SELECT 1 FROM ledger_entries l WHERE l.event_id=e.id AND l.account_id=$4)) AND ($5::uuid IS NULL OR e.category_id=$5) ORDER BY e.transaction_date DESC,e.created_at DESC",
         [user.familyId, currency, month, accountId ?? null, categoryId ?? null],
       )
     ).rows.map((event) => {
@@ -200,6 +228,8 @@ export async function readState(
       else expenseLeft += value;
     };
     const spending = new Map<string, bigint>();
+    // Parte de `spending` que é saída agendada no banco e ainda não saiu.
+    const scheduledSpending = new Map<string, bigint>();
     // Contas fixas já pagas por uma linha do banco: deixam de ser "a pagar"
     // (budgets) e a linha usa a categoria da conta fixa (escolha do usuário).
     const bankCover =
@@ -216,8 +246,9 @@ export async function readState(
     // teto lista cada uma em vez de agrupar a diferença.
     const spendingLines: {
       category_id: string;
-      source: "card" | "card_pending" | "auto";
+      source: "card" | "card_pending" | "auto" | "scheduled";
       description: string;
+      name?: string;
       account_name: string;
       transaction_date: string;
       amount_cents: string;
@@ -229,6 +260,8 @@ export async function readState(
     );
     for (const event of events) {
       if (cardAccounts.has(event.account_id)) continue;
+      // Removido: continua na lista, fora dos totais.
+      if (event.cancelled_at) continue;
       const effect = economicEffect(event.kind, BigInt(event.amount_cents));
       income += effect.income;
       expense += effect.expense;
@@ -294,6 +327,7 @@ export async function readState(
     let cardDueOtherMonthCents = 0n;
     const cardDueOtherMonthItems: {
       description: string;
+      name: string;
       account_name: string;
       transaction_date: string;
       amount_cents: string;
@@ -320,6 +354,7 @@ export async function readState(
           category_id: catKey,
           source: "card",
           description: e.description,
+          name: eventName(e),
           account_name: e.account_name,
           transaction_date: e.transaction_date,
           amount_cents: effect.expense.toString(),
@@ -328,6 +363,7 @@ export async function readState(
         cardDueOtherMonthCents += effect.expense;
         cardDueOtherMonthItems.push({
           description: e.description,
+          name: eventName(e),
           account_name: e.account_name,
           transaction_date: e.transaction_date,
           amount_cents: effect.expense.toString(),
@@ -381,6 +417,7 @@ export async function readState(
         cardDueOtherMonthCents += value;
         cardDueOtherMonthItems.push({
           description: p.description,
+          name: p.description,
           account_name: p.account_name,
           transaction_date: p.transaction_date,
           amount_cents: value.toString(),
@@ -414,9 +451,13 @@ export async function readState(
           categoryIdByName.get(categoryName) ??
           "uncategorized";
         spending.set(catId, (spending.get(catId) ?? 0n) + value);
+        // Agendado no banco (sai depois de hoje): no teto conta como "a pagar"
+        // até o banco confirmar a saída. O total do mês não muda.
+        const later = p.transaction_date > today;
+        if (later) scheduledSpending.set(catId, (scheduledSpending.get(catId) ?? 0n) + value);
         spendingLines.push({
           category_id: catId,
-          source: "auto",
+          source: later ? "scheduled" : "auto",
           description: p.description,
           account_name:
             accounts.find((a) => a.id === p.local_account_id)?.name ?? "",
@@ -458,6 +499,7 @@ export async function readState(
       currency,
       spending,
       bankCover,
+      scheduledSpending,
     );
     const batches = (
       await tx.query<BatchView>(
@@ -720,18 +762,23 @@ export async function readState(
       await tx.query<{
         id: string;
         version: number;
+        local_account_id: string;
         transaction_date: string;
         description: string;
         amount_cents: string;
         account_name: string;
         account_kind: string;
+        tag_id: string | null;
+        tag_name: string | null;
+        tag_category_name: string | null;
+        alias_name: string | null;
         group: string | null;
         duplicate: boolean;
         blocked: boolean;
         autospend: boolean;
         scheduled: boolean;
       }>(
-        `SELECT t.id,t.version,t.transaction_date::text,t.description,t.amount_cents::text,a.name AS account_name,a.kind AS account_kind,t.analysis->>'group' AS "group",coalesce(t.analysis->>'group','')='duplicate' AS duplicate,(NOT ${settledSql("t")} OR t.changed OR t.missing) AS blocked,(a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer','investment')) AS autospend,(${scheduledSql("t")} AND a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer','investment')) AS scheduled FROM bank_transactions t JOIN accounts a ON a.id=t.local_account_id WHERE t.household_id=$1 AND t.status='pending' AND NOT t.missing AND t.currency=$2 AND t.transaction_date>=$3::date AND t.transaction_date<($3::date+interval '1 month') AND ($4::uuid IS NULL OR t.local_account_id=$4) ORDER BY t.transaction_date DESC,t.id`,
+        `SELECT t.id,t.version,t.local_account_id,t.transaction_date::text,t.description,t.amount_cents::text,a.name AS account_name,a.kind AS account_kind,t.tag_id,tg.name AS tag_name,tgc.name AS tag_category_name,ma.alias AS alias_name,t.analysis->>'group' AS "group",coalesce(t.analysis->>'group','')='duplicate' AS duplicate,(NOT ${settledSql("t")} OR t.changed OR t.missing) AS blocked,(a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer','investment')) AS autospend,(${scheduledSql("t")} AND a.kind<>'card' AND t.event_id IS NULL AND NOT t.missing AND NOT t.changed AND t.amount_cents<0 AND ${AUTO_OUTFLOW_SQL} AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer','investment')) AS scheduled FROM bank_transactions t JOIN accounts a ON a.id=t.local_account_id LEFT JOIN category_tags tg ON tg.id=t.tag_id AND tg.household_id=t.household_id LEFT JOIN categories tgc ON tgc.id=tg.category_id AND tgc.household_id=tg.household_id LEFT JOIN merchant_aliases ma ON ma.household_id=t.household_id AND ma.key=merchant_key(t.description) WHERE t.household_id=$1 AND t.status='pending' AND NOT t.missing AND t.currency=$2 AND t.transaction_date>=$3::date AND t.transaction_date<($3::date+interval '1 month') AND ($4::uuid IS NULL OR t.local_account_id=$4) ORDER BY t.transaction_date DESC,t.id`,
         [user.familyId, currency, month, accountId ?? null],
       )
     ).rows.map((r) => {
@@ -740,8 +787,12 @@ export async function readState(
       // o formulário para confirmar/editar antes de gravar a merchant_rule;
       // quando a categoria já veio de uma regra (learned), esconde o formulário.
       const resolved = resolveCategory(merchantRules, r.description);
+      const { tag_category_name, ...row } = r;
+      const tagMatches = tag_category_name === resolved.name;
       return {
-        ...r,
+        ...row,
+        tag_id: tagMatches ? r.tag_id : null,
+        tag_name: tagMatches ? r.tag_name : null,
         suggested_key: merchantKey(r.description),
         suggested_category: resolved.name,
         // strong=true => já tem categoria real (regra ou regex forte); a UI
@@ -779,7 +830,7 @@ export async function readState(
       currency,
       accounts,
       categories,
-      events: events.map((e) => ({ ...e, fixed: fixedIds.has(e.id) })),
+      events: events.map((e) => ({ ...e, name: eventName(e), fixed: fixedIds.has(e.id) })),
       competenceSpending,
       spendingLines,
       budgets,

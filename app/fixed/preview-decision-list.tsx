@@ -33,7 +33,7 @@ export function PreviewDecisionList({
             title={month}
             details={
               <div
-                className="fixed-choices"
+                className="flex flex-wrap gap-2"
                 role="group"
                 aria-label={`Decisão para ${month}`}
               >

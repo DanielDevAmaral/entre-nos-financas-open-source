@@ -1,5 +1,6 @@
 "use client";
 import { BarChart, XAxis, YAxis, Bar, Cell } from "recharts";
+import { useChartAnimation } from "./use-motion.ts";
 import { ChartFrame } from "./chart-frame";
 import { chartTooltip } from "./chart-tooltip";
 
@@ -21,6 +22,8 @@ type CompareBarChartProps = {
   valueLabel?: string;
   prevLabel?: string;
   aria?: string;
+  /** Anima entrada e troca de dados (respeita movimento reduzido). */
+  animate?: boolean;
   empty?: boolean;
   emptyText?: string;
 };
@@ -42,9 +45,11 @@ export function CompareBarChart({
   valueLabel = "Atual",
   prevLabel = "Anterior",
   aria,
+  animate,
   empty,
   emptyText,
 }: CompareBarChartProps) {
+  const motion = useChartAnimation(animate);
   const withPrev = items.some((it) => it.prev != null);
   const top = max ?? Math.max(1, ...items.map((it) => Math.max(it.value, it.prev ?? 0)));
   // Valor líquido negativo (estorno maior que o gasto) precisa de espaço à esquerda do zero.
@@ -81,7 +86,7 @@ export function CompareBarChart({
               name={prevLabel}
               barSize={BAR}
               radius={[0, 5, 5, 0]}
-              isAnimationActive={false}
+              {...motion}
               background={{ fill: t.track, radius: 5 }}
             >
               {items.map((it, i) => (
@@ -94,7 +99,7 @@ export function CompareBarChart({
             name={valueLabel}
             barSize={withPrev ? BAR : undefined}
             radius={[0, 5, 5, 0]}
-            isAnimationActive={false}
+            {...motion}
             background={withPrev ? undefined : { fill: t.track, radius: 5 }}
             label={{
               position: "right",

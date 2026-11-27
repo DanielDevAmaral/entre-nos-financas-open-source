@@ -100,9 +100,13 @@ test("cardBars: totais por coluna 1.300 (dez), 1.850 (jan) e 880 (jul/27)", () =
   assert.equal(total(7), 880);
   assert.equal(bars.columns[0], "dez");
   assert.equal(bars.columnLabels[1], "janeiro de 2027: fatura de R$ 1.850");
-  // Sem categoria nas compras do exemplo: parcelas e recorrentes ficam juntos.
-  assert.deepEqual(bars.layers.map((l) => l.label), ["Sem categoria", "Outras compras"]);
-  assert.equal(bars.layers[1].estimate, true);
+  // Parcelas/recorrentes sem categoria viram sua própria camada ("Sem
+  // categoria"), quebrada visualmente da fatura; Pet e Lazer vêm do resto
+  // categorizado (leftoverCategories) da fatura de dezembro. Na legenda,
+  // porém, essa quebra desaparece: uma linha só, "Demais categorias".
+  assert.deepEqual(bars.layers.map((l) => l.label), ["Pet", "Lazer", "Sem categoria", "Outras compras, fatura em aberto"]);
+  assert.deepEqual(bars.legend.map((l) => l.label), ["Pet", "Lazer", "Demais categorias", "Outras compras, fatura em aberto"]);
+  assert.equal(bars.layers[3].estimate, true);
   assert.equal(bars.values[0].length, bars.layers.length);
   // Óculos termina em fev/27: a fatura cai R$ 160 em mar/27 (índice 3); Geladeira em jun/27: cai R$ 260 em jul/27.
   assert.equal(bars.footnotes[3], "−R$ 160");
@@ -111,6 +115,40 @@ test("cardBars: totais por coluna 1.300 (dez), 1.850 (jan) e 880 (jul/27)", () =
   assert.equal(bars.footnotes[2], null);
   assert.equal(cardBars(input, result, 6).columns.length, 6);
   assert.equal(cardBars(input, result, 24, true).columnLabels[1], "janeiro de 2027: fatura de ••••");
+  // Tooltip: rótulo e valor exato por camada — cada pedaço de "Demais" já é a
+  // própria categoria, então o tooltip dela é igual ao de qualquer outra.
+  assert.equal(bars.tooltips[0][0], "Pet: R$ 50");
+  assert.equal(bars.tooltips[0][1], "Lazer: R$ 30");
+  assert.equal(bars.tooltips[0][2], "Sem categoria: R$ 650");
+});
+
+test("cardBars: 'Demais categorias' quebra em uma camada por categoria real, mas vira uma linha só na legenda", () => {
+  const draft = briefingInput();
+  const bill0 = draft.cards[0].bills[0];
+  // Pet, Lazer, Farmácia, Presentes e Papelaria somam as 5 nomeadas (teto de
+  // MAX_CATEGORY_LAYERS); Correios e Estacionamento, mais "Sem categoria" (das
+  // parcelas sem categoria do exemplo), ficam pequenas demais e caem em "Demais".
+  bill0.leftoverCategories = [
+    { name: "Pet", cents: 5000n },
+    { name: "Lazer", cents: 3000n },
+    { name: "Farmácia", cents: 2000n },
+    { name: "Presentes", cents: 1800n },
+    { name: "Papelaria", cents: 1600n },
+    { name: "Correios", cents: 700n },
+    { name: "Estacionamento", cents: 600n },
+  ];
+  const r = projectFuture(draft);
+  const bars = cardBars(draft, r, 24);
+  // Nas barras, cada uma das 3 que caíram em "Demais" é sua própria camada
+  // (visível e com tooltip próprio), ordenadas da maior pra menor entre si.
+  assert.deepEqual(bars.layers.map((l) => l.label).slice(5, 8), ["Sem categoria", "Correios", "Estacionamento"]);
+  assert.equal(bars.tooltips[0][5], "Sem categoria: R$ 650");
+  assert.equal(bars.tooltips[0][6], "Correios: R$ 7");
+  assert.equal(bars.tooltips[0][7], "Estacionamento: R$ 6");
+  // Na legenda, as 3 viram uma linha só, entre as nomeadas e o resto não categorizado.
+  assert.deepEqual(bars.legend.map((l) => l.label), [
+    "Pet", "Lazer", "Farmácia", "Presentes", "Papelaria", "Demais categorias", "Outras compras, fatura em aberto",
+  ]);
 });
 
 test("cardMonthLines: parcelas e estimativa com a nota certa", () => {
@@ -277,8 +315,8 @@ test("plannedMonthly e reachText: plano vigente do mês 0 e quando o objetivo co
 test("neededForDeadline: aporte necessário até o prazo; nada sem prazo", () => {
   const [reserva, viagem] = input.goals;
   assert.equal(neededForDeadline(input.startMonth, reserva), null);
-  // Viagem: faltam R$ 3.100 em 13 meses (dez/26 a dez/27) = R$ 239 (para cima, em reais inteiros).
-  assert.equal(neededForDeadline(input.startMonth, viagem), 23900n);
+  // Viagem: faltam R$ 3.100; o mês corrente não conta, então 12 aportes até dez/27 = R$ 259 (para cima).
+  assert.equal(neededForDeadline(input.startMonth, viagem), 25900n);
   assert.equal(neededForDeadline("2028-01", viagem), null, "prazo já passou");
 });
 
@@ -304,7 +342,7 @@ test("aplicar e retirar a compra simulada pela chave (label) deixa o cenário co
   assert.equal(isDirty(s.scenario), false);
 });
 
-test("cardBars: camadas por categoria, as menores em \"Outras categorias\" e a compra simulada à parte", () => {
+test("cardBars: camadas por categoria, as menores em \"Demais categorias\" e a compra simulada à parte", () => {
   const cats = ["Casa", "Casa", "Lazer", "Pet", "Saúde", "Transporte", "Educação", "Moda"];
   const many = {
     ...input,
@@ -329,11 +367,16 @@ test("cardBars: camadas por categoria, as menores em \"Outras categorias\" e a c
   const r = projectFuture(sim);
   const bars = cardBars(sim, r, 6);
   const cat = bars.layers.filter((l) => l.key.startsWith("cat:")).map((l) => l.label);
-  // 8 categorias (as 7 + as parcelas do exemplo, sem categoria) viram 5 com
-  // nome + "Outras categorias"; Casa soma duas compras e a menor vai para Outras.
-  assert.equal(cat.length, 6);
-  assert.ok(cat.includes("Casa") && !cat.includes("Moda"));
-  assert.equal(cat.at(-1), "Outras categorias");
+  const legendCat = bars.legend.filter((l) => l.key.startsWith("cat:")).map((l) => l.label);
+  // 8 categorias (as 7 + as parcelas do exemplo, sem categoria): as 5 maiores
+  // ganham camada própria com nome; as 3 menores também viram camada própria
+  // (pra quebrar visualmente), mas na legenda somem numa linha só "Demais".
+  assert.equal(cat.length, 8);
+  assert.equal(legendCat.length, 6);
+  assert.ok(cat.includes("Casa") && cat.includes("Moda"), "Moda vira camada própria dentro de 'Demais', não some");
+  assert.ok(!legendCat.includes("Moda"), "mas não aparece sozinha na legenda");
+  assert.equal(legendCat.at(-1), "Demais categorias");
+  assert.equal(cat.at(-1), "Moda", "a menor de todas fica no topo da pilha de 'Demais'");
   assert.equal(bars.layers.at(-1)!.label, "Sofá", "a compra simulada fica no topo, com o nome dela");
   for (const [i, row] of r.rows.slice(0, 6).entries())
     assert.equal(bars.values[i].reduce((a, b) => a + b, 0), Math.round(Number(row.card) / 100));

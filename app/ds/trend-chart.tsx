@@ -9,11 +9,24 @@ import {
   ReferenceLine,
   ReferenceDot,
 } from "recharts";
+import { useChartAnimation } from "./use-motion.ts";
 import { ChartFrame, type LegendItem } from "./chart-frame";
 import { splitSeriesAt } from "./chart-data";
 
 /** Ponto da série. x é o rótulo do eixo, v o valor. */
 type TrendPoint = { x: string | number; v: number };
+
+/**
+ * Eixo Y do menor ao maior valor. Série reta (nada muda no período) abre o
+ * eixo até a faixa-limite, para a linha não ficar em cima dela no meio.
+ */
+function flatDomain(limit: number | undefined) {
+  return ([lo, hi]: readonly [number, number]): [number, number] => {
+    if (lo !== hi) return [lo, hi];
+    const edge = limit ?? lo - 1;
+    return edge < lo ? [edge, hi] : [lo, edge === hi ? hi + 1 : edge];
+  };
+}
 
 type TrendChartProps = {
   data: TrendPoint[];
@@ -27,6 +40,8 @@ type TrendChartProps = {
   markers?: Array<{ x: string | number; label?: string }>;
   height?: number;
   aria?: string;
+  /** Anima entrada e troca de dados (respeita movimento reduzido). */
+  animate?: boolean;
   empty?: boolean;
   emptyText?: string;
   /** Legenda própria (ex.: série só realizada). Ausente: realizado + projeção. */
@@ -46,10 +61,12 @@ export function TrendChart({
   markers = [],
   height = 160,
   aria,
+  animate,
   empty,
   emptyText,
   legend: custom,
 }: TrendChartProps) {
+  const motion = useChartAnimation(animate);
   // sólido até o split, tracejado a partir do split (sobrepõem no ponto do split
   // para a linha não quebrar). null fora da faixa → connectNulls ignora.
   const merged = splitSeriesAt(data, splitAt);
@@ -87,7 +104,7 @@ export function TrendChart({
             interval="preserveStartEnd"
             minTickGap={40}
           />
-          <YAxis hide domain={["dataMin", "dataMax"]} />
+          <YAxis hide domain={flatDomain(threshold?.value)} />
           <Area
             type="monotone"
             dataKey="vs"
@@ -95,7 +112,7 @@ export function TrendChart({
             fill={t.accent}
             fillOpacity={0.14}
             connectNulls
-            isAnimationActive={false}
+            {...motion}
           />
           <Line
             type="monotone"
@@ -104,7 +121,7 @@ export function TrendChart({
             strokeWidth={2.5}
             dot={false}
             connectNulls
-            isAnimationActive={false}
+            {...motion}
           />
           <Line
             type="monotone"
@@ -114,7 +131,7 @@ export function TrendChart({
             strokeDasharray="4 4"
             dot={false}
             connectNulls
-            isAnimationActive={false}
+            {...motion}
           />
           {threshold ? (
             <ReferenceLine

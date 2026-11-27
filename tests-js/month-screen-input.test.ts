@@ -21,6 +21,7 @@ function mkCurrentWire(monthStart: string, monthEnd: string): ProjectionMonthWir
     horizonEnd: monthEnd,
     sConf: "10000",
     snapshotDate: monthStart,
+    accounts: [],
     state: "CONFIRMADO",
     shown: "10000",
     nextIncomeDate: null,

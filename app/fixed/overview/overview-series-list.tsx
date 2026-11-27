@@ -1,15 +1,14 @@
 "use client";
-import { Button } from "../../button";
-import { Row } from "../../ds/row";
+import { Button } from "../../ds/button";
 import { money } from "../../lib/money.ts";
-import { OverviewChips } from "./overview-chips";
 import { isEditable, seriesRow } from "./overview-model.ts";
+import { OverviewItemRow } from "./overview-item-row";
 import type { OverviewSeries } from "./overview-types.ts";
 
 /**
  * Contas que caem uma vez por período: mensais, anuais e as que só aparecem em
- * outros meses. "Editar" abre o menu da conta pela ocorrência deste mês, então
- * só aparece quando ela existe aqui.
+ * outros meses. "Editar" abre o menu da conta pela ocorrência deste mês; sem
+ * ela aqui, abre pela próxima ocorrência aberta, no mês dela.
  */
 export function OverviewSeriesList({
   series,
@@ -22,30 +21,38 @@ export function OverviewSeriesList({
   today: string;
   hidden: boolean;
   editable: ReadonlySet<string>;
-  onEdit: ((itemId: string) => void) | null;
+  onEdit: ((itemId: string, month?: string) => void) | null;
 }) {
   return (
-    <div className="ds-list">
+    <>
       {series.map((s) => {
         const row = seriesRow(s, today, hidden);
-        const target = s.occurrences.find((o) => isEditable(o, editable));
+        const here = s.occurrences.find((o) => isEditable(o, editable));
+        const target = here
+          ? { itemId: here.item_id, month: undefined }
+          : s.next_item
+            ? { itemId: s.next_item.item_id, month: s.next_item.month }
+            : null;
         return (
-          <Row
+          <OverviewItemRow
             key={row.id}
-            bordered
             title={row.title}
             sub={row.sub}
             trail={money(row.cents, "BRL", hidden)}
           >
-            <OverviewChips chips={row.chips} />
             {onEdit && target && (
-              <Button variant="text" onClick={() => onEdit(target.item_id)}>
+              <Button
+                variant="quiet"
+                size="sm"
+                icon="edit"
+                onClick={() => onEdit(target.itemId, target.month)}
+              >
                 Editar
               </Button>
             )}
-          </Row>
+          </OverviewItemRow>
         );
       })}
-    </div>
+    </>
   );
 }

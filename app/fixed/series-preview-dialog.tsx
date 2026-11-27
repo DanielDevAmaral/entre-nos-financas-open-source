@@ -33,7 +33,8 @@ function dayShift(date: string, days: number): string {
 
 function endProblem(value: string, seriesStart: string): string {
   if (!ISO_DATE.test(value) || Number.isNaN(Date.parse(value + "T00:00:00Z"))) return "Escolha o último dia.";
-  return value < seriesStart ? "O fim não pode ser antes do início da conta." : "";
+  // A véspera do início vale: encerra antes da primeira conta, e nada fica previsto.
+  return value < dayShift(seriesStart, -1) ? "O fim não pode ser antes do início da conta." : "";
 }
 
 /** "Esta e as próximas" e "Encerrar": mesma prévia, mesma regra de decidir cada ajuste à mão. */
@@ -45,6 +46,7 @@ export function SeriesPreviewDialog({
   onBack,
   onDone,
   changes,
+  from: fromOverride,
 }: {
   mode: PreviewMode;
   item: SeriesItem;
@@ -54,6 +56,8 @@ export function SeriesPreviewDialog({
   onDone: (message: string) => void;
   /** Mudanças prontas do "Editar conta fixa": sem o campo de valor aqui. */
   changes?: Record<string, unknown>;
+  /** "Editar conta fixa" com data antes desta conta: a prévia vale a partir dela. */
+  from?: string;
 }) {
   const { occurrence_date: occurrence, id, start_date: seriesStart } = item.recurrence;
   // Encerrar: o último dia vem do campo; o padrão é a véspera desta ocorrência.
@@ -61,7 +65,7 @@ export function SeriesPreviewDialog({
   const [endText, setEndText] = useState(dayShift(occurrence, -1));
   const [endFrom, setEndFrom] = useState(occurrence);
   const endError = mode === "end" ? endProblem(endText, seriesStart) : "";
-  const from = mode === "end" ? endFrom : occurrence;
+  const from = mode === "end" ? endFrom : (fromOverride ?? occurrence);
   const { preview, error, loading, reload } = useSeriesPreview(id, from);
   const [decisions, setDecisions] = useState<Decisions>({});
   const [amountText, setAmountText] = useState(
@@ -107,14 +111,14 @@ export function SeriesPreviewDialog({
           confirm();
         }}
       >
-        <p className="fine">{copy.intro}</p>
+        <p className="ds-caption">{copy.intro}</p>
         {mode === "end" && (
           <label>
             Último dia da conta fixa
             <input
               name="end_date"
               type="date"
-              min={seriesStart}
+              min={dayShift(seriesStart, -1)}
               value={endText}
               aria-invalid={endError !== ""}
               aria-describedby="series-end-error"
@@ -128,8 +132,13 @@ export function SeriesPreviewDialog({
           </label>
         )}
         {mode === "end" && endError && (
-          <p className="family-error text-error text-sm" id="series-end-error" role="alert">
+          <p className="text-sm text-danger" id="series-end-error" role="alert">
             {endError}
+          </p>
+        )}
+        {mode === "end" && !endError && endText < seriesStart && (
+          <p className="ds-caption">
+            Termina antes da primeira conta: {item.label} deixa de ser prevista em todos os meses.
           </p>
         )}
         {mode === "next" && !changes && (
@@ -145,18 +154,18 @@ export function SeriesPreviewDialog({
           </label>
         )}
         {mode === "next" && !changes && "error" in amount && (
-          <p className="family-error alert alert-soft alert-error" role="alert">
+          <p className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger" role="alert">
             {amount.error}
           </p>
         )}
         {loading && (
-          <p className="fine" role="status">
+          <p className="ds-caption" role="status">
             Carregando a prévia…
           </p>
         )}
         {error && (
           <>
-            <p className="family-error alert alert-soft alert-error" role="alert">
+            <p className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger" role="alert">
               {error}
             </p>
             <Button variant="quiet" onClick={again}>
@@ -187,7 +196,7 @@ export function SeriesPreviewDialog({
               labels={decisionLabels(mode)}
               onDecide={decide}
             />
-            <div className="fixed-choices">
+            <div className="flex flex-wrap gap-2">
               <Button
                 type="submit"
                 variant="primary"
@@ -204,7 +213,7 @@ export function SeriesPreviewDialog({
                 </Button>
               )}
             </div>
-            <p className="fine" role="status">
+            <p className="ds-caption" role="status">
               {pendingText(preview.groups, decisions)}
             </p>
           </>

@@ -2,6 +2,7 @@
 // Projeção da fatura do cartão mês a mês (A+B). Barras empilhadas por origem:
 // recorrentes, gasto do dia a dia (estimativa), parcelas e gastos pontuais.
 // O mês selecionado é o mesmo da jornada; compras simuladas entram no rascunho.
+import { Select } from "../ds/select.tsx";
 import { useState } from "react";
 import { cardBill, fmt, installmentEnd, monthLong, monthName, monthShort, type BillPart, type Plan } from "./engine.ts";
 import { ChangedText, Icon, Money, MoneyStepper, useCopilot, useElementWidth, useTween } from "./kit.tsx";
@@ -215,7 +216,7 @@ function CardSimulator() {
           />
           <div className="cf-field">
             <label htmlFor="card-times">Parcelas</label>
-            <select
+            <Select
               id="card-times"
               value={times}
               onChange={(e) => {
@@ -228,11 +229,11 @@ function CardSimulator() {
                   {t}× de {fmt(Math.ceil(value / t))}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="cf-field">
             <label htmlFor="card-from">Primeira fatura</label>
-            <select
+            <Select
               id="card-from"
               value={from}
               onChange={(e) => {
@@ -245,7 +246,7 @@ function CardSimulator() {
                   {monthShort(i)}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         </div>
         <div className="cf-card-sim-actions">

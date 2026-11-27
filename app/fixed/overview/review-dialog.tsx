@@ -52,7 +52,7 @@ export function ReviewDialog({
           As previsões foram para o mês certo.
         </Callout>
       )}
-      <div className="ds-list">
+      <div className="ds-list list gap-0">
         {list.map((review) => (
           <Row
             key={review.item_id}
@@ -63,7 +63,7 @@ export function ReviewDialog({
             {moved.has(review.item_id) ? (
               <StatusChip tone="ok" icon="✓" label="Movida" />
             ) : (
-              <div className="fixed-choices">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="primary"
                   disabled={action.busy}
@@ -76,7 +76,7 @@ export function ReviewDialog({
           </Row>
         ))}
       </div>
-      <div className="fixed-choices">
+      <div className="flex flex-wrap gap-2">
         <Button variant="quiet" disabled={action.busy} onClick={onClose}>
           {finished ? "Fechar" : "Agora não"}
         </Button>

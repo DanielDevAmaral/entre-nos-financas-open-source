@@ -4,6 +4,7 @@ import { z } from "zod";
 import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
 import { cents, dateOnly } from "../domain/finance.ts";
+import { eventName } from "../domain/event-name.ts";
 import { UserError } from "./imports.ts";
 import {
   allowedEventKinds,
@@ -83,7 +84,9 @@ const itemRecurrence = (
         frequency: c.frequency,
         every: c.every,
         start_date: c.start_date,
+        end_date: c.end_date,
         occurrence_date: c.occurrence_date,
+        card_name: c.card_name,
       }
     : null;
 export async function readRoutine(db: Database, user: Identity, month: string) {
@@ -163,6 +166,30 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
       seriesContexts,
     );
     const bankCover = await readBankCover(tx, user.familyId, [month]);
+    // Apelido só para exibição: description segue intacta nos candidatos.
+    const nicks = new Map(
+      (
+        await tx.query<{ id: string; display_name: string | null; alias_name: string | null }>(
+          `SELECT e.id,e.display_name,ma.alias AS alias_name FROM economic_events e LEFT JOIN merchant_aliases ma ON ma.household_id=e.household_id AND ma.key=merchant_key(e.description) WHERE e.household_id=$1 AND e.id=ANY($2::uuid[])`,
+          [
+            user.familyId,
+            [
+              ...candidates.map((c) => c.id),
+              ...[...seriesSuggestions.values()].flat().map((c) => c.id),
+            ],
+          ],
+        )
+      ).rows.map((r) => [r.id, r] as const),
+    );
+    const named = <T extends { id: string; description: string }>(list: T[]) =>
+      list.map((e) => ({
+        ...e,
+        name: eventName({
+          display_name: nicks.get(e.id)?.display_name,
+          alias_name: nicks.get(e.id)?.alias_name,
+          description: e.description,
+        }),
+      }));
     return {
       receipts,
       items: items.map((item) => ({
@@ -170,7 +197,7 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
         recurrence: itemRecurrence(seriesContexts.get(item.id)),
         funding: funding.find((f) => f.monthly_item_id === item.id),
         bank_cover: coverView(bankCover.get(item.id)),
-        candidates: (seriesSuggestions.get(item.id) ??
+        candidates: named(seriesSuggestions.get(item.id) ??
           candidates
           .filter(
             (e) =>

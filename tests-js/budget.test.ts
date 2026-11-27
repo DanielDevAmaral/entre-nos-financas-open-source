@@ -224,6 +224,20 @@ test("categoryOutflow: comprometido por categoria, com e sem teto; sem categoria
   assert.equal(by.has("vazia"), false);
 });
 
+test("categoryOutflow: agendado passa do realizado para o a pagar; comprometido igual", () => {
+  const rows = categoryOutflow(
+    new Map([["edu", 45000n], ["casa", 30000n]]),
+    [{ ...item({ planned_cents: "23000" }), category_id: "casa" }],
+    new Map([["edu", 45000n]]),
+  );
+  const by = new Map(rows.map((r) => [r.category_id, r]));
+  assert.equal(by.get("edu")?.realized_cents, 0n);
+  assert.equal(by.get("edu")?.open_planned_cents, 45000n);
+  assert.equal(by.get("edu")?.committed_cents, 45000n);
+  assert.equal(by.get("casa")?.realized_cents, 30000n);
+  assert.equal(by.get("casa")?.open_planned_cents, 23000n);
+});
+
 test("readState: outflow traz categoria sem teto e saída sem categoria; teto e outflow batem", async () => {
   const db = await openDatabase();
   try {

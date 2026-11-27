@@ -62,6 +62,14 @@ function card(o: Obj, at: string): CardFuture {
     bills: each(o.bills, `${at}.bills`, (b, p) => ({
       ...(b as unknown as CardBill),
       total: big(b.total, `${p}.total`),
+      ...(b.leftoverCategories !== undefined
+        ? {
+            leftoverCategories: each(b.leftoverCategories, `${p}.leftoverCategories`, (c, q) => ({
+              ...(c as unknown as { name: string; cents: bigint }),
+              cents: big(c.cents, `${q}.cents`),
+            })),
+          }
+        : {}),
     })),
     installments: each(o.installments, `${at}.installments`, (b, p) => ({
       ...(b as unknown as CardInstallment),
@@ -106,6 +114,31 @@ export function decodeFutureInput(wire: unknown): FutureInput {
     essentialsMonthly: big(o.essentialsMonthly, "input.essentialsMonthly"),
   };
   if (o.shocks !== undefined) input.shocks = each(o.shocks, "input.shocks", shock);
+  if (o.signals !== undefined) {
+    const signals = obj(o.signals, "input.signals");
+    input.signals = {
+      categories: each(signals.categories, "input.signals.categories", (c, p) => ({
+        name: c.name as string,
+        cents: big(c.cents, `${p}.cents`),
+        prev: bigOrNull(c.prev, `${p}.prev`),
+        budget: bigOrNull(c.budget, `${p}.budget`),
+      })),
+      ...(signals.history === undefined
+        ? {}
+        : {
+            history:
+              signals.history === null
+                ? null
+                : {
+                    avg: big(obj(signals.history, "input.signals.history").avg, "input.signals.history.avg"),
+                    kept: each(obj(signals.history, "input.signals.history").kept, "input.signals.history.kept", (k, p) => ({
+                      month: k.month as string,
+                      cents: big(k.cents, `${p}.cents`),
+                    })),
+                  },
+          }),
+    };
+  }
   return input;
 }
 
@@ -176,12 +209,18 @@ function monthCash(o: Obj, at: string): FutureRow["cash"] {
 }
 function decision(o: Obj, at: string): Decision {
   const out = { ...(o as unknown as Decision) };
+  if (o.metric !== undefined) out.metric = big(o.metric, `${at}.metric`);
   if (o.action !== undefined) {
     const action = obj(o.action, `${at}.action`);
     out.action = {
       label: action.label as string,
       scenario: scenario(obj(action.scenario, `${at}.action.scenario`), `${at}.action.scenario`),
     };
+  }
+  // O que dá para ajustar antes de testar: só `cents` é bigint (goalId/fromMonth são texto).
+  if (o.edit !== undefined) {
+    const edit = obj(o.edit, `${at}.edit`);
+    out.edit = { ...(edit as unknown as NonNullable<Decision["edit"]>), cents: big(edit.cents, `${at}.edit.cents`) };
   }
   return out;
 }

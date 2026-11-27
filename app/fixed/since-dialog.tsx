@@ -53,7 +53,7 @@ export function SinceDialog({
         }}
         noValidate
       >
-        <p className="fine">
+        <p className="ds-caption">
           Hoje {item.label} começa em {monthTitle(startMonth)}. Os meses anteriores entram como pagos, com o mesmo valor. Se houver um pagamento parecido no mês, ele fica ligado à conta e o gasto conta uma vez.
         </p>
         <label>
@@ -69,11 +69,11 @@ export function SinceDialog({
           />
         </label>
         {showError && (
-          <p className="family-error text-error text-sm" id="since-error" role="alert">
+          <p className="text-sm text-danger" id="since-error" role="alert">
             {error}
           </p>
         )}
-        <div className="fixed-choices">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="primary" disabled={action.busy}>
             Salvar
           </Button>

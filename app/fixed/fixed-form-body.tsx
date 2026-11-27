@@ -112,7 +112,7 @@ export function FixedFormBody({
       onCreated({
         tone: "ok",
         title: `Ligado a ${label}`,
-        body: `${origin.description} agora é o pagamento de ${label} em ${monthTitle(month.slice(0, 7))}.`,
+        body: `${origin.title} agora é o pagamento de ${label} em ${monthTitle(month.slice(0, 7))}.`,
       });
       onClose();
       await refresh();
@@ -130,7 +130,7 @@ export function FixedFormBody({
           Este movimento já está ligado a uma conta fixa, então não precisa
           criar outra.
         </Callout>
-        <div className="family-actions">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <Button variant="primary" onClick={onClose}>
             Fechar
           </Button>
@@ -153,7 +153,7 @@ export function FixedFormBody({
       noValidate
     >
       <Row
-        title={origin.description}
+        title={origin.title}
         sub={`${origin.account} · ${brDate(origin.date)}`}
         trail={<StatusChip tone="ok" label="Aprovada" />}
       />
@@ -181,7 +181,7 @@ export function FixedFormBody({
         startsAtOrigin={values.startDate === origin.date}
         originDate={origin.date}
       />
-      <div className="family-actions">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="quiet" onClick={close} disabled={action.busy}>
           Cancelar
         </Button>

@@ -172,6 +172,7 @@ export type BankObservation = {
   remote_id: string;
   provider_id: string | null;
   transaction_date: string;
+  transaction_at: string | null;
   description: string;
   amount_cents: string;
   currency: string;
@@ -206,6 +207,7 @@ export function normalizeObservation(
     remote_id: t.id,
     provider_id: t.providerId ?? null,
     transaction_date: dateOnly(t.date.slice(0, 10)),
+    transaction_at: /T\d/.test(t.date) && !Number.isNaN(Date.parse(t.date)) ? t.date : null,
     description: t.description,
     amount_cents: (absolute * (t.type === "DEBIT" ? -1n : 1n)).toString(),
     currency: converted ? account.currencyCode : (t.currencyCode ?? account.currencyCode),

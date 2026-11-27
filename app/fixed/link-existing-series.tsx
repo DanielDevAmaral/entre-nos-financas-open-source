@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "../ds/select";
 import { useState } from "react";
 import { Button } from "../button";
 import { useFixedOverview } from "../hooks/use-fixed-overview.ts";
@@ -25,32 +26,32 @@ export function LinkExistingSeries({
       </Button>
       {open && <>
       {error && (
-        <p className="family-error alert alert-soft alert-error" role="alert">
+        <p className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger" role="alert">
           {error}
         </p>
       )}
       {open && !overview && !error && (
-        <p className="fine" role="status">
+        <p className="ds-caption" role="status">
           Carregando as contas fixas…
         </p>
       )}
       {overview && series.length === 0 && (
-        <p className="fine">Ainda não há contas fixas para ligar.</p>
+        <p className="ds-caption">Ainda não há contas fixas para ligar.</p>
       )}
       {series.length > 0 && (
         <>
           <label>
             Conta fixa
-            <select value={chosen} onChange={(e) => setChosen(e.target.value)}>
+            <Select value={chosen} onChange={(e) => setChosen(e.target.value)}>
               <option value="">Escolha</option>
               {series.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
-          <p className="fine">
+          <p className="ds-caption">
             O lançamento vira o pagamento do mês dessa conta. Nada novo é criado.
           </p>
           <Button

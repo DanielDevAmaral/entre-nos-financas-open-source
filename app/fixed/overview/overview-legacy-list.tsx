@@ -1,8 +1,8 @@
 "use client";
-import { Button } from "../../button";
-import { Row } from "../../ds/row";
+import { Button } from "../../ds/button";
 import { money } from "../../lib/money.ts";
 import { canConvert } from "./overview-form-model.ts";
+import { OverviewItemRow } from "./overview-item-row";
 import type { OverviewLegacy } from "./overview-types.ts";
 
 /** Itens do jeito antigo, marcados como fixos mas que não se repetem sozinhos. */
@@ -17,11 +17,10 @@ export function OverviewLegacyList({
   onConvert: ((l: OverviewLegacy) => void) | null;
 }) {
   return (
-    <div className="ds-list">
+    <>
       {legacy.map((l) => (
-        <Row
+        <OverviewItemRow
           key={l.item_id}
-          bordered
           title={l.label}
           sub={
             canConvert(l)
@@ -31,12 +30,17 @@ export function OverviewLegacyList({
           trail={money(l.planned_cents, "BRL", hidden)}
         >
           {onConvert && canConvert(l) && (
-            <Button variant="text" onClick={() => onConvert(l)}>
+            <Button
+              variant="quiet"
+              size="sm"
+              icon="refresh"
+              onClick={() => onConvert(l)}
+            >
               Transformar em conta fixa
             </Button>
           )}
-        </Row>
+        </OverviewItemRow>
       ))}
-    </div>
+    </>
   );
 }

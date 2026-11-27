@@ -42,6 +42,25 @@ export function nextLabel(
   return `próxima ${series.frequency === "year" ? brDate(series.next_date) : shortDate(series.next_date)}`;
 }
 
+/** "termina 26/11/2026" quando a série tem fim; vazio sem fim. Sem isso, uma
+ * série que acaba logo parecia continuar e as edições "não pegavam". */
+export function endLabel(series: Pick<OverviewSeries, "end_date">): string {
+  return series.end_date ? `termina ${brDate(series.end_date)}` : "";
+}
+
+/**
+ * Série no cartão: "no Nubank · entra na fatura de dezembro, vence 05/12".
+ * A data da série é a da cobrança; quem paga é a fatura.
+ */
+export function cardBillLabel(
+  card: { name: string; next_month: string | null; next_due_date: string | null } | null,
+): string | null {
+  if (!card) return null;
+  if (!card.next_month) return `no ${card.name}`;
+  const due = card.next_due_date ? `, vence ${shortDate(card.next_due_date)}` : "";
+  return `no ${card.name} · entra na fatura de ${monthName(`${card.next_month}-01`)}${due}`;
+}
+
 export function reviewSummary(count: number): string {
   return count === 1
     ? "1 previsão pode estar no mês errado."

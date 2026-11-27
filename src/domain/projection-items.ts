@@ -18,6 +18,10 @@ export type ItemInput = {
   derived: boolean;
   // evento ligado e já refletido no saldo; null = sem evento associado.
   eventCovered: boolean | null;
+  // Conta fixa já paga ou agendada por uma linha do banco (readBankCover): a
+  // linha do banco já conta o dinheiro (saldo, agendamento ou fatura), então o
+  // item não sai de novo. Mesma regra do "Ainda vai pagar".
+  bankCovered: boolean;
 };
 
 // Regra 1: itens de orçamento (expense/saving). Ignora derived, benefit e
@@ -30,6 +34,7 @@ export function reconcileItem(
   if (item.derived) return [];
   if (item.purpose === "benefit" || item.purpose === "income") return [];
   if (item.purpose === "card") return [];
+  if (item.bankCovered) return [];
 
   const flows: ReconciledFlow[] = [];
   const paid = item.paid ?? 0n;
@@ -111,7 +116,7 @@ export function reconcileCardPlan(
   const idsByMonth = new Map<string, string[]>();
 
   for (const item of items) {
-    if (item.purpose !== "card" || item.derived) continue;
+    if (item.purpose !== "card" || item.derived || item.bankCovered) continue;
     const remaining =
       item.status === "done"
         ? 0n

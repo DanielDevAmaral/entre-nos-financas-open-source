@@ -164,14 +164,14 @@ export function StatBanner({
         </div>
       ) : null}
       {caption != null ? (
-        <p
+        <div
           className={cx(
             "ds-caption mt-2 text-sm leading-relaxed",
             inverted ? "!text-white/80" : "text-muted",
           )}
         >
           {caption}
-        </p>
+        </div>
       ) : null}
       {rail != null ? <ProgressRail pct={rail} tone={railTone} inverted={inverted} /> : null}
       {children ? <div className="ds-stat-slot mt-3.5">{children}</div> : null}
@@ -206,39 +206,24 @@ export function StatBanner({
 
   return (
     <section className={cx("ds-stat", shell, open && "is-open", className)}>
-      {valueDetail ? (
-        <>
-          <div
-            className="cursor-pointer"
-            onClick={(e) => {
-              if ((e.target as HTMLElement).closest("button, a, [data-stat-detail]")) return;
-              handleToggleClick();
-            }}
-          >
-            {top}
-          </div>
-          <button
-            type="button"
-            className="ds-stat-summary ui-reset-btn mt-4 cursor-pointer text-left [color:inherit] [font:inherit]"
-            aria-expanded={open}
-            aria-controls={contentId}
-            onClick={handleToggleClick}
-          >
-            {expandTriggerHint}
-          </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          className="ds-stat-summary ui-reset-btn block w-full cursor-pointer text-left [color:inherit] [font:inherit]"
-          aria-expanded={open}
-          aria-controls={contentId}
-          onClick={handleToggleClick}
-        >
-          {top}
-          {expandTriggerHint}
-        </button>
-      )}
+      <div
+        className="cursor-pointer"
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest("button, a, [data-stat-detail]")) return;
+          handleToggleClick();
+        }}
+      >
+        {top}
+      </div>
+      <button
+        type="button"
+        className="ds-stat-summary ui-reset-btn mt-4 cursor-pointer text-left [color:inherit] [font:inherit]"
+        aria-expanded={open}
+        aria-controls={contentId}
+        onClick={handleToggleClick}
+      >
+        {expandTriggerHint}
+      </button>
       <div
         id={contentId}
         className="ds-stat-expand-wrap"

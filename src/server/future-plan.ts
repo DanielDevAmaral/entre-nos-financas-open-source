@@ -32,6 +32,11 @@ import {
 } from "./recurrence-sync.ts";
 import type { Wire } from "./copilot.ts";
 import { readBankCover } from "./fixed-bank-cover.ts";
+import { readRealizedSpend } from "./realized-spend.ts";
+import { categoryPeriods, monthSummary } from "../domain/insights.ts";
+import { readMonthFlows } from "./insights.ts";
+import { addDays } from "../domain/day.ts";
+import { readable } from "./projection-reads-recurrences.ts";
 
 // Copiloto "Futuro": monta, por família, a entrada de projectFuture a partir
 // dos leitores que o app já tem (saldo, recorrências, faturas e parcelas,
@@ -248,36 +253,57 @@ async function readCards(
 ): Promise<CardFuture[]> {
   const horizon = new Set(months);
   const competence = await loadCardCompetence(tx, familyId);
-  const detail = await readBillsDetailed(tx, familyId, competence, months, true);
+  const detail = await readBillsDetailed(tx, familyId, competence, months);
   const names = new Map(
     (await tx.query<{ id: string; name: string }>("SELECT id,name FROM accounts WHERE household_id=$1 AND kind='card'", [familyId])).rows.map(
       (a) => [a.id, a.name],
     ),
   );
   // Categoria de cada parcela lida: a do lançamento aprovado; sem ele, a regra
-  // do estabelecimento (a mesma que a média do dia a dia usa).
-  const ids = detail.lines.map((l) => l.id);
+  // do estabelecimento (a mesma que a média do dia a dia usa). Compras avulsas
+  // do "resto" da fatura (leftoverLines) entram pela mesma resolução, pra não
+  // cair tudo num "Outras compras" sem categoria.
+  const ids = [...detail.lines.map((l) => l.id), ...detail.leftoverLines.map((l) => l.id)];
   const [approved, rules] = await Promise.all([
     ids.length
-      ? tx.query<{ id: string; name: string }>(
-          `SELECT b.id::text,c.name FROM bank_transactions b
+      ? tx.query<{ id: string; name: string; display_name: string | null; description: string }>(
+          `SELECT b.id::text,c.name,e.display_name,e.description FROM bank_transactions b
            JOIN economic_events e ON e.household_id=b.household_id AND e.id=b.event_id
            JOIN categories c ON c.household_id=e.household_id AND c.id=e.category_id
            WHERE b.household_id=$1 AND b.id::text=ANY($2::text[])`,
           [familyId, ids],
         )
-      : Promise.resolve({ rows: [] as { id: string; name: string }[] }),
+      : Promise.resolve({ rows: [] as { id: string; name: string; display_name: string | null; description: string }[] }),
     tx.query<{ match_text: string; category_name: string }>(
       "SELECT match_text,category_name FROM merchant_rules WHERE household_id=$1",
       [familyId],
     ),
   ]);
   const approvedCategory = new Map(approved.rows.map((r) => [r.id, r.name]));
+  const approvedBy = new Map(approved.rows.map((r) => [r.id, r]));
+  // O nome que a pessoa deu ao lançamento; sem ele, o texto do banco legível.
+  const nameOfLine = (l: (typeof detail.lines)[number]) => {
+    const e = approvedBy.get(l.id);
+    if (e?.display_name) return e.display_name;
+    if (e && e.description !== l.description) return e.description;
+    return readable(l.description);
+  };
   const categoryOfLine = (l: (typeof detail.lines)[number]) =>
     approvedCategory.get(l.id) ?? resolveCategory(rules.rows, l.description).name;
+  const leftoverCategoriesByKey = new Map<string, Map<string, bigint>>();
+  for (const l of detail.leftoverLines) {
+    const key = `${l.card}|${l.month}`;
+    const name = approvedCategory.get(l.id) ?? resolveCategory(rules.rows, l.description).name;
+    const byName = leftoverCategoriesByKey.get(key) ?? new Map<string, bigint>();
+    byName.set(name, (byName.get(name) ?? 0n) + l.cents);
+    leftoverCategoriesByKey.set(key, byName);
+  }
   const lineOf = (key: string) =>
     detail.lines.find((l) => key.startsWith(`inst:${l.card}:${l.purchaseDate ?? l.id}:${l.n}:${l.merchant}:`));
-  const labelOf = (key: string) => lineOf(key)?.description ?? "Parcelamento";
+  const labelOf = (key: string) => {
+    const l = lineOf(key);
+    return l ? nameOfLine(l) : "Parcelamento";
+  };
   const categoryOf = (key: string) => {
     const line = lineOf(key);
     return line ? categoryOfLine(line) : undefined;
@@ -334,7 +360,7 @@ async function readCards(
       const key = seriesOf(l)?.key ?? `obs:${l.id}`;
       track(key, l.month!);
       if (horizon.has(l.month!))
-        rows.push({ key, label: l.description, cents: l.cents, k: l.k, n: l.n, month: l.month!, category: categoryOfLine(l) });
+        rows.push({ key, label: nameOfLine(l), cents: l.cents, k: l.k, n: l.n, month: l.month!, category: categoryOfLine(l) });
     }
     const installments = rows
       .map((r) => ({ ...r, lastMonth: lastOf.get(r.key) ?? r.month }))
@@ -372,11 +398,15 @@ async function readCards(
           final = total + pending;
         }
         const quality: Quality = flows[0]?.quality ?? "estimated";
+        const leftover = leftoverCategoriesByKey.get(`${card}|${b.dueMonth}`);
         return {
           month: b.dueMonth,
           total: final,
           quality,
           source: b.bankTotal !== null ? ("banco" as const) : b.manual !== null ? ("manual" as const) : ("estimado" as const),
+          ...(b.bankTotal === null && b.manual === null && leftover
+            ? { leftoverCategories: [...leftover].map(([name, cents]) => ({ name, cents })) }
+            : {}),
         };
       });
     // Mês só com recorrente no cartão (sem fatura nenhuma): entra como estimativa.
@@ -459,6 +489,38 @@ async function readGoals(tx: Transaction, familyId: string, today: string): Prom
   });
 }
 
+// Sinais do mês corrente por categoria: gasto até hoje, mesmos dias do mês
+// passado e teto planejado (BRL). Mesma fonte do Panorama.
+async function readSignals(tx: Transaction, familyId: string, today: string) {
+  const month = today.slice(0, 7);
+  // Mesma janela do Panorama (12 meses até hoje): a sobra dos meses fechados
+  // decide o que cabe no Simular; o mês por categoria sai do mesmo gasto.
+  const scope = { familyId, from: `${shiftMonth(month, -11)}-01`, to: addDays(today, 1) };
+  const spend = await readRealizedSpend(tx, scope);
+  const rows = categoryPeriods(spend, today).month;
+  const flows = await readMonthFlows(tx, scope, spend);
+  const summary = monthSummary(flows, month);
+  const closed = flows.filter((m) => m.month < month && (m.in > 0n || m.out > 0n));
+  const budgets = await tx.query<{ name: string; planned: string }>(
+    `SELECT c.name,b.planned_cents::text AS planned FROM budgets b
+     JOIN categories c ON c.household_id=b.household_id AND c.id=b.category_id
+     WHERE b.household_id=$1 AND b.month=$2::date AND b.currency='BRL' AND b.planned_cents IS NOT NULL`,
+    [familyId, `${month}-01`],
+  );
+  const planned = new Map(budgets.rows.map((r) => [r.name, BigInt(r.planned)]));
+  return {
+    categories: rows.map((r) => ({
+      name: r.name,
+      cents: r.cents,
+      prev: r.prev,
+      budget: planned.get(r.name) ?? null,
+    })),
+    history: summary
+      ? { avg: summary.keptAvg, kept: closed.map((m) => ({ month: m.month, cents: m.in - m.out })) }
+      : null,
+  };
+}
+
 export async function readFuture(
   db: Database,
   user: Identity,
@@ -501,6 +563,7 @@ export async function readFuture(
     for (const g of goals.filter((x) => x.location === null && x.saved > 0n))
       premises.push(`Não sabemos onde está "${g.name}": tratada como fora da conta. Se estiver na conta, o saldo livre é menor.`);
 
+    const signals = await readSignals(tx, user.familyId, today);
     const input: FutureInput = {
       today,
       startMonth,
@@ -515,6 +578,7 @@ export async function readFuture(
       goals,
       essentialsMonthly: fixedAvg + everydayMonthly,
       premises,
+      signals,
     };
     return { input, result: projectFuture(input) };
   });

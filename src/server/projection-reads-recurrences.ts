@@ -88,9 +88,5 @@ export async function readSpendHistory(
 }
 
 // "NETFLIX COM" -> "Netflix Com": rótulo legível do lojista normalizado.
-export function readable(merchant: string): string {
-  return merchant
-    .toLowerCase()
-    .replace(/(^|\s)\S/g, (c) => c.toUpperCase());
-}
+export { readable } from "../domain/format.ts";
 

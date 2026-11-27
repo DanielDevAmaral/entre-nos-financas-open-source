@@ -4,6 +4,7 @@ import { asUser, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
 import { readToday } from "./projection.ts";
 import { readRecurringAccounts, type RecurringAccount } from "./recurrences.ts";
+import { merchantKey } from "./assisted.ts";
 import {
   RECURRENCE_COLUMNS,
   generatedItem,
@@ -41,7 +42,8 @@ function counted(o: OccurrenceRow): bigint {
 }
 
 function isActive(r: RecurrenceRow, today: string): boolean {
-  return !r.paused && (r.end_date === null || r.end_date >= today);
+  // Encerrada na véspera do início: nunca teve conta, não conta como ativa.
+  return !r.paused && (r.end_date === null || (r.end_date >= today && r.end_date >= r.start_date));
 }
 
 function nextDate(r: RecurrenceRow, today: string): string | null {
@@ -51,7 +53,15 @@ function nextDate(r: RecurrenceRow, today: string): string | null {
   return occurrencesBetween(toRule(r), today, through)[0] ?? null;
 }
 
-function seriesView(r: RecurrenceRow, today: string, occurrences: OccurrenceRow[]) {
+// Série no cartão: a data é a da cobrança; o pagamento sai com a fatura.
+type CardView = { name: string; next_month: string | null; next_due_date: string | null } | null;
+
+// Próxima ocorrência aberta da série (em qualquer mês): é por ela que "Editar"
+// abre a conta quando a série não tem nada no mês da tela.
+type NextItem = { item_id: string; month: string } | null;
+
+function seriesView(r: RecurrenceRow, today: string, occurrences: OccurrenceRow[], card: CardView = null, next_item: NextItem = null) {
+  const next_date = nextDate(r, today);
   return {
     id: r.id,
     label: r.label,
@@ -61,7 +71,9 @@ function seriesView(r: RecurrenceRow, today: string, occurrences: OccurrenceRow[
     end_date: r.end_date,
     paused: r.paused,
     expected_cents: r.expected_cents,
-    next_date: nextDate(r, today),
+    next_date,
+    card,
+    next_item,
     month_cents: occurrences.reduce((sum, o) => sum + counted(o), 0n).toString(),
     occurrences: occurrences.map((o) => ({
       item_id: o.item_id,
@@ -77,17 +89,23 @@ function seriesView(r: RecurrenceRow, today: string, occurrences: OccurrenceRow[
   };
 }
 
-// Sugestão some com "não" ou quando já existe série ativa com o mesmo texto (e o mesmo cartão).
-function visibleSuggestions(accounts: RecurringAccount[], active: RecurrenceRow[]) {
+// Sugestão some com "não" ou quando já existe conta fixa com o mesmo
+// estabelecimento (e o mesmo cartão), ativa ou já encerrada. O nome vem do
+// texto de busca ou, sem ele, do nome da conta, pela mesma chave do histórico
+// (merchantKey tira "05/12", cidade e prefixo de Pix), para "ZURICH SEGUROS
+// 05/12" bater com a sugestão "Zurich Seguros".
+function visibleSuggestions(accounts: RecurringAccount[], series: RecurrenceRow[]) {
   const taken = (a: RecurringAccount) =>
-    active.some(
+    series.some(
       (r) =>
-        r.match_text !== null &&
-        r.match_text.trim().toLowerCase() === a.merchant_key.trim().toLowerCase() &&
+        merchantKey(r.match_text ?? r.label) === a.merchant_key &&
         (a.scope === "cash" || r.account_id === a.scope),
     );
+  // Compra parcelada no cartão não é conta fixa: as parcelas já entram na
+  // projeção da fatura (deriveInstallments) e no Futuro.
+  const installment = (a: RecurringAccount) => a.installments !== null;
   return accounts
-    .filter((a) => a.decision !== "dismiss" && !taken(a))
+    .filter((a) => a.decision !== "dismiss" && !taken(a) && !installment(a))
     .map((a) => ({ ...a, previously_confirmed: a.decision === "confirm" }));
 }
 
@@ -154,11 +172,55 @@ export async function readFixedOverview(db: Database, user: Identity, raw: unkno
       [user.familyId, first],
     );
     const active = series.filter((r) => isActive(r, today));
+    const resolver = await loadDatesResolver(tx, user.familyId);
+    const { rows: cards } = await tx.query<{ id: string; name: string }>(
+      "SELECT id, name FROM accounts WHERE household_id=$1 AND kind='card'",
+      [user.familyId],
+    );
+    const cardName = new Map(cards.map((c) => [c.id, c.name]));
+    const cardOf = (r: RecurrenceRow): CardView => {
+      const name = r.account_id === null ? undefined : cardName.get(r.account_id);
+      if (name === undefined) return null;
+      const next = nextDate(r, today);
+      const dates = resolver(r);
+      const bill = next !== null && dates ? generatedItem(r, next, dates) : null;
+      return { name, next_month: bill ? bill.month.slice(0, 7) : null, next_due_date: bill?.due_date ?? null };
+    };
+    // Editar "a partir de" fecha a série e cria outra (replaces_id). A tela mostra
+    // só a versão mais nova; o que ficou realizado nas antigas aparece nela, e o
+    // que a edição arquivou some (não foi pulado pela família, foi substituído).
+    const { rows: links } = await tx.query<{ id: string; replaces_id: string }>(
+      "SELECT id, replaces_id FROM recurrences WHERE household_id=$1 AND purpose='expense' AND replaces_id IS NOT NULL",
+      [user.familyId],
+    );
+    const successor = new Map(links.map((l) => [l.replaces_id, l.id]));
+    const headOf = (id: string) => {
+      const seen = new Set<string>();
+      while (successor.has(id) && !seen.has(id)) {
+        seen.add(id);
+        id = successor.get(id)!;
+      }
+      return id;
+    };
+    const { rows: upcoming } = await tx.query<{ recurrence_id: string; item_id: string; month: string }>(
+      `SELECT DISTINCT ON (o.recurrence_id) o.recurrence_id, o.monthly_item_id AS item_id, to_char(i.month, 'YYYY-MM') AS month
+         ${OCCURRENCE_FROM}
+        WHERE o.household_id=$1 AND o.occurrence_date>=$2 AND i.purpose='expense' AND NOT i.archived AND NOT i.derived
+          AND i.status='open' AND i.paid_cents IS NULL AND i.event_id IS NULL
+        ORDER BY o.recurrence_id, o.occurrence_date, i.id`,
+      [user.familyId, today],
+    );
+    const nextItem = new Map(upcoming.map((u) => [u.recurrence_id, { item_id: u.item_id, month: u.month }]));
+    const shown = (r: RecurrenceRow) =>
+      occurrences.filter((o) => headOf(o.recurrence_id) === r.id && (o.recurrence_id === r.id || !o.archived));
     return {
       total_cents: occurrences.reduce((sum, o) => sum + counted(o), 0n).toString(),
       active: active.length,
-      series: series.map((r) => seriesView(r, today, occurrences.filter((o) => o.recurrence_id === r.id))),
-      suggestions: visibleSuggestions(accounts, active),
+      // Encerrada antes do início (a pessoa removeu): não tem conta nenhuma, sai da lista.
+      series: series
+        .filter((r) => !successor.has(r.id) && !(r.end_date !== null && r.end_date < r.start_date))
+        .map((r) => seriesView(r, today, shown(r), cardOf(r), nextItem.get(r.id) ?? null)),
+      suggestions: visibleSuggestions(accounts, series),
       legacy: await readLegacy(tx, user.familyId, first),
       card_cycle_review: await readCardCycleReview(tx, user.familyId, today, new Map(series.map((r) => [r.id, r]))),
     };

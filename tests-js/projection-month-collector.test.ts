@@ -106,7 +106,6 @@ test("current: igual ao readProjection nos campos-chave, mais modo e limites", a
     "state",
     "shown",
     "nextIncomeDate",
-    "series",
     "low",
     "deficit",
     "flows",
@@ -114,6 +113,9 @@ test("current: igual ao readProjection nos campos-chave, mais modo e limites", a
     "needed",
   ] as const)
     assert.deepEqual(month[k], base[k], k);
+  // Caminho do saldo: começa hoje e vai até o fim do mês, além do horizonte.
+  assert.equal(month.series[0].day, TODAY);
+  assert.equal(month.series[month.series.length - 1].day, "2026-11-30");
   // Sem month = mês atual (retrocompat).
   const implicit = await readProjectionMonth(db, a, undefined, {
     today: TODAY,
@@ -150,9 +152,11 @@ test("future: dezembro recortado ao mês, shown null, fluxos só de dezembro", a
   if (dec.deficit) assert.ok(dec.deficit.day >= "2026-12-01");
 });
 
-test("future: startCents de dezembro == curva do mês atual em 01/12", async () => {
-  const cur = await readProjection(db, a, { today: TODAY });
-  const expected = startCentsAt(cur.series, "2026-12-01");
+test("future: startCents de dezembro == curva até 01/12", async () => {
+  // A curva do mês atual para na véspera do salário; a de dezembro vai até
+  // 31/12 e passa por 01/12, o mesmo ponto de partida.
+  const curve = await readProjection(db, a, { today: TODAY, horizonEnd: "2026-12-31" });
+  const expected = startCentsAt(curve.series, "2026-12-01");
   assert.ok(expected !== null);
   const dec = await readProjectionMonth(db, a, "2026-12", { today: TODAY });
   assert.equal(dec.mode, "future");

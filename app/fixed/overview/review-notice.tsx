@@ -19,7 +19,7 @@ export function ReviewNotice({
       title="A data da fatura do cartão mudou"
       details={
         onReview && (
-          <div className="fixed-choices">
+          <div className="flex flex-wrap gap-2">
             <Button variant="primary" onClick={onReview}>
               Revisar
             </Button>

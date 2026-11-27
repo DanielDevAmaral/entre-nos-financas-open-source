@@ -22,6 +22,7 @@ function mkPv(overrides: Partial<ProjectionView> = {}): ProjectionView {
     path: [],
     gaps: [],
     start: { cents: "1000", date: "2026-11-01" },
+    cash: null,
     deficit: null,
     ...overrides,
   };

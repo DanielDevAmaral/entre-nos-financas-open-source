@@ -104,3 +104,4 @@ test("leitor não marca; cartão de outra família é recusado", async () => {
     await db.close();
   }
 });
+

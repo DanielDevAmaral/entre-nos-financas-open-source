@@ -35,7 +35,7 @@ export function BudgetRemoveDialog({
       onClose={onBack}
     >
       <p>{removeBody(name, fmt(card.ceiling), from, month)}</p>
-      <div className="budget-actions">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="primary" disabled={busy} onClick={onConfirm}>
           Tirar o teto
         </Button>

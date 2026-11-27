@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
 import { MovementsPanel } from "../family-movements";
-import { PeriodChip, PeriodDialog } from "../dialogs/period-dialog";
+import { PeriodDialog } from "../dialogs/period-dialog";
+import { MonthHeader } from "../month/blocks/month-header.tsx";
+import { monthTitle, moveMonth } from "../lib/dates.ts";
 import { RecordMovementDialog } from "../dialogs/record-movement-dialog";
 import { ActionBanner } from "../shell/action-banner";
 import { PeriodLoading } from "../shell/period-loading";
@@ -18,8 +20,16 @@ export function MovementsPage() {
   const { month, currency, data } = period;
   return (
     <>
-      <div className="family-period-context">
-        <PeriodChip month={month} onClick={() => setModal("period")} />
+      <div className="mb-3">
+        <MonthHeader
+          label={monthTitle(month)}
+          prevLabel="Mês anterior"
+          nextLabel="Próximo mês"
+          labelAriaLabel={`Escolher mês: ${monthTitle(month)}`}
+          onPrev={() => period.setMonth(moveMonth(month, -1))}
+          onNext={() => period.setMonth(moveMonth(month, 1))}
+          onLabelClick={() => setModal("period")}
+        />
       </div>
       {data ? (
         <>
@@ -29,6 +39,7 @@ export function MovementsPage() {
           />
           <MovementsPanel
             key={month}
+            month={month}
             state={data.state}
             currency={currency}
             hidden={session.hidden}

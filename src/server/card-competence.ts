@@ -5,6 +5,7 @@ import {
   type CycleVersion,
 } from "../domain/card-competence.ts";
 import { economicEffect, type Kind } from "../domain/finance.ts";
+import { eventName } from "../domain/event-name.ts";
 import { readCycleVersions } from "./card-cycle.ts";
 
 export type CardMeta = {
@@ -100,6 +101,8 @@ export type CardEventRow = {
   id: string;
   kind: Kind;
   description: string;
+  display_name: string | null;
+  name: string;
   amount_cents: string;
   currency: string;
   transaction_date: string;
@@ -134,12 +137,12 @@ export async function readCardEvents(
 ): Promise<CardEventRow[]> {
   const currencyOp = q.otherCurrencies ? "<>" : "=";
   const rows = (
-    await tx.query<Omit<CardEventRow, "competence" | "budget">>(
-      `SELECT e.id,e.kind,e.description,e.amount_cents::text,e.currency,e.transaction_date::text,e.due_date::text,e.account_id,a.name AS account_name,e.category_id,
+    await tx.query<Omit<CardEventRow, "competence" | "budget" | "name">>(
+      `SELECT e.id,e.kind,e.description,e.display_name,e.amount_cents::text,e.currency,e.transaction_date::text,e.due_date::text,e.account_id,a.name AS account_name,e.category_id,
         (SELECT bt.bank_account_id FROM bank_transactions bt WHERE bt.event_id=e.id AND bt.household_id=e.household_id ORDER BY bt.created_at,bt.id LIMIT 1) AS bank_account_id,
         (SELECT bt.card_meta FROM bank_transactions bt WHERE bt.event_id=e.id AND bt.household_id=e.household_id ORDER BY bt.created_at,bt.id LIMIT 1) AS card_meta
        FROM economic_events e JOIN accounts a ON a.id=e.account_id
-       WHERE e.household_id=$1 AND a.kind='card' AND e.currency${currencyOp}$2
+       WHERE e.household_id=$1 AND a.kind='card' AND e.currency${currencyOp}$2 AND e.cancelled_at IS NULL
          AND e.transaction_date>=($3::date-make_interval(months=>$6))
          AND e.transaction_date<($3::date+interval '1 month')
          AND ($4::uuid IS NULL OR EXISTS(SELECT 1 FROM ledger_entries l WHERE l.event_id=e.id AND l.account_id=$4))
@@ -158,6 +161,7 @@ export async function readCardEvents(
     const competence = competenceOf(ctx, r);
     return {
       ...r,
+      name: eventName(r),
       competence,
       budget: budgetMonthOf(competence, r.transaction_date),
     };

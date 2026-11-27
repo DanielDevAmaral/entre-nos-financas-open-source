@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 import type { RowProps } from "../ds/row.tsx";
 import type { Currency } from "../../src/domain/finance.ts";
-import { formatted } from "../../src/domain/format.ts";
+import { money } from "../lib/money.ts";
 import type { MonthlyItem } from "../../src/server/routine.ts";
 import type { MonthAnalysis } from "../month-analysis.ts";
 import { pendingGaps, type ProjectionView } from "../projection-view.ts";
@@ -27,6 +27,7 @@ export function upcomingRows(
   colorByName: Map<string, number | null>,
   currency: Currency,
   iconFor: IconFor,
+  hidden = false,
 ): RowProps[] {
   return pv.upcoming
     .filter((u) => u.date.slice(0, 7) <= month)
@@ -41,7 +42,7 @@ export function upcomingRows(
       title: u.label,
       sub: `${u.direction === "in" ? "entra" : "vence"} ${ddmm(u.date)}`,
       trail: {
-        value: (u.direction === "in" ? "+" : "−") + formatted(u.cents, currency),
+        value: (u.direction === "in" ? "+" : "−") + money(u.cents, currency, hidden),
         tone: u.direction === "in" ? "ok" : undefined,
       },
       bordered: true,
@@ -49,7 +50,7 @@ export function upcomingRows(
 }
 
 // "Precisa de você" pela projeção: as lacunas que o motor classificou.
-export function gapRows(gaps: ProjectionView["gaps"], currency: Currency): RowProps[] {
+export function gapRows(gaps: ProjectionView["gaps"], currency: Currency, hidden = false): RowProps[] {
   return pendingGaps(gaps).map((g) => ({
     icon: "?",
     tone: "warn",
@@ -57,7 +58,7 @@ export function gapRows(gaps: ProjectionView["gaps"], currency: Currency): RowPr
     sub:
       g.impactCents === "unbounded"
         ? "Sem isso, a gente não consegue calcular o mês."
-        : `Pode mudar o saldo em ${formatted(g.impactCents, currency)}.`,
+        : `Pode mudar o saldo em ${money(g.impactCents, currency, hidden)}.`,
     bordered: true,
     href: gapHref(g.kind),
   }));
@@ -70,6 +71,7 @@ export function planOpenRows(
   catById: Map<string, string>,
   currency: Currency,
   iconFor: IconFor,
+  hidden = false,
 ): RowProps[] {
   return items
     .filter((i) => i.status !== "done" && !i.bank_cover && i.planned_cents !== null)
@@ -82,7 +84,7 @@ export function planOpenRows(
         tone: isIncome ? "ok" : "accent",
         title: i.label,
         sub: i.due_date ? `vence ${i.due_date.slice(8, 10)}` : undefined,
-        trail: { value: formatted(i.planned_cents!, currency), tone: isIncome ? "ok" : undefined },
+        trail: { value: money(i.planned_cents!, currency, hidden), tone: isIncome ? "ok" : undefined },
       } satisfies RowProps;
     });
 }
@@ -95,6 +97,7 @@ export function planPendingRows(
   catById: Map<string, string>,
   currency: Currency,
   iconFor: IconFor,
+  hidden = false,
 ): RowProps[] {
   return [
     ...overdueItems
@@ -110,7 +113,7 @@ export function planPendingRows(
             sub: i.due_date ? `venceu dia ${i.due_date.slice(8, 10)}` : "vencida",
             trail:
               i.planned_cents !== null
-                ? { value: formatted(i.planned_cents, currency), tone: "danger" }
+                ? { value: money(i.planned_cents, currency, hidden), tone: "danger" }
                 : undefined,
             bordered: true,
           }) satisfies RowProps,
@@ -138,11 +141,11 @@ export function projectionFlowSegments(flow: ProjectionView["flow"]): FlowSegmen
 }
 
 // Legenda de projectionFlowSegments: a pagar / estimado / entradas previstas.
-export function projectionFlowRows(flow: ProjectionView["flow"], currency: Currency): RowProps[] {
+export function projectionFlowRows(flow: ProjectionView["flow"], currency: Currency, hidden = false): RowProps[] {
   return [
-    { sw: "var(--family-cat-6)", title: "A pagar", trail: { value: formatted(flow.firmCents, currency), tone: "accent" }, bordered: false },
-    { sw: "var(--family-warn)", title: "Estimado", trail: { value: formatted(flow.estimatedCents, currency), tone: "warn" }, bordered: false },
-    { sw: "var(--family-cat-4)", title: "Entradas previstas", trail: { value: formatted(flow.incomingCents, currency), tone: "ok" }, bordered: true },
+    { sw: "var(--family-cat-6)", title: "A pagar", trail: money(flow.firmCents, currency, hidden), bordered: false },
+    { sw: "var(--family-warn)", title: "Estimado", trail: { value: money(flow.estimatedCents, currency, hidden), tone: "warn" }, bordered: false },
+    { sw: "var(--family-cat-4)", title: "Entradas previstas", trail: { value: money(flow.incomingCents, currency, hidden), tone: "ok" }, bordered: true },
   ];
 }
 
@@ -162,16 +165,16 @@ export function planFlowSegments(a: MonthAnalysis): FlowSegment[] {
 }
 
 // Legenda de planFlowSegments: entradas / saídas / sobra (ou estouro).
-export function planFlowRows(a: MonthAnalysis, currency: Currency): RowProps[] {
+export function planFlowRows(a: MonthAnalysis, currency: Currency, hidden = false): RowProps[] {
   const leftoverCents = BigInt(a.leftover);
   const outflow = (BigInt(a.committed) + BigInt(a.billsPaid)).toString();
   return [
-    { sw: "var(--family-success)", title: "Entradas", trail: { value: formatted(a.incomePlanned, currency), tone: "ok" }, bordered: false },
-    { sw: "var(--family-cat-6)", title: "Saídas", trail: { value: formatted(outflow, currency) }, bordered: false },
+    { sw: "var(--family-success)", title: "Entradas", trail: { value: money(a.incomePlanned, currency, hidden), tone: "ok" }, bordered: false },
+    { sw: "var(--family-cat-6)", title: "Saídas", trail: { value: money(outflow, currency, hidden) }, bordered: false },
     {
       sw: leftoverCents < 0n ? "var(--family-danger)" : "var(--family-lime)",
       title: leftoverCents < 0n ? "Estouro" : "Sobra prevista",
-      trail: { value: formatted(a.leftover, currency), tone: leftoverCents < 0n ? "danger" : "ok" },
+      trail: { value: money(a.leftover, currency, hidden), tone: leftoverCents < 0n ? "danger" : "ok" },
       bordered: false,
     },
   ];

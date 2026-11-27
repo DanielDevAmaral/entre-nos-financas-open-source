@@ -10,11 +10,12 @@ import {
   splitOutflow,
 } from "../app/budgets/outflow-model.ts";
 
-const out = (id: string | null, spent: number, open = 0) => ({
+const out = (id: string | null, spent: number, open = 0, scheduled = 0) => ({
   category_id: id,
   spent_cents: String(spent),
   open_planned_cents: String(open),
   committed_cents: String(spent + open),
+  scheduled_cents: String(scheduled),
 });
 const budget = (id: string, name: string, ceiling: number, spent: number, open = 0) => ({
   category_id: id,
@@ -79,6 +80,15 @@ test("outflowTotals: já gastou vem do total do mês; ainda vai pagar soma o pre
   } as unknown as Parameters<typeof outflowTotals>[0]);
   assert.equal(totals.spent, 344300n);
   assert.equal(totals.open, 61200n + 12000n);
+});
+
+test("outflowTotals: Pix agendado sai do já gastou e fica no ainda vai pagar", () => {
+  const totals = outflowTotals({
+    outflow: [out("edu", 0, 45000, 45000), out("casa", 30000, 23000)],
+    summary: { expense_cents: "75000" },
+  } as unknown as Parameters<typeof outflowTotals>[0]);
+  assert.equal(totals.spent, 30000n);
+  assert.equal(totals.open, 68000n);
 });
 
 test("listSummary: conta categorias e avisa quantas passaram ou vão passar", () => {

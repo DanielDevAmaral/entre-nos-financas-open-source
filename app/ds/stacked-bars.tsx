@@ -1,5 +1,6 @@
 "use client";
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
+import { createPortal } from "react-dom";
 import { barGeometry, usedLayers } from "./stacked-bars-model.ts";
 import type { BarLayer } from "./types.ts";
 import { useElementWidth } from "./use-element-width.ts";
@@ -13,8 +14,12 @@ const BASE_GAP = 6;
 /**
  * Barras empilhadas por coluna, com contorno tracejado de comparação e camadas
  * estimadas hachuradas. As alturas vão até o valor novo e as colunas novas
- * crescem do zero. O SVG é decorativo: a seleção é feita por botões sob o
- * gráfico. Não sabe o que as camadas significam.
+ * crescem do zero. O SVG é decorativo pra seleção: a seleção de coluna é feita
+ * por botões sob o gráfico. Já o tooltip de cada pedaço é interativo mesmo (um
+ * balão próprio, não o <title> nativo do navegador): passa o mouse ou toca no
+ * pedaço; tocar fora fecha. Precisa ser assim porque o app roda como app iOS
+ * (Capacitor) e toque não tem "hover" nenhum pra um <title> nativo aparecer.
+ * Não sabe o que as camadas significam.
  */
 export function StackedBars({
   label,
@@ -31,6 +36,8 @@ export function StackedBars({
   height = 240,
   minColumnWidth = 46,
   ghostLabel,
+  tooltips,
+  legend,
 }: {
   label: string;
   columns: string[];
@@ -47,9 +54,31 @@ export function StackedBars({
   height?: number;
   minColumnWidth?: number;
   ghostLabel?: string;
+  /** Texto do tooltip de cada pedaço, por coluna e camada. Sem isso, o pedaço fica sem tooltip. */
+  tooltips?: (string | null)[][];
+  /** Legenda explícita (quando várias camadas devem virar uma linha só, ex. "Demais categorias"). Sem isso, a legenda sai direto de `layers`. */
+  legend?: BarLayer[];
 }) {
   const uid = useId().replace(/:/g, "");
   const [ref, w] = useElementWidth<HTMLDivElement>(800);
+  // Ponto em coordenadas de viewport (não as do SVG): assim o balão escapa do
+  // scroll horizontal do gráfico via portal, sem depender do overflow do pai.
+  const [active, setActive] = useState<{ col: number; layer: number; x: number; y: number } | null>(null);
+  useEffect(() => {
+    if (!active) return;
+    const dismiss = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setActive(null);
+    };
+    const close = () => setActive(null);
+    document.addEventListener("pointerdown", dismiss);
+    ref.current?.addEventListener("scroll", close);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      ref.current?.removeEventListener("scroll", close);
+      window.removeEventListener("resize", close);
+    };
+  }, [active, ref]);
   const n = columns.length;
   const L = layers.length;
   const base = height - BASE_GAP;
@@ -64,6 +93,18 @@ export function StackedBars({
   const used = usedLayers(values, L);
   const hasGhost = (ghost ?? []).some((g) => g !== null && g !== undefined);
   const sel = Math.min(Math.max(0, selected), Math.max(0, n - 1));
+  const activeTip = active ? tooltips?.[active.col]?.[active.layer] : null;
+  // Mantém o balão dentro da tela mesmo perto da borda (coluna da esquerda
+  // num celular estreito): pior caso de largura (max-width) e altura (texto
+  // de várias linhas em "Demais categorias") das dimensões do CSS do balão.
+  const TIP_HALF_W = 118;
+  const TIP_MAX_H = 190;
+  const tipPoint = active
+    ? {
+        left: Math.min(Math.max(active.x, TIP_HALF_W + 8), window.innerWidth - TIP_HALF_W - 8),
+        top: Math.max(active.y, TIP_MAX_H + 8),
+      }
+    : null;
 
   return (
     <div className="ds-reset ds-bars">
@@ -88,17 +129,41 @@ export function StackedBars({
               <g key={c} className="ds-bars-col" data-sel={c === sel || undefined}>
                 {geo.rects
                   .filter((r) => r.col === c)
-                  .map((r) => (
-                    <rect
-                      key={layers[r.layer].key}
-                      x={r.x}
-                      y={r.y}
-                      width={r.w}
-                      height={Math.max(0, r.h - 1)}
-                      rx={2}
-                      style={{ fill: layers[r.layer].estimate ? `url(#${uid}-est-${r.layer})` : layers[r.layer].color }}
-                    />
-                  ))}
+                  .map((r) => {
+                    const tip = tooltips?.[c]?.[r.layer];
+                    const isActive = active?.col === c && active?.layer === r.layer;
+                    // Sempre abre (nunca fecha no próprio toque): um tap no celular
+                    // dispara mouseenter+click em sequência, e um toggle fecharia
+                    // o balão que acabou de abrir. Fecha só ao tocar fora, ou (no
+                    // mouse) ao sair do pedaço.
+                    const open = (e: { currentTarget: SVGRectElement }) => {
+                      const b = e.currentTarget.getBoundingClientRect();
+                      setActive({ col: c, layer: r.layer, x: b.left + b.width / 2, y: b.top });
+                    };
+                    return (
+                      <rect
+                        key={layers[r.layer].key}
+                        x={r.x}
+                        y={r.y}
+                        width={r.w}
+                        height={Math.max(0, r.h - 1)}
+                        rx={2}
+                        className={tip ? "ds-bars-piece" : undefined}
+                        data-active={isActive || undefined}
+                        style={{ fill: layers[r.layer].estimate ? `url(#${uid}-est-${r.layer})` : layers[r.layer].color }}
+                        onMouseEnter={tip ? open : undefined}
+                        onMouseLeave={tip ? () => setActive((a) => (a?.col === c && a?.layer === r.layer ? null : a)) : undefined}
+                        onClick={
+                          tip
+                            ? (e) => {
+                                e.stopPropagation();
+                                open(e);
+                              }
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
                 {g !== null && g !== undefined && Math.round(g) !== Math.round(values[c].reduce((a, x) => a + x, 0)) ? (
                   <rect className="ds-bars-ghost" x={cx - barW / 2 - 3} y={base - g * k} width={barW + 6} height={g * k} rx={3} />
                 ) : null}
@@ -117,6 +182,14 @@ export function StackedBars({
           })}
           <line className="ds-bars-base" x1={0} x2={W} y1={base} y2={base} />
         </svg>
+        {tipPoint && activeTip
+          ? createPortal(
+              <div className="ds-bars-tip" style={{ left: tipPoint.left, top: tipPoint.top }} role="tooltip">
+                {activeTip}
+              </div>,
+              document.body,
+            )
+          : null}
         <div className="ds-bars-x" style={{ width: W }}>
           {columns.map((c, i) => (
             <button
@@ -134,18 +207,12 @@ export function StackedBars({
         </div>
       </div>
       <ul className="ds-bars-legend" aria-label="Legenda">
-        {layers.map((l, j) =>
-          used[j] ? (
-            <li key={l.key}>
-              <span
-                aria-hidden
-                className={l.estimate ? "is-estimate" : undefined}
-                style={{ "--swatch": l.color } as React.CSSProperties}
-              />
-              {l.label}
-            </li>
-          ) : null,
-        )}
+        {(legend ?? layers.filter((_, j) => used[j])).map((l) => (
+          <li key={l.key}>
+            <span aria-hidden className={l.estimate ? "is-estimate" : undefined} style={{ "--swatch": l.color } as React.CSSProperties} />
+            {l.label}
+          </li>
+        ))}
         {hasGhost && ghostLabel ? (
           <li>
             <span aria-hidden className="is-ghost" />

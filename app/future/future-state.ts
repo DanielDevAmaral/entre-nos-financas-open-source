@@ -4,7 +4,7 @@ import type { FutureInput, Scenario } from "../../src/domain/future-months.ts";
 // o recorte da tela. Lógica pura: o hook só liga isto à API.
 
 export type Months = 3 | 6 | 12 | 24 | 36;
-export type ListName = "contributions" | "pauses" | "newGoals" | "purchases" | "shocks";
+export type ListName = "goalEdits" | "contributions" | "pauses" | "newGoals" | "purchases" | "shocks";
 
 export type FutureState = {
   /** Salvo (do servidor). */
@@ -34,6 +34,7 @@ export const initialState = (months: Months = 24): FutureState => ({
 
 // Chave de cada item de lista: é por ela que um novo item substitui o antigo.
 const keyOf = {
+  goalEdits: (x: NonNullable<Scenario["goalEdits"]>[number]) => x.goalId,
   contributions: (x: NonNullable<Scenario["contributions"]>[number]) => x.goalId,
   pauses: (x: NonNullable<Scenario["pauses"]>[number]) => x.goalId,
   newGoals: (x: NonNullable<Scenario["newGoals"]>[number]) => x.id,
@@ -63,6 +64,7 @@ function applyPatch(s: Scenario, p: Partial<Scenario>): Scenario {
   // Contribuição de valor zero (drop) tira a entrada que já existia para o objetivo.
   setList(out, "contributions", mergeList(s.contributions, p.contributions, keyOf.contributions, (c) => c.cents === 0n));
   setList(out, "pauses", mergeList(s.pauses, p.pauses, keyOf.pauses));
+  setList(out, "goalEdits", mergeList(s.goalEdits, p.goalEdits, keyOf.goalEdits));
   setList(out, "newGoals", mergeList(s.newGoals, p.newGoals, keyOf.newGoals));
   setList(out, "purchases", mergeList(s.purchases, p.purchases, keyOf.purchases));
   setList(out, "shocks", mergeList(s.shocks, p.shocks, keyOf.shocks));
@@ -91,6 +93,7 @@ function clean(s: Scenario, input: FutureInput): Scenario {
   const out: Scenario = { ...s };
   setList(out, "contributions", s.contributions?.filter((c) => ids.has(c.goalId)));
   setList(out, "pauses", s.pauses?.filter((c) => ids.has(c.goalId)));
+  setList(out, "goalEdits", s.goalEdits?.filter((c) => ids.has(c.goalId)));
   return out;
 }
 
@@ -115,7 +118,7 @@ export function futureReducer(s: FutureState, a: FutureAction): FutureState {
   }
 }
 
-const LISTS: ListName[] = ["contributions", "pauses", "newGoals", "purchases", "shocks"];
+const LISTS: ListName[] = ["goalEdits", "contributions", "pauses", "newGoals", "purchases", "shocks"];
 
 /** Algum campo não vazio. */
 export function isDirty(s: Scenario): boolean {

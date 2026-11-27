@@ -83,8 +83,10 @@ export function outflowRows(
 export function outflowTotals(
   state: Pick<State, "outflow" | "summary">,
 ): { spent: bigint; open: bigint } {
+  const scheduled = state.outflow.reduce((s, o) => s + BigInt(o.scheduled_cents), 0n);
   return {
-    spent: BigInt(state.summary.expense_cents),
+    // O agendado no banco que ainda não saiu fica em "ainda vai pagar".
+    spent: BigInt(state.summary.expense_cents) - scheduled,
     open: state.outflow.reduce((s, o) => s + BigInt(o.open_planned_cents), 0n),
   };
 }

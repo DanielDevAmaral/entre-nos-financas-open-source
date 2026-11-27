@@ -34,8 +34,8 @@ const line = (over: Partial<CoverLine>): CoverLine => ({
 
 test("nome da conta fixa sai da primeira palavra sem o tipo da operação", () => {
   assert.equal(coverName(null, "KIRO POWERSEATTLEUSA"), "KIRO");
-  assert.equal(coverName(null, "Pix enviado FERNANDO RIBEIRO JUNQUEIRA CORREA"), "FERNANDO");
-  assert.equal(coverName(null, "Wellhub Alexia BalioniSao PauloBRA"), "WELLHUB");
+  assert.equal(coverName(null, "Pix enviado MARIA EXEMPLO DA SILVA"), "MARIA");
+  assert.equal(coverName(null, "Academia Exemplo Pessoa Sao PauloBRA"), "ACADEMIA");
 });
 
 test("compra na fatura do mês cobre a conta fixa do cartão, mesmo com valor 5% maior", () => {
@@ -97,4 +97,19 @@ test("status da conta fixa coberta: na fatura ou no banco, com o valor do banco"
   const card = { ...cover, source: "card" as const, transaction_date: "2026-11-01", cents: "120303" };
   assert.equal(fixedState({ ...base, bank_cover: card }), "card");
   assert.equal(shownCents({ ...base, bank_cover: card }), "120303");
+});
+
+test("sem o nome na descrição, só o valor exato no dia do vencimento cobre", () => {
+  const lesson = item({
+    label: "Aulas de espanhol",
+    planned_cents: "45000",
+    expected_date: "2026-12-01",
+    account_id: "cc",
+    card: false,
+  });
+  const pix = line({ id: "val", source: "checking", account_id: "cc", description: "Pix agendado Valentina Cruz García", cents: "45000", transaction_date: "2026-12-01" });
+  assert.equal(pickCover(lesson, [pix], new Set())?.id, "val");
+  assert.equal(pickCover(lesson, [{ ...pix, transaction_date: "2026-12-02" }], new Set()), null);
+  assert.equal(pickCover(lesson, [{ ...pix, cents: "45100" }], new Set()), null);
+  assert.equal(pickCover(lesson, [pix], new Set(["val"])), null);
 });

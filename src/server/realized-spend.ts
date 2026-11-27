@@ -1,6 +1,7 @@
 import type { Transaction } from "@electric-sql/pglite";
 import { economicEffect, type Kind } from "../domain/finance.ts";
 import { AUTO_OUTFLOW_SQL } from "../domain/bank-analysis.ts";
+import { promptLabel } from "../domain/movements.ts";
 import { merchantKey, resolveCategory } from "./assisted.ts";
 import type { CardMeta } from "./card-competence.ts";
 
@@ -16,6 +17,7 @@ export type PendingCardPurchase = {
   bank_account_id: string;
   account_name: string;
   card_meta: CardMeta | null;
+  alias_name?: string | null;
 };
 
 export type AutoCountedChecking = {
@@ -24,6 +26,7 @@ export type AutoCountedChecking = {
   amount_cents: string;
   local_account_id: string;
   transaction_date: string;
+  alias_name?: string | null;
 };
 
 export type RealizedSpend = {
@@ -31,6 +34,8 @@ export type RealizedSpend = {
   cents: bigint;
   scope: string;
   merchant: string;
+  // Nome sem dado de pessoa (promptLabel): o único que vai ao provedor de IA.
+  label: string;
   categoryName: string | null;
   source: "event" | "pending";
   // Evento de origem; null para lançamento do banco ainda pendente.
@@ -46,13 +51,38 @@ export async function readPendingCardPurchases(
   tx: Transaction,
   p: Window & { accountId?: string | null },
 ): Promise<PendingCardPurchase[]> {
+  return readCardRows(tx, p, "t.status='pending' AND t.event_id IS NULL");
+}
+
+/**
+ * Compras de cartão do banco ainda sem evento OU com evento criado pelo app
+ * (auto_recorded). Serve à cobertura de conta fixa paga pelo banco: a compra
+ * paga a conta fixa quer tenha virado evento automático, quer não.
+ */
+export async function readBankCardPurchases(
+  tx: Transaction,
+  p: Window & { accountId?: string | null },
+): Promise<PendingCardPurchase[]> {
+  return readCardRows(
+    tx,
+    p,
+    "(t.status='pending' AND t.event_id IS NULL OR t.auto_recorded)",
+  );
+}
+
+async function readCardRows(
+  tx: Transaction,
+  p: Window & { accountId?: string | null },
+  scope: string,
+): Promise<PendingCardPurchase[]> {
   return (
     await tx.query<PendingCardPurchase>(
-      `SELECT t.id,t.description,t.amount_cents::text,t.transaction_date::text,t.local_account_id,t.bank_account_id,a.name AS account_name,t.card_meta
+      `SELECT t.id,t.description,t.amount_cents::text,t.transaction_date::text,t.local_account_id,t.bank_account_id,a.name AS account_name,t.card_meta,ma.alias AS alias_name
                FROM bank_transactions t
                JOIN accounts a ON a.id=t.local_account_id
+               LEFT JOIN merchant_aliases ma ON ma.household_id=t.household_id AND ma.key=merchant_key(t.description)
                WHERE t.household_id=$1 AND a.kind='card'
-                 AND t.status='pending' AND t.event_id IS NULL
+                 AND ${scope}
                  AND NOT t.changed AND NOT t.missing
                  AND t.currency='BRL' AND t.amount_cents<>0
                  AND coalesce(t.analysis->>'group','') NOT IN ('duplicate','history','card','transfer','investment')
@@ -89,9 +119,10 @@ export async function readAutoCountedChecking(
 ): Promise<AutoCountedChecking[]> {
   return (
     await tx.query<AutoCountedChecking>(
-      `SELECT t.id,t.description,t.amount_cents::text,t.local_account_id,t.transaction_date::text
+      `SELECT t.id,t.description,t.amount_cents::text,t.local_account_id,t.transaction_date::text,ma.alias AS alias_name
                FROM bank_transactions t
                JOIN accounts a ON a.id=t.local_account_id
+               LEFT JOIN merchant_aliases ma ON ma.household_id=t.household_id AND ma.key=merchant_key(t.description)
                WHERE t.household_id=$1 AND a.kind<>'card'
                  AND t.status='pending' AND t.event_id IS NULL
                  AND NOT t.missing AND NOT t.changed
@@ -122,20 +153,23 @@ async function readEventSpend(
       kind: Kind;
       amount_cents: string;
       description: string;
+      display_name: string | null;
+      alias_name: string | null;
       transaction_date: string;
       account_id: string;
       is_card: boolean;
       category_name: string | null;
       installment: boolean;
     }>(
-      `SELECT e.id::text,e.kind,e.amount_cents::text,e.description,e.transaction_date::text,
+      `SELECT e.id::text,e.kind,e.amount_cents::text,e.description,e.display_name,ma.alias AS alias_name,e.transaction_date::text,
         e.account_id,(a.kind='card') AS is_card,c.name AS category_name,
         EXISTS(SELECT 1 FROM bank_transactions bt WHERE bt.household_id=e.household_id AND bt.event_id=e.id
           AND coalesce((bt.card_meta->>'total_installments')::int,0)>1) AS installment
        FROM economic_events e
        JOIN accounts a ON a.household_id=e.household_id AND a.id=e.account_id
        LEFT JOIN categories c ON c.household_id=e.household_id AND c.id=e.category_id
-       WHERE e.household_id=$1 AND e.currency='BRL'
+       LEFT JOIN merchant_aliases ma ON ma.household_id=e.household_id AND ma.key=merchant_key(e.description)
+       WHERE e.household_id=$1 AND e.currency='BRL' AND e.cancelled_at IS NULL
          AND e.kind IN ('expense','card_purchase','fee','refund')
          AND e.counter_account_id IS NULL
          AND e.transaction_date>=$2::date AND e.transaction_date<$3::date
@@ -148,6 +182,7 @@ async function readEventSpend(
     cents: economicEffect(r.kind, BigInt(r.amount_cents)).expense,
     scope: r.is_card ? r.account_id : "cash",
     merchant: merchantKey(r.description),
+    label: promptLabel({ displayName: r.display_name, aliasName: r.alias_name, description: r.description, kind: r.kind, amount: r.amount_cents }),
     categoryName: r.category_name,
     source: "event",
     eventId: r.id,
@@ -169,7 +204,7 @@ export async function readRealizedSpend(
     ),
   ]);
   const pending = (
-    row: { description: string; amount_cents: string; card_meta?: CardMeta | null },
+    row: { description: string; amount_cents: string; alias_name?: string | null; card_meta?: CardMeta | null },
     scope: string,
     date: string,
   ): RealizedSpend => ({
@@ -177,6 +212,7 @@ export async function readRealizedSpend(
     cents: -BigInt(row.amount_cents),
     scope,
     merchant: merchantKey(row.description),
+    label: promptLabel({ aliasName: row.alias_name, description: row.description, kind: null, amount: row.amount_cents }),
     categoryName: resolveCategory(rules.rows, row.description).name,
     source: "pending",
     eventId: null,

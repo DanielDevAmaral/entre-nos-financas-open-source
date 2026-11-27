@@ -1,4 +1,5 @@
 import { analyzeBanksTx } from "./bank-analysis.ts";
+import { syncBankEvents, backfillBankEvents } from "./bank-card-events.ts";
 import { readIncomeRules } from "./income-rules.ts";
 import { reviewGroups, type Analysis } from "../domain/bank-analysis.ts";
 import { randomUUID, createHash } from "node:crypto";
@@ -513,9 +514,12 @@ export async function syncBank(
           );
       }
       await analyzeBanksTx(tx, u);
+      const bankEvents = await syncBankEvents(tx, u);
       await recordAudit(tx, u.familyId, u.userId, "bank.read", connection.id, {
         observed: count,
-        financial_events_created: 0,
+        financial_events_created:
+          bankEvents.created + bankEvents.refunds + bankEvents.pairs,
+        bank_events: bankEvents,
       });
       return count;
     });
@@ -533,10 +537,16 @@ export async function syncBank(
     );
   }
 }
-function observationHash(row: BankObservation) {
-  const { provider_status: status, card_meta: metadata, ...core } = row;
+export function observationHash(row: BankObservation) {
+  const {
+    provider_status: status,
+    card_meta: metadata,
+    transaction_at: time,
+    ...core
+  } = row;
   void metadata;
   void status;
+  void time;
   return createHash("sha256").update(JSON.stringify(core)).digest("hex");
 }
 async function storeObservations(
@@ -556,21 +566,22 @@ async function storeObservations(
     seen.add(row.remote_id);
     const hash = observationHash(row);
     await tx.query(
-      `INSERT INTO bank_transactions(id,household_id,bank_account_id,local_account_id,remote_id,provider_id,transaction_date,description,amount_cents,currency,provider_status,operation_type,payload_hash,last_seen_run,card_meta)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$16)
+      `INSERT INTO bank_transactions(id,household_id,bank_account_id,local_account_id,remote_id,provider_id,transaction_date,description,amount_cents,currency,provider_status,operation_type,payload_hash,last_seen_run,card_meta,transaction_at)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$16,$17)
    ON CONFLICT(bank_account_id,remote_id) DO UPDATE SET
-   /* Ainda não salvo (pending, sem evento): segue a versão nova do banco direto,
-      sem pedir revisão. Já salvo: preserva o lançamento e marca a mudança. */
-   provider_id=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.provider_id ELSE bank_transactions.provider_id END,
-   transaction_date=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.transaction_date ELSE bank_transactions.transaction_date END,
-   description=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.description ELSE bank_transactions.description END,
-   amount_cents=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.amount_cents ELSE bank_transactions.amount_cents END,
-   currency=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.currency ELSE bank_transactions.currency END,
-   operation_type=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.operation_type ELSE bank_transactions.operation_type END,
-   payload_hash=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN excluded.payload_hash ELSE bank_transactions.payload_hash END,
-   latest_snapshot=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN NULL WHEN bank_transactions.payload_hash<>excluded.payload_hash THEN $15::jsonb ELSE NULL END,
-   changed=CASE WHEN bank_transactions.status='pending' AND bank_transactions.event_id IS NULL THEN false ELSE (bank_transactions.payload_hash<>excluded.payload_hash OR (bank_transactions.status IN ('linked','recorded') AND excluded.provider_status<>'POSTED')) END,
-   provider_status=excluded.provider_status,card_meta=excluded.card_meta,missing=false,last_seen_run=excluded.last_seen_run,
+   /* Ainda não salvo (pending, sem evento) ou evento automático (auto_recorded,
+      o evento acompanha em syncCardEvents): segue a versão nova do banco direto,
+      sem pedir revisão. Aprovado à mão: preserva o lançamento e marca a mudança. */
+   provider_id=CASE WHEN (bank_transactions.status='pending' AND bank_transactions.event_id IS NULL OR bank_transactions.auto_recorded) THEN excluded.provider_id ELSE bank_transactions.provider_id END,
+   transaction_date=CASE WHEN (bank_transactions.status='pending' AND bank_transactions.event_id IS NULL OR bank_transactions.auto_recorded) THEN excluded.transaction_date ELSE bank_transactions.transaction_date END,
+   description=CASE WHEN (bank_transactions.status='pending' AND bank_transactions.event_id IS NULL OR bank_transactions.auto_recorded) THEN excluded.description ELSE bank_transactions.description END,
+   amount_cents=CASE WHEN (bank_transactions.status='pending' AND bank_transactions.event_id IS NULL OR bank_transactions.auto_recorded) THEN excluded.amount_cents ELSE bank_transactions.amount_cents END,
+   currency=CASE WHEN (bank_transactions.status='pending' AND bank_transactions.event_id IS NULL OR bank_transactions.auto_recorded) THEN excluded.currency ELSE bank_transactions.currency END,
+   operation_type=CASE WHEN (bank_transactions.status='pending' AND bank_transactions.event_id IS NULL OR bank_transactions.auto_recorded) THEN excluded.operation_type ELSE bank_transactions.operation_type END,
+   payload_hash=CASE WHEN (bank_transactions.status='pending' AND bank_transactions.event_id IS NULL OR bank_transactions.auto_recorded) THEN excluded.payload_hash ELSE bank_transactions.payload_hash END,
+   latest_snapshot=CASE WHEN (bank_transactions.status='pending' AND bank_transactions.event_id IS NULL OR bank_transactions.auto_recorded) THEN NULL WHEN bank_transactions.payload_hash<>excluded.payload_hash THEN $15::jsonb ELSE NULL END,
+   changed=CASE WHEN (bank_transactions.status='pending' AND bank_transactions.event_id IS NULL OR bank_transactions.auto_recorded) THEN false ELSE (bank_transactions.payload_hash<>excluded.payload_hash OR (bank_transactions.status IN ('linked','recorded') AND excluded.provider_status<>'POSTED')) END,
+   provider_status=excluded.provider_status,card_meta=excluded.card_meta,transaction_at=COALESCE(excluded.transaction_at,bank_transactions.transaction_at),missing=false,last_seen_run=excluded.last_seen_run,
    version=bank_transactions.version+CASE WHEN bank_transactions.payload_hash<>excluded.payload_hash OR bank_transactions.provider_status<>excluded.provider_status OR bank_transactions.missing THEN 1 ELSE 0 END,updated_at=now()`,
       [
         randomUUID(),
@@ -589,6 +600,7 @@ async function storeObservations(
         run,
         JSON.stringify(row),
         JSON.stringify(row.card_meta ?? {}),
+        row.transaction_at ?? null,
       ],
     );
   }
@@ -983,6 +995,12 @@ export async function reviewBankTransaction(
           related_event_id: null,
           request_id: row.id,
         });
+        // Leva a etiqueta escolhida na linha do banco, só se a categoria do
+        // lançamento for a da etiqueta (a FK composta garante a coerência).
+        await tx.query(
+          "UPDATE economic_events e SET tag_id=t.id FROM bank_transactions b JOIN category_tags t ON t.id=b.tag_id AND t.household_id=b.household_id WHERE b.id=$1 AND e.id=$2 AND e.household_id=$3 AND e.category_id=t.category_id",
+          [row.id, event, u.familyId],
+        );
         if (input.staged_id) {
           await tx.query(
             "INSERT INTO event_sources(household_id,event_id,staged_id) VALUES($1,$2,$3)",
@@ -1142,6 +1160,10 @@ export async function syncOwnBanks(db: Database, u: Identity) {
     return true;
   });
   if (stale) checked++;
+  // Carga do passado (fase 5 de docs/SPEC-FATOS-CARTAO.md): o que já estava
+  // pendente vira evento sem esperar a próxima leitura do banco. Idempotente.
+  const loaded = await backfillBankEvents(db, u);
+  if (loaded.created + loaded.refunds + loaded.pairs > 0) checked++;
   for (const row of ids.rows)
     try {
       const result = await syncBank(db, u, { id: row.id });

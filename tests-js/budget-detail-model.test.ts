@@ -135,3 +135,25 @@ test("cada compra de cartão, pendente e débito automático vira uma linha pró
   assert.equal(d.spentRows[2].sub, "Cartão, ainda pendente no banco · Nubank · 20/10/2026");
   assert.ok(!d.spentRows.some((r) => r.key === "outros"));
 });
+
+test("Pix agendado no banco aparece em ainda vai pagar, não em já gastou", () => {
+  const d = detail({
+    spent: 0n,
+    lines: [
+      {
+        category_id: "c1",
+        source: "scheduled",
+        description: "Pix agendado Valentina Cruz García",
+        account_name: "Conta Corrente",
+        transaction_date: "2026-12-01",
+        amount_cents: "45000",
+      },
+    ],
+  });
+  assert.equal(d.spentRows.length, 0);
+  assert.deepEqual(
+    d.upcomingRows.map((r) => [r.title, r.cents, r.sub]),
+    [["Pix agendado Valentina Cruz García", 45000n, "Agendado · Conta Corrente · sai em 01/12/2026"]],
+  );
+  assert.equal(d.upcomingTotal, 45000n);
+});

@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import { Icon } from "./icon.tsx";
 
 type DisclosureProps = {
   /** Texto do gatilho (summary). */
@@ -10,16 +11,23 @@ type DisclosureProps = {
 };
 
 /**
- * Bloco colapsável nativo (details/summary): acessível de graça, sem estado
- * controlado. Usa o `collapse` do daisyUI no details; a setinha ↓/↑ (texto) e
- * o estilo do gatilho continuam no family.css, por isso sem `collapse-arrow`.
+ * Bloco colapsável nativo (details/summary): acessível sem estado controlado.
  */
 export function Disclosure({ summary, open, children }: DisclosureProps) {
   return (
-    <details className="ds-disc collapse" open={open}>
-      {/* collapse-title tem altura/padding grandes: zerados pra manter o gatilho compacto. */}
-      <summary className="collapse-title min-h-0 px-0 py-1.5">{summary}</summary>
-      <div className="collapse-content p-0">{children}</div>
+    <details
+      className="ds-disc group mt-3 rounded-2xl border border-border bg-surface"
+      open={open}
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
+        <span>{summary}</span>
+        <Icon
+          name="down"
+          size={16}
+          className="shrink-0 text-muted transition-transform duration-200 group-open:rotate-180"
+        />
+      </summary>
+      <div className="border-t border-border px-4 py-3">{children}</div>
     </details>
   );
 }

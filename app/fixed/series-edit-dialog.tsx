@@ -11,8 +11,9 @@ import { valuesFromForm } from "./fixed-row-model.ts";
 import type { SeriesItem } from "./fixed-status.ts";
 import { FrequencyFields } from "./frequency-fields";
 import { PeriodFields } from "./period-fields";
-import { seriesChanges, seriesEditErrors, seriesEditValues } from "./series-edit-model.ts";
+import { editFrom, seriesChanges, seriesEditErrors, seriesEditValues } from "./series-edit-model.ts";
 import { SeriesPreviewDialog } from "./series-preview-dialog";
+import { cardDateHint } from "./series-edit-model.ts";
 
 /**
  * "Editar conta fixa": nome, valor, categoria, frequência, data e fim, valendo
@@ -35,6 +36,7 @@ export function SeriesEditDialog({
   onDone: (message: string) => void;
 }) {
   const from = item.recurrence.occurrence_date;
+  const card = item.recurrence.card_name;
   const initial = seriesEditValues(item);
   const [values, setValues] = useState(initial);
   const [tried, setTried] = useState(false);
@@ -49,6 +51,7 @@ export function SeriesEditDialog({
         hidden={hidden}
         action={action}
         changes={changes}
+        from={editFrom(changes, from)}
         onBack={() => setChanges(null)}
         onDone={onDone}
       />
@@ -68,8 +71,8 @@ export function SeriesEditDialog({
           if (next) setChanges(next);
         }}
       >
-        <p className="fine">
-          As mudanças valem desta conta em diante. Os meses anteriores ficam como estão. Para mudar só o valor dos meses anteriores, use &quot;Todas&quot;.
+        <p className="ds-caption">
+          As mudanças valem desta conta em diante. Para voltar a data, escolha um dia antes: as contas abertas a partir dele são trocadas e as pagas ficam como estão. Para mudar só o valor dos meses anteriores, use &quot;Todas&quot;.
         </p>
         <label>
           Nome
@@ -77,14 +80,21 @@ export function SeriesEditDialog({
         </label>
         <FieldError id="edit-error-label" text={errors.label} />
         <FrequencyFields initial={initial} current={values} errors={errors} idPrefix="edit" />
-        <AmountStartFields initial={initial} errors={errors} idPrefix="edit" minDate={from} categories={categories} />
+        <AmountStartFields
+          initial={initial}
+          errors={errors}
+          idPrefix="edit"
+          minDate=""
+          categories={categories}
+          {...(card ? { dateLabel: "Dia da cobrança no cartão", dateHint: cardDateHint(card, item.due_date) } : {})}
+        />
         <PeriodFields initial={initial} errors={errors} idPrefix="edit" withSince={false} />
         {nextText(values, { date: from }) && (
-          <p className="fine" role="status">
+          <p className="ds-caption" role="status">
             Depois desta: {nextText(values, { date: from })}
           </p>
         )}
-        <div className="fixed-choices">
+        <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="primary" disabled={action.busy}>
             Ver o que muda
           </Button>

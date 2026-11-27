@@ -4,13 +4,14 @@
 // (Etapa 1).
 import type { RowProps } from "../ds/row.tsx";
 import type { Currency } from "../../src/domain/finance.ts";
-import { formatted } from "../../src/domain/format.ts";
+import { money } from "../lib/money.ts";
 import type { MonthlyItem } from "../../src/server/routine.ts";
 import { analyzeMonth } from "../month-analysis.ts";
 import { visibleBlocks, type ProjectionMode, type ProjectionView } from "../projection-view.ts";
 import { SCENARIO_WORD } from "./copy.ts";
 import { ddmm, toReais } from "./format.ts";
 import { heroProps, type HeroSpec } from "./hero.ts";
+import { cashCard, type CashCard } from "./cash.ts";
 import {
   compositionSegments,
   gapRows,
@@ -44,12 +45,17 @@ type BalancePath = {
 };
 
 export type MonthModel = {
+  /** Valores ocultos: os blocos trocam número animado e gráfico por •••• / aviso. */
+  hidden: boolean;
   prevMonth: string;
   nextMonth: string;
   /** Legenda do Stepper quando o servidor não manda statusWord. */
   defaultStepperCaption: string;
   show: ReturnType<typeof visibleBlocks>;
   hero: HeroSpec;
+  /** Card do mês atual (saldo nas contas até a véspera do pagamento); null
+   *  fora do mês atual ou sem saldo, e o topo cai no herói antigo. */
+  cash: CashCard | null;
   riskAlert: Alert | null;
   unknownAlert: Alert | null;
   compositionSegments: CategorySegment[];
@@ -69,12 +75,14 @@ export type BuildMonthModelInput = {
   mode?: ProjectionMode;
   /** Ícone de categoria (componente React injetado pela tela). */
   iconFor: IconFor;
+  /** "Ocultar valores" ligado: textos e valores saem com •••• no lugar do dinheiro. */
+  hidden?: boolean;
 };
 
 const RISK_BODY = "Reveja os compromissos em aberto ou registre entradas que faltam.";
 
 export function buildMonthModel(input: BuildMonthModelInput): MonthModel {
-  const { items, categories, month, currency, balanceCents = null, mode = "current" } = input;
+  const { items, categories, month, currency, balanceCents = null, mode = "current", hidden = false } = input;
   const pv = input.projection ?? null;
   const isFuture = mode === "future";
   const show = visibleBlocks(mode);
@@ -89,14 +97,14 @@ export function buildMonthModel(input: BuildMonthModelInput): MonthModel {
     ? pv.deficit
       ? {
           title: `O saldo fica negativo em ${ddmm(pv.deficit.day)}`,
-          meta: `Faltam ${formatted(pv.deficit.cents, currency)} para cobrir as saídas`,
+          meta: `Faltam ${money(pv.deficit.cents, currency)} para cobrir as saídas`,
           body: RISK_BODY,
         }
       : null
     : a.scenario === "risco"
       ? {
           title: "As saídas passam das entradas neste mês",
-          meta: `Faltam ${formatted(
+          meta: `Faltam ${money(
             (BigInt(a.leftover) < 0n ? -BigInt(a.leftover) : BigInt(a.leftover)).toString(),
             currency,
           )} para fechar o plano`,
@@ -118,12 +126,12 @@ export function buildMonthModel(input: BuildMonthModelInput): MonthModel {
     : compositionSegments({ kind: "plan", items, catById }, colorByName);
 
   const upcoming = pv
-    ? upcomingRows(pv, month, colorByName, currency, input.iconFor)
-    : planOpenRows(items, catById, currency, input.iconFor);
+    ? upcomingRows(pv, month, colorByName, currency, input.iconFor, hidden)
+    : planOpenRows(items, catById, currency, input.iconFor, hidden);
 
   const pending = pv
-    ? gapRows(pv.gaps, currency)
-    : planPendingRows(a.overdueItems, a.unknownItems, catById, currency, input.iconFor);
+    ? gapRows(pv.gaps, currency, hidden)
+    : planPendingRows(a.overdueItems, a.unknownItems, catById, currency, input.iconFor, hidden);
 
   const breakdown = !show.flow
     ? null
@@ -132,14 +140,14 @@ export function buildMonthModel(input: BuildMonthModelInput): MonthModel {
           metaLabel: "projeção",
           aria: "a pagar e estimado no mês",
           segments: projectionFlowSegments(pv.flow),
-          rows: projectionFlowRows(pv.flow, currency),
+          rows: projectionFlowRows(pv.flow, currency, hidden),
         }
       : a.scenario !== "insuficiente" && a.scenario !== "futuro"
         ? {
             metaLabel: a.partial ? "parcial" : a.scenario === "encerrado" ? "realizado" : "projeção",
             aria: "entradas, saídas e sobra do mês",
             segments: planFlowSegments(a),
-            rows: planFlowRows(a, currency),
+            rows: planFlowRows(a, currency, hidden),
           }
         : null;
 
@@ -179,11 +187,13 @@ export function buildMonthModel(input: BuildMonthModelInput): MonthModel {
       };
 
   return {
+    hidden,
     prevMonth: a.prevMonth,
     nextMonth: a.nextMonth,
     defaultStepperCaption: a.partial ? "projeção parcial" : SCENARIO_WORD[a.scenario],
     show,
     hero,
+    cash: pv && !isFuture ? cashCard(pv, currency, hidden) : null,
     riskAlert,
     unknownAlert,
     compositionSegments: composition,

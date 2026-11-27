@@ -75,7 +75,7 @@ export function RecordMovementDialog({
           }}
         />
       ) : (
-        <p className="fine">Carregando contas e categorias…</p>
+        <p className="ds-caption">Carregando contas e categorias…</p>
       )}
     </FamilyDialog>
   );

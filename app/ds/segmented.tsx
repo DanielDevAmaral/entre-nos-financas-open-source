@@ -5,6 +5,12 @@ import { cx } from "./shared";
 
 type Pill = { left: number; top: number; width: number; height: number };
 
+export type SegmentedOption<T extends string | number> = {
+  value: T;
+  label: string;
+  badge?: number;
+};
+
 /**
  * Seletor segmentado (radiogroup) com pílula deslizante em Tailwind puro.
  */
@@ -18,7 +24,7 @@ export function Segmented<T extends string | number>({
 }: {
   label: string;
   value: T;
-  options: { value: T; label: string }[];
+  options: SegmentedOption<T>[];
   onChange: (v: T) => void;
   size?: "sm" | "md";
   fill?: boolean;
@@ -54,7 +60,7 @@ export function Segmented<T extends string | number>({
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     return () => observer.disconnect();
-  }, [idx, count]);
+  }, [idx, count, options]);
 
   const go = (n: number) => {
     onChange(options[n].value);
@@ -116,7 +122,19 @@ export function Segmented<T extends string | number>({
             tabIndex={active || (idx < 0 && i === 0) ? 0 : -1}
             onClick={() => onChange(o.value)}
           >
-            {o.label}
+            <span>{o.label}</span>
+            {o.badge != null && o.badge > 0 ? (
+              <span
+                className={cx(
+                  "ml-1.5 inline-flex min-w-4 items-center justify-center rounded-full px-1.5 py-0.5 font-numeric text-[0.6875rem] leading-none font-semibold tabular-nums",
+                  active
+                    ? "bg-accent-soft text-accent-ink"
+                    : "border border-border bg-surface text-muted",
+                )}
+              >
+                {o.badge}
+              </span>
+            ) : null}
           </button>
         );
       })}

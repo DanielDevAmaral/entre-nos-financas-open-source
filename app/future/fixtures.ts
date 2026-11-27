@@ -39,6 +39,7 @@ export function briefingInput(): FutureInput {
     total: i < BILLS.length ? BILLS[i] : 88000n,
     quality: "estimated" as const,
     source: "estimado" as const,
+    ...(i === 0 ? { leftoverCategories: [{ name: "Pet", cents: 5000n }, { name: "Lazer", cents: 3000n }] } : {}),
   }));
   const geladeira = Array.from({ length: 7 }, (_, i) => ({
     key: "geladeira",

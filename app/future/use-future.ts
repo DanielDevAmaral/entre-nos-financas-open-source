@@ -49,11 +49,11 @@ export function useFuture(opts: { months?: Months } = {}) {
     return () => controller.current?.abort();
   }, [load]);
 
-  /** Grava aportes e pausas do rascunho (reserves/plan-range), recarrega e descarta o rascunho. */
+  /** Grava aportes e pausas do rascunho (reserves/plan-range), recarrega e descarta o rascunho. Devolve se gravou tudo. */
   const save = useCallback(async () => {
-    if (!state.input || saving) return;
+    if (!state.input || saving) return false;
     const writes = planWrites(state.input, state.scenario);
-    if (!writes.length) return;
+    if (!writes.length) return false;
     setSaving(true);
     setError("");
     let failed = "";
@@ -75,6 +75,8 @@ export function useFuture(opts: { months?: Months } = {}) {
       if (failed) setError(failed);
       setSaving(false);
     }
+    // true só quando todos os aportes foram gravados.
+    return !failed;
   }, [state.input, state.scenario, saving, load]);
 
   return { state, dispatch, status, error, saving, reload: load, save };

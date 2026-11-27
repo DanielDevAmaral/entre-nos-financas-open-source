@@ -46,10 +46,10 @@ export function Callout({
       <div className="min-w-0 flex-1 space-y-0.5">
         <h3 className="m-0 text-sm font-semibold leading-snug text-ink">{title}</h3>
         {meta ? (
-          <p className="ds-callout-meta m-0 text-xs font-medium text-muted">{meta}</p>
+          <div className="ds-callout-meta m-0 text-xs font-medium text-muted">{meta}</div>
         ) : null}
         {children ? (
-          <p className="m-0 text-[0.8125rem] leading-relaxed text-muted">{children}</p>
+          <div className="m-0 text-[0.8125rem] leading-relaxed text-muted">{children}</div>
         ) : null}
         {details}
       </div>

@@ -5,6 +5,7 @@
 // leitores já calculam, mês a mês.
 import { billForDueMonth, type CycleVersion } from "./card-competence.ts";
 import { shiftMonth } from "./card-cycle.ts";
+import { floor50, roomFor, shortMonths } from "./sobra.ts";
 import { cardPurchaseSchedule } from "./projection-simulate.ts";
 import type { Quality } from "./projection-reconcile-shared.ts";
 
@@ -14,7 +15,14 @@ export type Line = { key: string; label: string; cents: bigint; source: Source; 
 export type MonthAmount = { month: string; cents: bigint; items: Line[] };
 
 /** Total que vence no mês, já com parcelas e recorrentes (o coletor decide a regra). */
-export type CardBill = { month: string; total: bigint; quality: Quality; source: Source };
+export type CardBill = {
+  month: string;
+  total: bigint;
+  quality: Quality;
+  source: Source;
+  /** Compras avulsas (nem parcela, nem recorrente) do resto, por categoria resolvida. */
+  leftoverCategories?: { name: string; cents: bigint }[];
+};
 export type CardInstallment = {
   key: string;
   label: string;
@@ -56,6 +64,8 @@ export type Shock = {
   months: number;
   cents: bigint;
   label: string;
+  /** Dia do mês em que sai (simulação de datas); sem ele, sai no primeiro dia contado. */
+  day?: number;
 };
 
 export type FutureInput = {
@@ -85,9 +95,17 @@ export type FutureInput = {
   freedTo?: "folga" | "objetivos";
   /** Premissas que o coletor já conhece (ex.: saldo lido em data antiga). */
   premises?: string[];
+  /**
+   * Sinais do mês corrente que o coletor lê fora da projeção (não entram na
+   * conta dos meses): gasto por categoria até hoje, o dos mesmos dias do mês
+   * passado e o teto do mês (null sem teto). Só alimentam sugestões de aviso.
+   */
+  signals?: { categories: CategorySignal[]; history?: SobraHistory | null };
 };
 
 export type Scenario = {
+  /** Nova meta e/ou data de um objetivo existente (o que vocês imaginam precisar e até quando). */
+  goalEdits?: { goalId: string; target: bigint; deadlineMonth: string | null }[];
   contributions?: { goalId: string; fromMonth: string; months: number | null; cents: bigint }[];
   pauses?: { goalId: string; fromMonth: string; months: number }[];
   newGoals?: {
@@ -102,6 +120,8 @@ export type Scenario = {
   shocks?: Shock[];
   everydayWeekly?: bigint;
   freedTo?: "folga" | "objetivos";
+  /** Conta fixa (pelo nome, que se repete todo mês) com outro valor e/ou outro dia de vencimento, de `fromMonth` em diante. */
+  fixedEdits?: { label: string; fromMonth: string; cents?: bigint; day?: number }[];
 };
 
 export type CardPart = {
@@ -163,6 +183,19 @@ export type Milestone = {
   why: string[];
   missed?: boolean;
 };
+export type CategorySignal = { name: string; cents: bigint; prev: bigint | null; budget: bigint | null };
+/**
+ * O que sobrou (entrou − saiu) em cada mês fechado dos últimos 12, e a média:
+ * o "Sobra por mês" do Panorama. É o que decide se algo novo cabe, porque o
+ * plano não projeta o dia a dia (decisão de 19/11/2026).
+ */
+export type SobraHistory = { avg: bigint; kept: { month: string; cents: bigint }[] };
+/** O que a pessoa pode ajustar numa sugestão antes de testar. */
+export type DecisionEdit =
+  /** Aporte num objetivo a partir de um mês (valor sugerido editável). */
+  | { kind: "contribution"; goalId: string; fromMonth: string; cents: bigint }
+  /** Valor que a fatura libera a partir de um mês: escolher o objetivo e quanto. */
+  | { kind: "freed"; fromMonth: string; cents: bigint };
 export type Decision = {
   id: string;
   tone: "atencao" | "oportunidade" | "info";
@@ -170,6 +203,11 @@ export type Decision = {
   calc: string;
   impact: string;
   action?: { label: string; scenario: Scenario };
+  /** O número principal da sugestão (diferença, excesso, o que falta): "agora não" volta quando ele muda 20%. */
+  metric?: bigint;
+  edit?: DecisionEdit;
+  /** Aviso sem simulação: aponta para onde agir (ex.: a categoria no Mês). */
+  link?: { label: string; href: string };
 };
 export type DiffItem = {
   id: string;
@@ -216,7 +254,27 @@ const signed = (cents: bigint) => (cents > 0n ? "+" : "") + reais(cents);
 export const monthShort = (m: string) => `${MES[Number(m.slice(5, 7)) - 1]}/${m.slice(2, 4)}`;
 export const monthLong = (m: string) => `${MES_LONGO[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
 const monthIndex = (m: string) => Number(m.slice(0, 4)) * 12 + Number(m.slice(5, 7)) - 1;
-const monthsBetween = (a: string, b: string) => monthIndex(b) - monthIndex(a);
+export const monthsBetween = (a: string, b: string) => monthIndex(b) - monthIndex(a);
+
+/**
+ * Quantos aportes mensais cabem até um prazo. Regra (decisão da pessoa,
+ * 19/11/2026): o mês corrente nunca conta, o primeiro aporte é no mês
+ * seguinte; um mês conta se termina até o prazo. Prazo por mês ("até
+ * dezembro") = fim daquele mês. Prazo por dia: o mês do dia só conta se o dia
+ * for o último dele (15/12 → conta até novembro).
+ */
+export function contributionMonths(startMonth: string, deadline: string): number {
+  return Math.max(0, monthsBetween(startMonth, lastCountedMonth(deadline)));
+}
+
+/** O último mês que termina até o prazo ("2026-12" → ele mesmo; "2026-12-15" → "2026-11"). */
+export function lastCountedMonth(deadline: string): string {
+  const month = deadline.slice(0, 7);
+  if (deadline.length === 7) return month;
+  const [y, m] = month.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return Number(deadline.slice(8, 10)) >= lastDay ? month : shiftMonth(month, -1);
+}
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 function daysIn(month: string): number {
@@ -271,13 +329,22 @@ function cardParts(card: CardFuture, month: string): { total: bigint; parts: Car
     })),
   ];
   const listed = parts.reduce((s, p) => s + p.cents, 0n);
-  const rest = total - listed;
+  let rest = total - listed;
+  const knownBill = bill && (bill.source === "banco" || bill.source === "manual");
+  if (rest > 0n && !knownBill && bill?.leftoverCategories?.length) {
+    for (const c of bill.leftoverCategories) {
+      const cents = c.cents < rest ? c.cents : rest;
+      if (cents <= 0n) continue;
+      parts.push({ key: `${card.card}:${month}:resto:${c.name}`, label: c.name, cents, kind: "estimado", category: c.name });
+      rest -= cents;
+    }
+  }
   if (rest > 0n)
     parts.push({
       key: `${card.card}:${month}:resto`,
-      label: bill && (bill.source === "banco" || bill.source === "manual") ? `Valor informado · ${card.name}` : "Outras compras",
+      label: knownBill ? `Valor informado · ${card.name}` : "Outras compras",
       cents: rest,
-      kind: bill && (bill.source === "banco" || bill.source === "manual") ? "fatura" : "estimado",
+      kind: knownBill ? "fatura" : "estimado",
     });
   // Parcelas e recorrentes passam do total que sobrou: parte da fatura já foi paga.
   else if (rest < 0n)
@@ -315,7 +382,7 @@ function monthCash(p: {
   /** Dia a dia no cartão do mês anterior: sai agora, no vencimento da fatura. */
   prevEverydayOnCard: bigint;
   cards: { card: CardFuture; total: bigint }[];
-  shocks: { label: string; cents: bigint }[];
+  shocks: { label: string; cents: bigint; day?: number }[];
   toGoals: bigint;
 }): MonthCash {
   const { input, month } = p;
@@ -358,7 +425,8 @@ function monthCash(p: {
       cents: -p.prevEverydayOnCard,
     });
   }
-  for (const sh of p.shocks) raw.push({ date: from, label: sh.label, kind: "imprevisto", cents: -sh.cents });
+  for (const sh of p.shocks)
+    raw.push({ date: sh.day ? clamp(dayOf(month, Math.min(sh.day, daysIn(month))), from) : from, label: sh.label, kind: "imprevisto", cents: -sh.cents });
   if (p.toGoals > 0n) {
     const payday = raw.filter((e) => e.kind === "entrada").sort((a, b) => (a.cents > b.cents ? -1 : 1))[0]?.date ?? to;
     raw.push({ date: payday, label: "Aportes nos objetivos", kind: "aporte", cents: -p.toGoals });
@@ -510,7 +578,7 @@ export function projectFuture(input: FutureInput): FutureResult {
         cards: cards.map((c) => ({ card: c.card, total: c.shown?.total ?? 0n })),
         shocks: shocks
           .filter((x) => month >= x.month && monthsBetween(x.month, month) < x.months)
-          .map((x) => ({ label: x.label, cents: x.cents })),
+          .map((x) => ({ label: x.label, cents: x.cents, ...(x.day ? { day: x.day } : {}) })),
         toGoals,
       }),
     });
@@ -715,6 +783,7 @@ function decisionsFor(
           : `${monthLong(conflict.month).replace(/^./, (c) => c.toUpperCase())} não tem folga suficiente.`,
       calc: `${reais(r.preCard)} livres antes do cartão − fatura de ${reais(r.card)}${r.shocks ? ` − ${reais(r.shocks)} de imprevisto` : ""} − ${reais(aporte)} de aportes = ${reais(r.free)}.`,
       impact: `Sem ajuste, ${reais(conflict.cents)} saem do saldo em conta nesse mês.`,
+      metric: conflict.cents,
       action: target
         ? {
             label: `Simular aporte de ${reais(r.goalIn[target.id] - cut)} na reserva em ${monthShort(conflict.month)}`,
@@ -724,17 +793,51 @@ function decisionsFor(
     });
   }
 
+  // A sobra de verdade (Panorama) decide quanto sugerir; sem histórico, a
+  // menor folga projetada (o jeito antigo) faz as vezes.
+  const history = input.signals?.history ?? null;
+  const plannedNow = goals.reduce((s, g) => s + planFor(g.plans, shiftMonth(input.startMonth, 1)), 0n);
+  const sobra = history ? roomFor(history, plannedNow) : null;
+  const sobraNote = history ? `costumam sobrar ${reais(history.avg)} por mês` : "";
+  /** Mês em que completa guardando `cents` por mês a partir do mês que vem. */
+  const doneBy = (missing: bigint, cents: bigint) =>
+    cents > 0n ? shiftMonth(input.startMonth, Number((missing + cents - 1n) / cents)) : null;
+
   if (reserve && input.essentialsMonthly > 0n && reserve.saved < input.essentialsMonthly) {
-    const cover = milestones.find((m) => m.kind === "cover-1" && m.refId === reserve.id);
-    const monthly = planFor(reserve.plans, rows[0].month);
+    const monthly = planFor(reserve.plans, shiftMonth(input.startMonth, 1));
+    const missing = input.essentialsMonthly - reserve.saved;
+    // O motor para de aportar quando o objetivo bate a meta: sugerir mais que
+    // o que falta para a meta não mexe na conta.
+    const toTarget = reserve.target > reserve.saved ? reserve.target - reserve.saved : 0n;
+    const lowest = rows.reduce((m, r) => min(m, r.free), rows[0].free);
+    // O máximo que cabe: o que já vai para ela mais o espaço livre na sobra.
+    const room = monthly + (sobra !== null ? (sobra > 0n ? sobra : 0n) : lowest > 0n ? lowest : 0n);
+    const fits = floor50(min(min(missing, toTarget), room));
+    const shortTarget = reserve.target < input.essentialsMonthly;
+    const reach = doneBy(min(missing, toTarget), fits);
+    const from = shiftMonth(input.startMonth, 1);
     out.push({
       id: "cover",
       tone: "atencao",
-      title: "Sua reserva ainda não cobre um mês de despesas essenciais.",
-      calc: `${reais(reserve.saved)} guardados de ${reais(input.essentialsMonthly)} de essenciais por mês: ${coverShare(reserve.saved, input.essentialsMonthly)} de um mês.`,
-      impact: cover
-        ? `Com ${reais(monthly)}/mês, cobre um mês em ${monthLong(cover.month)}.`
-        : "Sem aporte, a cobertura não muda.",
+      title: `A ${reserve.name} cobre ${coverShare(reserve.saved, input.essentialsMonthly)} de um mês de despesas essenciais.`,
+      calc: `${reais(reserve.saved)} guardados; um mês de essenciais custa ${reais(input.essentialsMonthly)}. Faltam ${reais(missing)}.`,
+      impact: shortTarget
+        ? `A meta dela é ${reais(reserve.target)}: completa, cobre ${coverShare(reserve.target, input.essentialsMonthly)} de um mês. Para cobrir um mês inteiro, a meta precisa subir para ${reais(input.essentialsMonthly)}.`
+        : fits > monthly && reach
+          ? `${sobraNote ? `Como ${sobraNote}, dá` : "Dá"} para guardar até ${reais(fits)} por mês: cobre um mês em ${monthLong(reach)}.`
+          : sobraNote
+            ? `Hoje não sobra espaço: ${sobraNote} e os aportes do plano já usam isso.`
+            : "Sem aporte, a cobertura não muda.",
+      metric: missing,
+      ...(fits > monthly
+        ? {
+            action: {
+              label: `Guardar ${reais(fits)} por mês`,
+              scenario: { contributions: [{ goalId: reserve.id, fromMonth: from, months: null, cents: fits }] },
+            },
+            edit: { kind: "contribution" as const, goalId: reserve.id, fromMonth: from, cents: fits },
+          }
+        : {}),
     });
   }
 
@@ -742,26 +845,40 @@ function decisionsFor(
     if (!g.deadlineMonth) continue;
     const due = milestones.find((m) => m.id === "due-" + g.id);
     if (!due?.missed) continue;
-    const n = monthsBetween(input.startMonth, g.deadlineMonth) + 1;
+    // Aportes do mês seguinte até o prazo (o mês corrente não conta).
+    const n = contributionMonths(input.startMonth, g.deadlineMonth);
+    if (n === 0) continue; // vence neste mês: não há aporte novo que chegue a tempo
     const need = neededMonthly(g.target, g.saved, n);
-    // O aporte vale de agora até a data: o que decide é o mês mais apertado
-    // desse trecho, não só o mês atual.
-    const span = rows.slice(0, Math.max(1, Math.min(n, rows.length)));
+    const missing = g.target - g.saved;
+    const span = rows.slice(1, Math.min(n + 1, rows.length));
+    if (span.length === 0) continue;
     const tight = span.reduce((a, b) => (b.free < a.free ? b : a));
-    const after = tight.free - need;
+    // Fora do histórico, decide o mês mais apertado da projeção.
+    const own = planFor(g.plans, shiftMonth(input.startMonth, 1));
+    const space = sobra !== null ? sobra + own : tight.free;
+    const fitsIn = need <= space;
+    const slower = floor50(space);
+    const later = !fitsIn && slower > 0n ? doneBy(missing, slower) : null;
     out.push({
       id: "compete-" + g.id,
-      tone: after < 0n ? "atencao" : "info",
-      title: after < 0n ? `${g.name} compete com a folga do mês.` : `${g.name} cabe na folga até ${monthShort(g.deadlineMonth)}.`,
-      calc: `Faltam ${reais(g.target - g.saved)} até ${monthShort(g.deadlineMonth)}: ${reais(g.target - g.saved)} ÷ ${n} meses = ${reais(need)}/mês.`,
-      impact:
-        after >= 0n
-          ? `No mês mais apertado até lá (${monthShort(tight.month)}), a folga de ${reais(tight.free)} cai para ${reais(after)}.`
-          : `Não cabe em ${monthShort(tight.month)}: a folga lá é ${reais(tight.free)}. Exige reduzir outro aporte ou adiar a data.`,
+      tone: fitsIn ? "info" : "atencao",
+      title: `${g.name} precisa de ${reais(need)} por mês para fechar em ${monthShort(g.deadlineMonth)}.`,
+      calc: `Faltam ${reais(missing)} em ${n} ${n === 1 ? "aporte" : "aportes"} (o primeiro em ${monthShort(shiftMonth(input.startMonth, 1))}).`,
+      impact: fitsIn
+        ? history && sobra !== null
+          ? (() => {
+              const short = shortMonths(history, plannedNow - own, need).length;
+              const share = space > 0n ? Number((need * 100n) / space) : 100;
+              return `Usa ${share}% do que costuma sobrar (${reais(space)} por mês)${short > 0 ? `; em ${short} dos ${history.kept.length} meses fechados, sobrou menos que isso` : ""}.`;
+            })()
+          : `No mês mais apertado até lá (${monthShort(tight.month)}), a folga cai para ${reais(tight.free - need)}.`
+        : `${sobraNote ? `É mais que os ${reais(space)} que ${sobraNote.replace(/ por mês$/, "")} para isso` : `Não cabe em ${monthShort(tight.month)}`}.${later ? ` Com ${reais(slower)} por mês, fecha em ${monthLong(later)}.` : ""}`,
       action: {
-        label: `Simular ${reais(need)}/mês para ${g.name.toLowerCase()}`,
-        scenario: { contributions: [{ goalId: g.id, fromMonth: input.startMonth, months: null, cents: need }] },
+        label: `Guardar ${reais(need)} por mês`,
+        scenario: { contributions: [{ goalId: g.id, fromMonth: shiftMonth(input.startMonth, 1), months: null, cents: need }] },
       },
+      metric: need,
+      edit: { kind: "contribution", goalId: g.id, fromMonth: shiftMonth(input.startMonth, 1), cents: need },
     });
   }
 
@@ -772,6 +889,7 @@ function decisionsFor(
       title: "Os aportes passam da verba do mês.",
       calc: `Verba típica de ${reais(typical)} contra ${reais(Object.values(r0.goalIn).reduce((s, v) => s + v, 0n))} de aportes no mês.`,
       impact: `A diferença de ${reais(regularOver)} sairia do saldo em conta todo mês.`,
+      metric: regularOver,
     });
 
   const endings = milestones.filter((m) => m.kind === "installment-end" && monthsBetween(input.startMonth, m.month) < 12);
@@ -784,11 +902,47 @@ function decisionsFor(
       out.push({
         id: "card-end",
         tone: "oportunidade",
-        title: `Em ${monthLong(at)}, a fatura cai: termina o parcelamento de ${ending.title.replace("Última parcela: ", "")}.`,
-        calc: `Fatura de ${monthShort(before.month)}: ${reais(before.card)} → ${monthShort(at)}: ${reais(after.card)}.`,
-        impact: "Sem destino, o valor vira folga livre. Dá para decidir agora para onde ele vai.",
-        action: { label: "Simular: valor liberado vai para os objetivos", scenario: { freedTo: "objetivos" } },
+        title: `A partir de ${monthLong(at).split(" de ")[0]}, a fatura fica ${reais(before.card - after.card)} menor.`,
+        calc: `Termina o parcelamento de ${ending.title.replace("Última parcela: ", "")}: ${reais(before.card)} em ${monthShort(before.month)}, ${reais(after.card)} em ${monthShort(at)}.`,
+        impact: "Sem destino, esse dinheiro se perde no dia a dia. Escolham agora para onde ele vai.",
+        action: { label: "Escolher o destino", scenario: { freedTo: "objetivos" } },
+        metric: before.card - after.card,
+        edit: { kind: "freed", fromMonth: at, cents: before.card - after.card },
       });
+  }
+
+  // Avisos do mês por categoria (sem simulação: o dia a dia não é projetado).
+  // Uma sugestão por categoria: passar do teto vence "subindo".
+  const last = monthLong(shiftMonth(input.startMonth, -1)).split(" de ")[0];
+  for (const c of input.signals?.categories ?? []) {
+    const name = c.name;
+    const link = { label: `Ver ${name} no Mês`, href: `/?month=${input.startMonth}` };
+    if (c.budget !== null && c.cents > c.budget) {
+      const over = c.cents - c.budget;
+      out.push({
+        id: "budget-" + name,
+        tone: "atencao",
+        title: `${name} passou ${reais(over)} do teto do mês.`,
+        calc: `${reais(c.cents)} gastos até hoje; teto de ${reais(c.budget)}.`,
+        impact: "Esse excesso sai do que sobraria no fim do mês.",
+        metric: over,
+        link,
+      });
+      continue;
+    }
+    // Mesma régua do Panorama (categoryReading): ≥ R$ 50 e ≥ 25% acima.
+    if (c.prev !== null && c.cents - c.prev >= 5000n && c.cents * 4n > c.prev * 5n) {
+      const up = c.cents - c.prev;
+      out.push({
+        id: "rise-" + name,
+        tone: "info",
+        title: `${name} está ${reais(up)} acima dos mesmos dias de ${last}.`,
+        calc: `${reais(c.cents)} até hoje contra ${reais(c.prev)} nos mesmos dias de ${last}.`,
+        impact: "Essa diferença já saiu do que sobraria no fim do mês.",
+        metric: up,
+        link,
+      });
+    }
   }
   return out;
 }
@@ -809,14 +963,19 @@ export function applyScenario(input: FutureInput, s: Scenario): FutureInput {
       return { ...g, plans: plans.sort((a, b) => a.month.localeCompare(b.month)) };
     });
   };
-  for (const c of s.contributions ?? []) setRange(c.goalId, c.fromMonth, c.months, c.cents);
-  for (const p of s.pauses ?? []) setRange(p.goalId, p.fromMonth, p.months, 0n);
+  // Objetivos novos entram antes dos aportes: um aporte pode apontar para um
+  // objetivo novo (ex.: começar só no mês seguinte). Meta e data também vêm antes:
+  // o aporte que vem a seguir já completa a meta nova.
   for (const n of s.newGoals ?? [])
     goals.push({
       id: n.id, name: n.name, status: "active", location: null, target: n.target, saved: n.saved,
       deadlineMonth: n.deadlineMonth, priority: Math.max(0, ...goals.map((g) => g.priority)) + 1,
       plans: [{ month: input.startMonth, planned: n.monthly }],
     });
+  for (const e of s.goalEdits ?? [])
+    goals = goals.map((g) => (g.id === e.goalId ? { ...g, target: e.target, deadlineMonth: e.deadlineMonth } : g));
+  for (const c of s.contributions ?? []) setRange(c.goalId, c.fromMonth, c.months, c.cents);
+  for (const p of s.pauses ?? []) setRange(p.goalId, p.fromMonth, p.months, 0n);
 
   const premises = [...(input.premises ?? [])];
   const cards = input.cards.map((c) => ({
@@ -842,8 +1001,25 @@ export function applyScenario(input: FutureInput, s: Scenario): FutureInput {
     }
   });
 
+  let fixed = input.fixed;
+  for (const e of s.fixedEdits ?? [])
+    fixed = fixed.map((m) => {
+      if (m.month < e.fromMonth || !m.items.some((l) => l.label === e.label)) return m;
+      const items = m.items.map((l) =>
+        l.label !== e.label
+          ? l
+          : {
+              ...l,
+              ...(e.cents !== undefined ? { cents: e.cents } : {}),
+              ...(e.day !== undefined ? { date: dayOf(m.month, e.day) } : {}),
+            },
+      );
+      return { ...m, items, cents: items.reduce((t, l) => t + l.cents, 0n) };
+    });
+
   return {
     ...input,
+    fixed,
     goals,
     cards,
     premises,
@@ -856,6 +1032,8 @@ export function applyScenario(input: FutureInput, s: Scenario): FutureInput {
 export function describeScenario(base: FutureInput, s: Scenario): string[] {
   const out: string[] = [];
   const name = (id: string) => base.goals.find((g) => g.id === id)?.name ?? "Objetivo";
+  for (const e of s.goalEdits ?? [])
+    out.push(`${name(e.goalId)}: meta de ${reais(e.target)}${e.deadlineMonth ? ` até ${monthShort(e.deadlineMonth)}` : ""}`);
   for (const c of s.contributions ?? [])
     out.push(
       `${name(c.goalId)}: aporte de ${reais(c.cents)}/mês ${c.months === null ? `a partir de ${monthShort(c.fromMonth)}` : c.months === 1 ? `em ${monthShort(c.fromMonth)}` : `de ${monthShort(c.fromMonth)} a ${monthShort(shiftMonth(c.fromMonth, c.months - 1))}`}`,

@@ -31,12 +31,13 @@ export type HeroSpec = {
 function reasonFor(
   pv: ProjectionView,
   currency: Currency,
+  hidden: boolean,
 ): HeroSpec["reason"] {
   const pending = pendingGaps(pv.gaps);
   if (pending.length === 0) return null;
   return {
     prefix: pv.hero.state === "COM_RESSALVA" ? "Ressalva:" : "Por quê:",
-    sentence: gapSentence(pending[0], pv.start.date, currency),
+    sentence: gapSentence(pending[0], pv.start.date, currency, hidden),
     extraCount: pending.length - 1,
   };
 }
@@ -47,8 +48,10 @@ export function heroProps(input: {
   month: string;
   analysis: MonthAnalysis;
   currency: Currency;
+  /** "Ocultar valores" ligado: as frases saem com •••• no lugar do dinheiro. */
+  hidden?: boolean;
 }): HeroSpec {
-  const { pv, isFuture, month, analysis: a, currency } = input;
+  const { pv, isFuture, month, analysis: a, currency, hidden = false } = input;
 
   if (pv && isFuture) {
     // Mês seguinte: só estimativa. O topo mostra o saldo previsto no 1º dia
@@ -60,10 +63,10 @@ export function heroProps(input: {
       valueText: "Sem saldo previsto",
       title: false,
       neg: pv.start.cents !== null && BigInt(pv.start.cents) < 0n,
-      caption: lowDayCaption(pv.hero.low, currency),
+      caption: lowDayCaption(pv.hero.low, currency, hidden),
       tone: confidenceTone(pv.hero.state),
       toneLabel: CONFIDENCE_WORD[pv.hero.state],
-      reason: reasonFor(pv, currency),
+      reason: reasonFor(pv, currency, hidden),
     };
   }
 
@@ -76,10 +79,10 @@ export function heroProps(input: {
       valueText: "",
       title: false,
       neg: false,
-      caption: lowDayCaption(pv.hero.low, currency),
+      caption: lowDayCaption(pv.hero.low, currency, hidden),
       tone: confidenceTone(pv.hero.state),
       toneLabel: CONFIDENCE_WORD[pv.hero.state],
-      reason: reasonFor(pv, currency),
+      reason: reasonFor(pv, currency, hidden),
     };
   }
 
@@ -92,10 +95,10 @@ export function heroProps(input: {
       valueText: CONFIDENCE_WORD[pv.hero.state],
       title: true,
       neg: false,
-      caption: lowDayCaption(pv.hero.low, currency),
+      caption: lowDayCaption(pv.hero.low, currency, hidden),
       tone: confidenceTone(pv.hero.state),
       toneLabel: CONFIDENCE_WORD[pv.hero.state],
-      reason: reasonFor(pv, currency),
+      reason: reasonFor(pv, currency, hidden),
     };
   }
 

@@ -90,7 +90,7 @@ function spentRows(input: DetailInput): DetailRow[] {
     auto: "Débito automático",
   } as const;
   for (const l of input.lines) {
-    if (l.category_id !== input.categoryId) continue;
+    if (l.category_id !== input.categoryId || l.source === "scheduled") continue;
     const cents = BigInt(l.amount_cents);
     if (cents === 0n) continue;
     const where = l.account_name ? ` · ${l.account_name}` : "";
@@ -134,6 +134,22 @@ function upcomingRows(input: DetailInput): DetailRow[] {
         : "Previsto para este mês",
       cents,
       fixed: isSeriesBill(i),
+      diff: null,
+      planned: null,
+    });
+  }
+  // Agendado no banco que ainda não saiu: "a pagar" até o banco confirmar.
+  for (const l of input.lines) {
+    if (l.category_id !== input.categoryId || l.source !== "scheduled") continue;
+    const cents = BigInt(l.amount_cents);
+    if (cents === 0n) continue;
+    const where = l.account_name ? ` · ${l.account_name}` : "";
+    rows.push({
+      key: `scheduled:${l.transaction_date}:${l.description}:${rows.length}`,
+      title: l.description,
+      sub: `Agendado${where} · sai em ${brDate(l.transaction_date)}`,
+      cents,
+      fixed: false,
       diff: null,
       planned: null,
     });

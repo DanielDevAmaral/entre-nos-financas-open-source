@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   bankMovement,
+  movementTitle,
   movementTotals,
   visibleMovements,
   type Movement,
@@ -47,14 +48,32 @@ test("movement search matches account, category and accent-insensitive words; re
     row("newer", null, "500", { review: true }),
     row("itau", "income", "400", { account: "Itaú", date: "2026-10-25" }),
   ];
-  assert.equal(visibleMovements(rows, "itau", "income", "")[0].id, "itau");
   assert.equal(
-    visibleMovements(rows, "alimentacao sao", "review", "Nubank")[0].id,
+    visibleMovements(rows, { query: "itau", filter: "income" })[0].id,
+    "itau",
+  );
+  assert.equal(
+    visibleMovements(rows, {
+      query: "alimentacao sao",
+      filter: "review",
+      account: "Nubank",
+    })[0].id,
     "newer",
   );
-  assert.equal(visibleMovements(rows, "", "income", "Nubank").length, 0);
+  assert.equal(
+    visibleMovements(rows, { query: "", filter: "income", account: "Nubank" })
+      .length,
+    0,
+  );
   assert.deepEqual(
-    visibleMovements(rows, "", "all", "").map((r) => r.id),
+    visibleMovements(
+      [...rows, row("saude", "expense", "-5", { category: "Saúde" })],
+      { query: "", filter: "all", category: "Saúde" },
+    ).map((r) => r.id),
+    ["saude"],
+  );
+  assert.deepEqual(
+    visibleMovements(rows, { query: "", filter: "all" }).map((r) => r.id),
     ["itau", "newer", "older"],
   );
 });
@@ -66,7 +85,9 @@ test("filtro Fixas: movimentos ligados a conta fixa, de qualquer grupo", () => {
     row("sem", "expense", "-1000", { category: null }),
   ];
   assert.deepEqual(
-    visibleMovements(rows, "", "fixed", "").map((r) => r.id).sort(),
+    visibleMovements(rows, { query: "", filter: "fixed" })
+      .map((r) => r.id)
+      .sort(),
     ["aluguel", "carro"],
   );
 });
@@ -84,6 +105,8 @@ test("bank rows never wait for approval: they count by sign, own transfers and i
     autospend: false,
     scheduled: false,
     suggested_category: "Mercado",
+    tag_id: null,
+    tag_name: null,
     ...extra,
   });
   const rows = [
@@ -108,4 +131,114 @@ test("bank rows never wait for approval: they count by sign, own transfers and i
   const card = bankMovement(bank("expense", "-900", { account_kind: "card" }))!;
   assert.equal(card.kind, null);
   assert.equal(card.cardLabel, "Itau");
+});
+test("search matches the nickname of a movement", () => {
+  const rows = [
+    row("a", "expense", "-100", { name: "Feira da semana" }),
+    row("b", "expense", "-100", { description: "Padaria" }),
+  ];
+  assert.deepEqual(
+    visibleMovements(rows, { query: "feira", filter: "all" }).map((r) => r.id),
+    ["a"],
+  );
+});
+test("movementTitle uses the nickname and falls back to the description", () => {
+  assert.equal(movementTitle({ description: "PIX MERC" }), "PIX MERC");
+  assert.equal(
+    movementTitle({ description: "PIX MERC", name: "Mercado" }),
+    "Mercado",
+  );
+  assert.equal(
+    movementTitle({ description: "PIX MERC", name: "   " }),
+    "PIX MERC",
+  );
+});
+test("tag filter is exact and rows without a tag never match it", () => {
+  const rows = [
+    row("a", "expense", "-100", { tag: "Feira" }),
+    row("b", "expense", "-100", { tag: "Padaria" }),
+    row("c", "expense", "-100"),
+    row("d", "expense", "-100", { tag: null }),
+  ];
+  const ids = (tag: string) =>
+    visibleMovements(rows, { query: "", filter: "all", tag })
+      .map((r) => r.id)
+      .sort();
+  assert.deepEqual(ids("Feira"), ["a"]);
+  assert.deepEqual(ids("Fei"), []);
+  assert.deepEqual(ids(""), ["a", "b", "c", "d"]);
+});
+test("search matches the tag name, accent-insensitive", () => {
+  const rows = [
+    row("a", "expense", "-100", { tag: "Padaria do Zé" }),
+    row("b", "expense", "-100", { tag: null }),
+  ];
+  assert.deepEqual(
+    visibleMovements(rows, { query: "padaria ze", filter: "all" }).map(
+      (r) => r.id,
+    ),
+    ["a"],
+  );
+});
+
+test("promptLabel: apelido; Pix e transferência sem nome de pessoa; números longos somem", async () => {
+  const { promptLabel } = await import("../src/domain/movements.ts");
+  const m = (description: string, amount: string, kind: string | null = "expense", displayName?: string) => ({
+    description,
+    amount,
+    kind,
+    displayName,
+  });
+  assert.equal(promptLabel(m("IFOOD *RESTAURANTE", "-5000", "expense", "Jantar")), "Jantar");
+  assert.equal(promptLabel(m("PIX ENVIADO MARIA DA SILVA 123.456.789-00", "-10000")), "Pix enviado");
+  assert.equal(promptLabel(m("Pix recebido João Souza", "10000", "income")), "Pix recebido");
+  assert.equal(promptLabel(m("TED JOSE PEREIRA", "-10000")), "Transferência enviada");
+  assert.equal(promptLabel(m("Conta própria", "-10000", "transfer")), "Transferência enviada");
+  assert.equal(promptLabel(m("IFOOD *RESTAURANTE", "-5000")), "Ifood *restaurante");
+  assert.equal(promptLabel(m("COMPRA CNPJ 12345678000190 LOJA", "-5000")), "Compra Cnpj … Loja");
+});
+
+test("movementRows: eventos, importados a conferir e banco pendente, como na tela", async () => {
+  const { movementRows } = await import("../src/domain/movements.ts");
+  const rows = movementRows({
+    events: [
+      {
+        id: "e1",
+        transaction_date: "2026-11-02",
+        description: "Mercado",
+        account_name: "Corrente",
+        category_name: "Mercado",
+        tag_name: null,
+        amount_cents: "-1000",
+        kind: "expense",
+        fixed: false,
+      },
+    ],
+    bankRows: [
+      {
+        id: "s1",
+        recorded: true,
+        transaction_date: "2026-11-02",
+        description: "já salvo",
+        account_name: "Corrente",
+        category_name: null,
+        amount_cents: "-1000",
+        event_kind: "expense",
+        duplicate_hint: false,
+      },
+      {
+        id: "s2",
+        recorded: false,
+        transaction_date: "2026-11-03",
+        description: "a conferir",
+        account_name: "Corrente",
+        category_name: null,
+        amount_cents: "-500",
+        event_kind: null,
+        duplicate_hint: false,
+      },
+    ],
+    bankPending: [],
+  });
+  assert.deepEqual(rows.map((r) => [r.id, r.review]), [["event:e1", false], ["bank:s2", true]]);
 });

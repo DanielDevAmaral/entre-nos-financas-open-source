@@ -2,8 +2,29 @@ import type { MonthlyItem } from "../server/routine.ts";
 import { formatted, brDate } from "./format.ts";
 import type { Currency } from "./finance.ts";
 import type { HistoryMonth } from "../server/help-history.ts";
+import type { InsightsContext, CategorySpendContext } from "./insights-facts.ts";
+import type { GoalNeedFact } from "./future-facts.ts";
+
+export type GoalFact = {
+  name: string;
+  target_cents: string;
+  saved_cents: string;
+  verified_cents: string;
+  declared_cents: string;
+  deadline_month: string | null;
+  status: string;
+  has_location: boolean;
+  /** Quanto a casa combinou guardar nesta reserva no mês atual (plano do mês). */
+  planned_this_month_cents?: string | null;
+};
 
 export type HelpContext = {
+  insights?: InsightsContext;
+  categorySpend?: CategorySpendContext;
+  goalList?: GoalFact[];
+  futureGoalNeeds?: GoalNeedFact[];
+  /** Só contagem por tipo e temas mais usados (sem texto): diz quando vale buscar. */
+  memorySummary?: { por_tipo: Record<string, number>; temas: string[] };
   month: string;
   historyMonths?: HistoryMonth[];
   currency: Currency;

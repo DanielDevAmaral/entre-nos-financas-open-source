@@ -1,8 +1,8 @@
 "use client";
 import type { Decision } from "../../src/domain/future-months.ts";
 import { Button, Icon, type IconName } from "../ds/index.ts";
-import { IconBadge } from "../ds/icon-badge.tsx";
-import { cx, type Tone } from "../ds/shared.ts";
+import { RowList } from "../ds/row-list.tsx";
+import type { Tone } from "../ds/shared.ts";
 import { maskMoney } from "../lib/cents.ts";
 import { useFutureContext } from "./future-context.tsx";
 
@@ -20,28 +20,26 @@ const TONE: Record<Decision["tone"], { tone: Tone; icon: IconName }> = {
 export function DecisionList() {
   const f = useFutureContext();
   const list = f.draft?.decisions ?? [];
-  if (list.length === 0) return <p className={cx("ds-reset", "fut-decisions-empty")}>Nenhuma decisão pendente neste horizonte.</p>;
+  if (list.length === 0) return <p className="ds-caption">Nenhuma decisão pendente neste horizonte.</p>;
   return (
-    <ol className={cx("ds-reset", "fut-decisions")}>
-      {list.map((d) => (
-        <li key={d.id} className="fut-decisions-item">
-          <IconBadge size="sm" tone={TONE[d.tone].tone} icon={<Icon name={TONE[d.tone].icon} size={16} />} />
-          <div className="fut-decisions-body">
-            <h3 className="fut-decisions-title">{maskMoney(d.title, f.hidden)}</h3>
-            <p className="fut-decisions-calc">{maskMoney(d.calc, f.hidden)}</p>
-            <p className="fut-decisions-impact">{maskMoney(d.impact, f.hidden)}</p>
-            {d.action ? (
-              <Button
-                variant="text"
-                aria-label={`Testar: ${maskMoney(d.action.label, f.hidden)}`}
-                onClick={() => f.patch(d.action!.scenario)}
-              >
-                Testar
-              </Button>
-            ) : null}
-          </div>
-        </li>
-      ))}
-    </ol>
+    <RowList
+      rows={list.map((d) => ({
+        icon: <Icon name={TONE[d.tone].icon} size={16} />,
+        iconSize: "sm" as const,
+        tone: TONE[d.tone].tone,
+        title: maskMoney(d.title, f.hidden),
+        sub: maskMoney(d.calc, f.hidden),
+        children: <small className="block text-xs">{maskMoney(d.impact, f.hidden)}</small>,
+        trail: d.action ? (
+          <Button
+            variant="text"
+            aria-label={`Testar: ${maskMoney(d.action.label, f.hidden)}`}
+            onClick={() => f.patch(d.action!.scenario)}
+          >
+            Testar
+          </Button>
+        ) : undefined,
+      }))}
+    />
   );
 }

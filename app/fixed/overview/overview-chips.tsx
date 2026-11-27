@@ -6,7 +6,7 @@ import type { Chip } from "./overview-types.ts";
 export function OverviewChips({ chips }: { chips: Chip[] }) {
   if (chips.length === 0) return null;
   return (
-    <div className="fixed-overview-chips">
+    <div className="flex flex-wrap gap-1.5">
       {chips.map((chip) => (
         <StatusChip
           key={chip.label}

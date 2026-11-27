@@ -1,11 +1,9 @@
 "use client";
-import { useEffect, useRef } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { IconButton } from "./icon-button.tsx";
 import { railKey } from "./month-rail-model.ts";
 import { cx, toneAttr } from "./shared";
 import type { RailItem } from "./types.ts";
-import { useReducedMotion } from "./use-motion.ts";
 
 export type { RailItem } from "./types.ts";
 
@@ -31,14 +29,7 @@ export function MonthRail({
   prevLabel?: string;
   nextLabel?: string;
 }) {
-  const strip = useRef<HTMLDivElement>(null);
-  const reduced = useReducedMotion();
   const count = items.length;
-
-  useEffect(() => {
-    const el = strip.current?.querySelector<HTMLElement>(`[data-index="${selected}"]`);
-    el?.scrollIntoView({ inline: "center", block: "nearest", behavior: reduced ? "auto" : "smooth" });
-  }, [selected, reduced]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
@@ -54,7 +45,7 @@ export function MonthRail({
         <IconButton icon="left" label={prevLabel} disabled={selected <= 0} onClick={() => onSelect(selected - 1)} />
         <IconButton icon="right" label={nextLabel} disabled={selected >= count - 1} onClick={() => onSelect(selected + 1)} />
       </div>
-      <div ref={strip} className="ds-mrail-strip" tabIndex={0} role="group" aria-label={label} onKeyDown={onKeyDown}>
+      <div className="ds-mrail-strip" tabIndex={0} role="group" aria-label={label} onKeyDown={onKeyDown}>
         {items.map((it, i) => {
           const marks = Math.max(0, Math.min(6, it.marks ?? 0));
           const dots = marks > 0 ? (

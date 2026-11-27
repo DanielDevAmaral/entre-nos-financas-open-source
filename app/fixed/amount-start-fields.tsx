@@ -12,6 +12,8 @@ export function AmountStartFields({
   categories,
   withAmount = true,
   withCategory = true,
+  dateLabel = "Começa em",
+  dateHint,
 }: {
   initial: FixedFormValues;
   errors: FixedFormErrors;
@@ -20,6 +22,8 @@ export function AmountStartFields({
   categories: { id: string; name: string; fixed?: boolean }[];
   withAmount?: boolean;
   withCategory?: boolean;
+  dateLabel?: string;
+  dateHint?: string;
 }) {
   return (
     <>
@@ -38,15 +42,20 @@ export function AmountStartFields({
         </>
       )}
       <label>
-        Começa em
+        {dateLabel}
         <input
           name="start_date"
           type="date"
-          min={minDate}
+          min={minDate || undefined}
           defaultValue={initial.startDate}
-          aria-describedby={`${idPrefix}-error-start`}
+          aria-describedby={`${idPrefix}-error-start${dateHint ? ` ${idPrefix}-hint-start` : ""}`}
         />
       </label>
+      {dateHint && (
+        <p id={`${idPrefix}-hint-start`} className="ds-caption">
+          {dateHint}
+        </p>
+      )}
       <FieldError id={`${idPrefix}-error-start`} text={errors.startDate} />
       {withCategory && (
         <CategoryPicker categories={categories} value={initial.categoryId} />

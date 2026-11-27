@@ -54,7 +54,9 @@ test("readRoutine devolve a recorrência do item de série e null nos demais", a
       frequency: "month",
       every: 1,
       start_date: "2026-11-15",
+      end_date: null,
       occurrence_date: "2026-11-15",
+      card_name: null,
     });
     assert.equal(items.find((i) => i.label === "Mercado avulso")!.recurrence, null);
   } finally {

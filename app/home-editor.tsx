@@ -1,6 +1,7 @@
 "use client";
 import { Button } from "./button";
 import { Collapsible } from "./collapsible";
+import { Panel } from "./ds/panel.tsx";
 import {
   Children,
   isValidElement,
@@ -150,36 +151,38 @@ export function HomeLayout({
       }}
     >
       {editing && (
-        <div
-          className="home-edit-toolbar rounded-box border border-base-300 bg-base-100"
-          role="region"
-          aria-label="Editar tela principal"
-        >
-          <div>
-            <strong>Seu mês, do seu jeito</strong>
-            <small>
+        <div className="home-edit-toolbar" role="region" aria-label="Editar tela principal">
+          <Panel title="Seu mês, do seu jeito">
+            <p className="ds-caption">
               Arraste pela alça, use as setas ou remova um card. Seus dados
               ficam guardados.
-            </small>
-          </div>
-          <div>
-            <Button
-              type="button"
-              disabled={busy}
-              onClick={() => onEditingChange(false)}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="primary"
-              busy={busy}
-              busyLabel="Salvando…"
-              onClick={() => void save()}
-            >
-              Concluir
-            </Button>
-          </div>
-          {message && <p role="alert" className="alert alert-soft alert-error">{message}</p>}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => onEditingChange(false)}
+              >
+                Cancelar
+              </Button>
+              <Button
+                variant="primary"
+                busy={busy}
+                busyLabel="Salvando…"
+                onClick={() => void save()}
+              >
+                Concluir
+              </Button>
+            </div>
+            {message && (
+              <p
+                role="alert"
+                className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger"
+              >
+                {message}
+              </p>
+            )}
+          </Panel>
         </div>
       )}
       {visible.map((id, index) => {
@@ -308,7 +311,7 @@ export function HomeLayout({
             </>
           }
         >
-          <p className="fine">Toque para trazer um card de volta.</p>
+          <p className="ds-caption">Toque para trazer um card de volta.</p>
           {p.hidden_cards.length ? (
             p.card_order
               .filter((id) => p.hidden_cards.includes(id))
@@ -333,10 +336,12 @@ export function HomeLayout({
         </Collapsible>
       )}
       {!editing && visible.length === 0 && (
-        <p className="family-card rounded-box border border-base-300 bg-base-100 p-5">
-          Sua tela está vazia. Toque no + e em “Editar tela” para adicionar
-          cards.
-        </p>
+        <Panel>
+          <p className="ds-caption">
+            Sua tela está vazia. Toque no + e em “Editar tela” para adicionar
+            cards.
+          </p>
+        </Panel>
       )}
       <span role="status" className="home-editor-status">
         {editing && dragging

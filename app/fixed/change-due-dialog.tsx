@@ -55,7 +55,7 @@ export function ChangeDueDialog({
           });
         }}
       >
-        <p className="fine">
+        <p className="ds-caption">
           {item.label} de {monthName(item.month)}.{" "}
           {item.due_date ? `Hoje vence em ${brDate(item.due_date)}.` : "Hoje não tem vencimento."}
         </p>
@@ -71,15 +71,15 @@ export function ChangeDueDialog({
             onChange={(e) => setDue(e.target.value)}
           />
         </label>
-        <p className="fine">
+        <p className="ds-caption">
           O vencimento fica sempre dentro de {monthTitle(month)}.
         </p>
         {problem && (
-          <p className="family-error alert alert-soft alert-error" role="alert">
+          <p className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger" role="alert">
             {problem}
           </p>
         )}
-        <div className="fixed-choices">
+        <div className="flex flex-wrap gap-2">
           <Button
             type="submit"
             variant="primary"

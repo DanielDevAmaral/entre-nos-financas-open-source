@@ -9,7 +9,7 @@ import {
 
 export function BudgetBar({ card, fmt }: { card: BudgetCardModel; fmt: Money }) {
   return (
-    <div className="budget-bar">
+    <div className="w-full">
       <SegmentedBar segments={barSegments(card)} aria={barAria(card, fmt)} />
     </div>
   );

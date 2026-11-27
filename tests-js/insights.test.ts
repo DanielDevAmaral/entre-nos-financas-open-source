@@ -12,8 +12,9 @@ import {
   monthSummary,
   places,
   type Spend,
+  insightsAnchor,
 } from "../src/domain/insights.ts";
-import { readInsights } from "../src/server/insights.ts";
+import { readCategorySpend, readInsights } from "../src/server/insights.ts";
 import {
   categoryTrend,
   categoryTrendReading,
@@ -364,4 +365,64 @@ test("monthBreakdown e categoryTrendReading: só destacam o que destoa", () => {
     "tri",
   );
   assert.equal(categoryTrendReading(calm, money, TODAY), "");
+});
+
+test("readCategorySpend: todas as categorias de um mês, mesma conta do Panorama", async () => {
+  const db = await openDatabase();
+  try {
+    const w = await setupWorld(db, "category-spend", TODAY);
+    await manualSpend(w, { date: "2026-10-10", description: "MERCADO", cents: 10000, category: w.market });
+    await manualSpend(w, { date: "2026-11-03", description: "ALUGUEL", cents: 5000, category: w.housing });
+    await negativeRow(w, { date: "2026-11-07", cents: 8000, category: w.market });
+    const r = await readInsights(db, w.user, { today: TODAY });
+    const nov = await readCategorySpend(db, w.user, "2026-11");
+    assert.equal(nov.month, "2026-11");
+    // Mesmas linhas de categoryMonths, do maior para o menor, só do mês pedido.
+    assert.deepEqual(
+      nov.categories.map(({ name, cents }) => ({ name, cents })),
+      r.categoryMonths
+        .filter((c) => c.month === "2026-11")
+        .map(({ name, cents }) => ({ name, cents }))
+        .sort((a, b) => (a.cents < b.cents ? 1 : a.cents > b.cents ? -1 : 0)),
+    );
+    // Cada categoria traz suas compras, e elas somam o total da categoria.
+    for (const c of nov.categories)
+      assert.equal(
+        c.items.reduce((s, i) => s + i.cents, 0n),
+        c.cents,
+        c.name,
+      );
+    const housing = nov.categories.find((c) => c.items.some((i) => i.cents === 5000n))!;
+    assert.deepEqual(housing.items.map((i) => [i.date, i.label]), [["2026-11-03", "Aluguel"]]);
+    assert.equal(nov.total_cents, r.months.at(-1)!.out);
+    const oct = await readCategorySpend(db, w.user, "2026-10");
+    assert.deepEqual(oct.categories.map((c) => c.name), ["Alimentação"]);
+  } finally {
+    await db.close();
+  }
+});
+
+test("insightsAnchor: mês passado ancora no último dia; atual e futuro ficam em hoje", () => {
+  assert.deepEqual(insightsAnchor("2026-11-19"), { today: "2026-11-19", current: true, future: false });
+  assert.deepEqual(insightsAnchor("2026-11-19", "2026-11"), { today: "2026-11-19", current: true, future: false });
+  assert.deepEqual(insightsAnchor("2026-11-19", "2026-12"), { today: "2026-11-19", current: true, future: true });
+  assert.deepEqual(insightsAnchor("2026-11-19", "2026-08"), { today: "2026-08-31", current: false, future: false });
+  assert.deepEqual(insightsAnchor("2026-11-19", "2024-02"), { today: "2024-02-29", current: false, future: false });
+});
+
+test("readInsights com mês passado: dias e categorias são do mês escolhido", async () => {
+  const db = await openDatabase();
+  try {
+    const email = "insights-month@example.invalid";
+    await createFamily(db, { email, name: "M", password: "SenhaFicticia!2026", familyName: "M" });
+    const userId = (await db.query<{ id: string }>("SELECT id FROM users WHERE email=$1", [email])).rows[0].id;
+    const user = (await identity(db, await issueSession(db, userId)))!;
+    const r = await readInsights(db, user, { today: TODAY, month: "2026-09" });
+    assert.equal(r.today, "2026-09-30");
+    assert.equal(r.current, false);
+    assert.equal(r.months.at(-1)?.month, "2026-09");
+    assert.equal(r.days.length, 30);
+  } finally {
+    await db.close();
+  }
 });

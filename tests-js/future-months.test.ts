@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { briefingInput } from "../app/future/fixtures.ts";
 import assert from "node:assert/strict";
 import {
   applyScenario,
@@ -85,7 +86,9 @@ test("cenário do briefing: reserva completa em mar/2028, viagem não chega, só
   const due = r.milestones.find((m) => m.id === "due-viagem")!;
   assert.equal(due.missed, true);
   const compete = r.decisions.find((d) => d.id === "compete-viagem")!;
-  assert.equal(compete.action!.scenario.contributions![0].cents, 23900n);
+  // O mês corrente não conta: R$ 3.100 em 12 aportes (jan/27 a dez/27) = R$ 259, começando no mês seguinte.
+  assert.equal(compete.action!.scenario.contributions![0].cents, 25900n);
+  assert.equal(compete.action!.scenario.contributions![0].fromMonth, shiftMonth(START, 1));
   // O que decide é o mês mais apertado até a data (jan/27), não só o atual.
   assert.match(compete.impact, /Não cabe em jan\/27/);
   assert.equal(r.viability.level, "apertado");
@@ -254,7 +257,7 @@ test("projeção exige pelo menos um mês", () => {
 test("objetivo com data cabe quando todos os meses até lá têm folga para o aporte", () => {
   const r = projectFuture(input({ income: monthly("Salário", 700000n) }));
   const compete = r.decisions.find((d) => d.id === "compete-viagem")!;
-  assert.match(compete.title, /cabe na folga até/);
+  assert.match(compete.title, /precisa de R\$ [0-9.]+ por mês para fechar em/);
   assert.equal(compete.tone, "info");
 });
 
@@ -312,4 +315,82 @@ test("dia a dia no cartão: sai da conta no vencimento da fatura do mês seguint
     const prev = i ? r.rows[i - 1].cash.everydayOnCard : 0n;
     assert.equal(r.rows[i].cash.closing, r.rows[i].cash.opening + r.rows[i].free + r.rows[i].cash.everydayOnCard - prev);
   }
+});
+
+test("sinais de categoria: teto passado vence 'subindo'; abaixo da régua do Panorama não vira aviso", () => {
+  const base = input();
+  const r = projectFuture({
+    ...base,
+    signals: {
+      categories: [
+        { name: "Mercado", cents: 90000n, prev: 40000n, budget: 80000n }, // teto passado (e também subindo)
+        { name: "Pet", cents: 30000n, prev: 20000n, budget: null }, // +R$ 100 e +50%: subindo
+        { name: "Lazer", cents: 23000n, prev: 20000n, budget: null }, // +R$ 30: fora da régua
+      ],
+    },
+  });
+  const ids = r.decisions.map((d) => d.id);
+  assert.ok(ids.includes("budget-Mercado"));
+  assert.ok(!ids.includes("rise-Mercado"), "uma sugestão por categoria");
+  assert.ok(ids.includes("rise-Pet"));
+  assert.ok(!ids.some((id) => id.endsWith("-Lazer")));
+  const over = r.decisions.find((d) => d.id === "budget-Mercado")!;
+  assert.equal(over.metric, 10000n);
+  assert.equal(over.action, undefined, "aviso sem simulação: o dia a dia não é projetado");
+  assert.ok(over.link?.href.includes(START));
+});
+
+test("reserva: a sugestão padrão é o máximo que cabe, em múltiplos de R$ 50, sem passar do que falta", () => {
+  // Essenciais altos: a reserva fica bem longe de um mês, então há o que sugerir.
+  // Mais R$ 5.000 de entrada por mês: todo mês tem folga, então há espaço para aportar.
+  const b0 = briefingInput();
+  const base = {
+    ...b0,
+    essentialsMonthly: b0.essentialsMonthly + 1_000_000n,
+    income: b0.income.map((m) => ({
+      ...m,
+      cents: m.cents + 500_000n,
+      items: [...m.items, { key: "extra", label: "Extra", cents: 500_000n, source: "recorrencia" as const }],
+    })),
+  };
+  const r = projectFuture(base);
+  const cover = r.decisions.find((d) => d.id === "cover")!;
+  assert.ok(r.rows.every((row) => row.free > 0n), "o cenário do teste tem folga em todo mês");
+  assert.ok(cover.edit, "com folga e falta grande, há sugestão de aporte");
+  assert.equal(cover.edit!.kind, "contribution");
+  if (cover.edit!.kind !== "contribution") return;
+  assert.equal(cover.edit.cents % 5000n, 0n);
+  assert.ok(cover.metric !== undefined && cover.edit.cents <= cover.metric);
+  // Com o aporte sugerido, nenhum mês fica com folga negativa por causa dele.
+  const after = projectFuture(applyScenario(base, cover.action!.scenario));
+  assert.ok(after.rows.every((row) => row.free >= 0n || r.rows.find((b) => b.month === row.month)!.free < 0n));
+});
+
+test("goalEdits: nova meta e data valem antes do aporte; o aporte completa a meta nova", () => {
+  const b0 = briefingInput();
+  const g = b0.goals[0];
+  const target = g.saved + 600_000n; // faltam R$ 6.000
+  const edited = applyScenario(b0, {
+    goalEdits: [{ goalId: g.id, target, deadlineMonth: b0.startMonth }],
+    contributions: [{ goalId: g.id, fromMonth: b0.startMonth, months: 6, cents: 100_000n }],
+  });
+  const goal = edited.goals.find((x) => x.id === g.id)!;
+  assert.equal(goal.target, target);
+  assert.equal(goal.deadlineMonth, b0.startMonth);
+  // R$ 1.000/mês por 6 meses completa R$ 6.000: chega no sexto mês, não antes.
+  const r = projectFuture(edited);
+  const months = r.rows.map((row) => row.month);
+  assert.equal(r.reach[g.id], months[5]);
+});
+
+test("contributionMonths: o mês corrente não conta; prazo por dia só conta o mês se for o último dia", async () => {
+  const { contributionMonths, lastCountedMonth } = await import("../src/domain/future-months.ts");
+  // 19/11/2026, "até dezembro": só dezembro (1 aporte), nunca novembro.
+  assert.equal(contributionMonths("2026-11", "2026-12"), 1);
+  assert.equal(contributionMonths("2026-11", "2026-12-31"), 1);
+  assert.equal(contributionMonths("2026-11", "2026-12-15"), 0, "15/12: dezembro não termina a tempo");
+  assert.equal(contributionMonths("2026-11", "2026-11"), 0);
+  assert.equal(contributionMonths("2026-11", "2027-07"), 8);
+  assert.equal(lastCountedMonth("2027-02-28"), "2027-02");
+  assert.equal(lastCountedMonth("2028-02-28"), "2028-01", "2028 é bissexto: 28/02 não é o último dia");
 });

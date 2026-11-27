@@ -1,9 +1,9 @@
 "use client";
-import { Button } from "../../button";
-import { Row } from "../../ds/row";
+import { Button } from "../../ds/button";
 import { StatusChip } from "../../ds/status-chip";
 import { money } from "../../lib/money.ts";
 import { monthsText } from "./overview-copy.ts";
+import { OverviewItemRow } from "./overview-item-row";
 import type { OverviewSuggestion } from "./overview-types.ts";
 
 /** Gastos que se repetem no mesmo dia: criar a conta fixa ou dizer que não é. */
@@ -22,29 +22,45 @@ export function OverviewSuggestions({
   onDismiss: ((s: OverviewSuggestion) => void) | null;
 }) {
   return (
-    <div className="ds-list">
+    <>
       {suggestions.map((s) => (
-        <Row
+        <OverviewItemRow
           key={`${s.scope}:${s.merchant_key}`}
-          bordered
           title={s.label}
           sub={`${money(s.cents, "BRL", hidden)} · costuma cair no dia ${s.day} · ${monthsText(s.months)}`}
+          chips={
+            s.previously_confirmed && (
+              <StatusChip
+                tone="accent"
+                icon="↻"
+                label="Você já tinha marcado"
+              />
+            )
+          }
         >
-          {s.previously_confirmed && (
-            <StatusChip tone="accent" icon="↻" label="Você já tinha marcado" />
-          )}
           {onCreate && onDismiss && (
-            <div className="fixed-choices">
-              <Button variant="primary" disabled={busy} onClick={() => onCreate(s)}>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                icon="plus"
+                disabled={busy}
+                onClick={() => onCreate(s)}
+              >
                 Criar conta fixa
               </Button>
-              <Button variant="quiet" disabled={busy} onClick={() => onDismiss(s)}>
+              <Button
+                variant="quiet"
+                size="sm"
+                disabled={busy}
+                onClick={() => onDismiss(s)}
+              >
                 Não é fixa
               </Button>
             </div>
           )}
-        </Row>
+        </OverviewItemRow>
       ))}
-    </div>
+    </>
   );
 }

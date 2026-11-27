@@ -19,7 +19,8 @@ export type FixedAction =
   | "move-month"
   | "change-due"
   | "skip"
-  | "end";
+  | "end"
+  | "delete";
 
 export type ActionEntry = {
   id: FixedAction;
@@ -36,7 +37,7 @@ export type ActionMenu = {
 
 export type MenuItem = StatusItem & {
   month: string;
-  recurrence: { frequency: Frequency; every: number };
+  recurrence: { frequency: Frequency; every: number; end_date?: string | null };
 };
 
 const UNITS: Record<Frequency, [string, string, string]> = {
@@ -63,7 +64,7 @@ const BLOCKED_BY: Partial<Record<FixedState, string>> = {
 
 export function blockedNote(item: StatusItem): string {
   const why = BLOCKED_BY[fixedState(item)] ?? "já foi paga";
-  return `Esta conta ${why}, por isso não dá para mudar o mês, o vencimento nem pular. Editar e encerrar continuam disponíveis.`;
+  return `Esta conta ${why}, por isso não dá para mudar o mês, o vencimento, pular nem excluir. Editar e encerrar continuam disponíveis.`;
 }
 
 function summaryLine(item: MenuItem, hidden: boolean): string {
@@ -72,7 +73,8 @@ function summaryLine(item: MenuItem, hidden: boolean): string {
     ? `${realized ? "vencia" : "vence"} em ${brDate(item.due_date).slice(0, 5)}`
     : "sem vencimento";
   const { frequency, every } = item.recurrence;
-  return `${money(shownCents(item), item.currency, hidden)} · ${due} · conta fixa, ${frequencyText(frequency, every)}`;
+  const end = item.recurrence.end_date ? ` · termina em ${brDate(item.recurrence.end_date)}` : "";
+  return `${money(shownCents(item), item.currency, hidden)} · ${due} · conta fixa, ${frequencyText(frequency, every)}${end}`;
 }
 
 /** Ações do toque numa conta fixa: quais existem, quais estão habilitadas e por quê. */
@@ -95,6 +97,7 @@ export function actionMenu(
     { id: "change-due", title: "Mudar o vencimento", hint: `Troca o dia, sempre dentro de ${name}`, enabled: open },
     { id: "skip", title: "Pular esta", hint: `Não conta em ${name} e não volta`, enabled: open },
     { id: "end", title: "Encerrar", hint: "Escolha até quando ela vale", enabled: true },
+    { id: "delete", title: "Excluir conta fixa", hint: "Some de todos os meses, se nada foi pago ainda", enabled: open },
   ];
   return { summary, entries, blockedNote: open ? null : blockedNote(item) };
 }

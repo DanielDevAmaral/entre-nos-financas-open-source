@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "../ds/select";
 import { FieldError } from "./field-error";
 import type { FixedFormErrors, FixedFormValues } from "./fixed-form-model.ts";
 
@@ -18,12 +19,12 @@ export function FrequencyFields({
     <>
       <label>
         Com que frequência?
-        <select name="frequency" defaultValue={initial.frequency}>
+        <Select name="frequency" defaultValue={initial.frequency}>
           <option value="month">Todo mês</option>
           <option value="week">Toda semana</option>
           <option value="custom">A cada alguns dias, semanas ou meses</option>
           <option value="year">Todo ano</option>
-        </select>
+        </Select>
       </label>
       {current.frequency === "custom" && (
         <>
@@ -41,11 +42,11 @@ export function FrequencyFields({
           </label>
           <label>
             Unidade
-            <select name="unit" defaultValue={initial.unit}>
+            <Select name="unit" defaultValue={initial.unit}>
               <option value="day">dias</option>
               <option value="week">semanas</option>
               <option value="month">meses</option>
-            </select>
+            </Select>
           </label>
           <FieldError id={`${idPrefix}-error-every`} text={errors.every} />
         </>

@@ -6,7 +6,7 @@ import { openDatabase, asUser } from "../src/server/db.ts";
 import { createFamily, issueSession, identity, type Identity } from "../src/server/auth.ts";
 import { saveCardCycle } from "../src/server/card-cycle.ts";
 import { saveRecurrenceDecision } from "../src/server/recurrences.ts";
-import { createRecurrence } from "../src/server/recurrence-series.ts";
+import { applyFromDate, createRecurrence, endRecurrence, previewFromDate } from "../src/server/recurrence-series.ts";
 import { moveCompetence } from "../src/server/recurrence-occurrence.ts";
 import { convertLegacyItem } from "../src/server/recurrence-convert.ts";
 import { readFixedOverview } from "../src/server/recurrence-overview.ts";
@@ -85,6 +85,59 @@ test("total, ativas, semanal com 4 e 5 ocorrências, próxima data e conciliada 
   }
 });
 
+test("editar a partir de uma data: só a versão nova aparece, sem 'pulada', e a paga continua", async () => {
+  const db = await openDatabase();
+  try {
+    const { user, make, view, event } = await family(db, "edit");
+    const { recurrence_id } = await make({ label: "Faxina", expected_cents: 20000, frequency: "week", start_date: "2026-11-04" });
+    const before = (await view()).series[0];
+    const eventId = await event("2026-11-04", 20000, "FAXINA");
+    await db.query("UPDATE monthly_items SET status='done', paid_cents=20000, event_id=$1 WHERE id=$2", [eventId, before.occurrences[0].item_id]);
+    const { groups } = await previewFromDate(db, user, { recurrence_id, from: "2026-11-10" });
+    const versions = Object.fromEntries([...groups.replaced, ...groups.edited, ...groups.preserved].map((e) => [e.monthly_item_id, e.version]));
+    await applyFromDate(db, user, { recurrence_id, from: "2026-11-10", today: TODAY, changes: { expected_cents: 25000 }, decisions: {}, versions });
+    const after = await view();
+    assert.deepEqual(after.series.map((s) => s.label), ["Faxina"]);
+    const faxina = after.series[0];
+    assert.notEqual(faxina.id, recurrence_id);
+    assert.equal(faxina.occurrences.some((o) => o.archived), false);
+    assert.equal(faxina.occurrences.length, 4);
+    assert.equal(faxina.month_cents, String(20000 + 3 * 25000));
+    assert.equal(after.total_cents, faxina.month_cents);
+    // Próxima aberta da versão nova, para "Editar" quando o mês da tela não tem a conta.
+    assert.equal(faxina.next_item?.month, "2026-11");
+    assert.ok(faxina.occurrences.some((o) => o.item_id === faxina.next_item?.item_id));
+  } finally {
+    await db.close();
+  }
+});
+
+test("voltar a data numa conta já editada: vale até o fim da versão anterior, sem cópia", async () => {
+  const db = await openDatabase();
+  try {
+    const { user, make, view } = await family(db, "back");
+    const versionsOf = async (recurrence_id: string, from: string) => {
+      const { groups } = await previewFromDate(db, user, { recurrence_id, from });
+      return Object.fromEntries([...groups.replaced, ...groups.edited, ...groups.preserved].map((e) => [e.monthly_item_id, e.version]));
+    };
+    const apply = async (recurrence_id: string, from: string, start_date: string) =>
+      applyFromDate(db, user, { recurrence_id, from, today: TODAY, changes: { start_date }, decisions: {}, versions: await versionsOf(recurrence_id, from) });
+    const { recurrence_id: a } = await make({ label: "Kiro", start_date: "2026-11-05" });
+    // Primeira edição: do dia 5 para o 26 (a de novembro sai, a nova é 26/11).
+    const { recurrence_id: b } = await apply(a, "2026-11-05", "2026-11-26");
+    // Antes do fim da versão anterior (04/11): recusa.
+    await assert.rejects(() => previewFromDate(db, user, { recurrence_id: b, from: "2026-11-01" }), /Dá para voltar até 05\/11\/2026/);
+    // Voltar para o dia 5: a de 26/11 sai e a de 05/11 volta, uma só.
+    await apply(b, "2026-11-05", "2026-11-05");
+    const kiro = (await view()).series;
+    assert.equal(kiro.length, 1);
+    assert.deepEqual(kiro[0].occurrences.map((o) => [o.occurrence_date, o.archived]), [["2026-11-05", false]]);
+    assert.equal(kiro[0].month_cents, "100000");
+  } finally {
+    await db.close();
+  }
+});
+
 test("sugestão: some com 'não' e com série de mesmo texto; 'sim' marca previously_confirmed", async () => {
   const db = await openDatabase();
   try {
@@ -103,6 +156,57 @@ test("sugestão: some com 'não' e com série de mesmo texto; 'sim' marca previo
     assert.equal((await view()).suggestions.length, 0);
     await decide("confirm");
     await make({ label: "Carro", match_text: key, start_date: "2026-11-04", expected_cents: 140000 });
+    assert.equal((await view()).suggestions.length, 0);
+  } finally {
+    await db.close();
+  }
+});
+
+test("excluir conta fixa sem nada pago tira de todos os meses; com conta paga, recusa", async () => {
+  const db = await openDatabase();
+  try {
+    const { user, view, make } = await family(db, "excluir");
+    const { recurrence_id } = await make({ label: "Itaushop", start_date: "2026-11-07", expected_cents: 22993 });
+    const { deleteRecurrence } = await import("../src/server/recurrence-delete.ts");
+    await deleteRecurrence(db, user, { recurrence_id });
+    const after = await view();
+    assert.equal(after.series.some((s) => s.label === "Itaushop"), false);
+    const open = await db.query("SELECT 1 FROM recurrence_occurrences o JOIN monthly_items i ON i.id=o.monthly_item_id WHERE o.recurrence_id=$1 AND NOT i.archived", [recurrence_id]);
+    assert.equal(open.rows.length, 0);
+    const { recurrence_id: paid } = await make({ label: "Aluguel", start_date: "2026-11-05" });
+    const item = (await view()).series.find((s) => s.label === "Aluguel")!.occurrences[0].item_id;
+    await db.query("UPDATE monthly_items SET status='done', paid_cents=100000 WHERE id=$1", [item]);
+    await assert.rejects(() => deleteRecurrence(db, user, { recurrence_id: paid }), /Use Encerrar/);
+  } finally {
+    await db.close();
+  }
+});
+
+test("encerrar na véspera do início remove a conta fixa da lista e de todos os meses", async () => {
+  const db = await openDatabase();
+  try {
+    const { user, view, make } = await family(db, "remover");
+    const { recurrence_id } = await make({ label: "Itaushop", start_date: "2026-12-07", expected_cents: 22993 });
+    const preview = await previewFromDate(db, user, { recurrence_id, from: "2026-12-07" });
+    const versions = Object.fromEntries(
+      [...preview.groups.replaced, ...preview.groups.edited, ...preview.groups.preserved].map((e) => [e.monthly_item_id, e.version]),
+    );
+    await endRecurrence(db, user, { recurrence_id, from: "2026-12-07", decisions: {}, versions });
+    const after = await view();
+    assert.equal(after.series.some((s) => s.label === "Itaushop"), false);
+    assert.equal(after.active, 0);
+  } finally {
+    await db.close();
+  }
+});
+
+test("sugestão some com conta fixa encerrada de mesmo nome, mesmo com '05/12' no nome", async () => {
+  const db = await openDatabase();
+  try {
+    const { view, event, make } = await family(db, "sugestao-encerrada");
+    for (const d of ["2026-08-07", "2026-09-07", "2026-10-07"]) await event(d, 22238, "ZURICH SEGUROS 05/12");
+    assert.equal((await view()).suggestions.length, 1);
+    await make({ label: "ZURICH SEGUROS 05/12", start_date: "2026-08-07", expected_cents: 22238, end_date: "2026-10-31" });
     assert.equal((await view()).suggestions.length, 0);
   } finally {
     await db.close();

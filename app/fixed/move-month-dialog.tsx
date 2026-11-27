@@ -1,4 +1,5 @@
 "use client";
+import { Select } from "../ds/select";
 import { useState } from "react";
 import { Button } from "../button";
 import { FamilyDialog } from "../dialogs/family-dialog";
@@ -58,13 +59,13 @@ export function MoveMonthDialog({
           });
         }}
       >
-        <p className="fine">
+        <p className="ds-caption">
           {item.label} hoje conta em {monthName(item.month)}. Só muda o mês em
           que ela conta. A data da compra ou do pagamento não é alterada.
         </p>
         <label>
           Passa a contar em
-          <select
+          <Select
             name="month"
             value={month}
             onChange={(e) => {
@@ -77,15 +78,15 @@ export function MoveMonthDialog({
                 {t.label}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {asksDue(item) && (
           <>
             <p>
               <strong>E o vencimento?</strong>
             </p>
-            <p className="fine">Você escolhe. Não trocamos o dia por conta própria.</p>
-            <div className="fixed-choices" role="group" aria-label="Vencimento no novo mês">
+            <p className="ds-caption">Você escolhe. Não trocamos o dia por conta própria.</p>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Vencimento no novo mês">
               <Button
                 variant={dueMode === "pick" ? "primary" : "quiet"}
                 aria-pressed={dueMode === "pick"}
@@ -116,13 +117,13 @@ export function MoveMonthDialog({
               </label>
             )}
             {problem && (
-              <p className="family-error alert alert-soft alert-error" role="alert">
+              <p className="rounded-xl border border-danger/25 bg-danger-bg px-3.5 py-2.5 text-sm text-danger" role="alert">
                 {problem}
               </p>
             )}
           </>
         )}
-        <div className="fixed-choices">
+        <div className="flex flex-wrap gap-2">
           <Button
             type="submit"
             variant="primary"
@@ -134,7 +135,7 @@ export function MoveMonthDialog({
             Voltar
           </Button>
         </div>
-        {hint && <p className="fine">{hint}</p>}
+        {hint && <p className="ds-caption">{hint}</p>}
       </form>
     </FamilyDialog>
   );

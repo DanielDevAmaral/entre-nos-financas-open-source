@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "./button";
 import { Collapsible } from "./collapsible";
+import { Panel } from "./ds/panel";
 import { useAsyncAction } from "./use-async-action";
 
 type Config = {
@@ -147,29 +148,35 @@ export function NotificationsPanel() {
     );
   }
   return (
-    <section
-      className="family-card rounded-box border border-base-300 bg-base-100 notification-settings"
-      aria-label="Configurar notificações"
-    >
-      <h2>Notificações</h2>
-      <p>
+    <div role="region" aria-label="Configurar notificações" className="notification-settings">
+    <Panel title="Notificações" className="mb-0">
+      <p className="ds-caption">
         Receba um lembrete diário quando houver contas para conferir. Nomes e
         valores ficam protegidos dentro do app.
       </p>
       {error && (
-        <p className="family-error alert alert-soft alert-error" role="alert">
+        <p
+          className="m-0 rounded-xl border border-danger/25 bg-danger-bg px-4 py-3 text-sm font-medium text-danger"
+          role="alert"
+        >
           {error}
         </p>
       )}
       {notice && (
-        <p className="family-notice alert alert-soft alert-info" role="status">
+        <p
+          className="m-0 rounded-xl border border-info/25 bg-info-bg px-4 py-3 text-sm font-medium text-ink"
+          role="status"
+        >
           {notice}
         </p>
       )}
       {device && (
-        <div className="notification-device alert alert-soft alert-info" role="status">
-          <strong>{device.platform} · este aparelho</strong>
-          <p>
+        <div
+          className="flex flex-col items-start gap-1 rounded-xl border border-info/25 bg-info-bg/70 px-4 py-3"
+          role="status"
+        >
+          <strong className="text-sm font-semibold text-ink">{device.platform} · este aparelho</strong>
+          <p className="m-0 text-sm text-ink">
             {device.needsInstall
               ? "Falta abrir o app pela Tela de Início."
               : !device.supported
@@ -185,14 +192,14 @@ export function NotificationsPanel() {
         </div>
       )}
       {device?.needsInstall && (
-        <p className="fine">
+        <p className="ds-caption">
           No iPhone/iPad com iOS 16.4 ou mais recente: Safari → Compartilhar →
           Adicionar à Tela de Início. Abra pelo ícone do Entre Nós e toque em
           Ativar neste aparelho.
         </p>
       )}
       {config && (
-        <p className="fine">
+        <p className="ds-caption">
           {config.enabledDevices} aparelho(s) ativado(s) neste acesso.{" "}
           {config.lastDelivery
             ? "Último lembrete aceito pelo serviço de push: " +
@@ -204,12 +211,15 @@ export function NotificationsPanel() {
         </p>
       )}
       {config && !config.schedulerReady && (
-        <p role="status" className="family-notice alert alert-soft alert-info">
+        <p
+          role="status"
+          className="m-0 rounded-xl border border-info/25 bg-info-bg px-4 py-3 text-sm text-ink"
+        >
           O agendamento diário precisa ser ativado pelo administrador. Você já
           pode ativar este aparelho e testar a entrega.
         </p>
       )}
-      <div className="family-actions">
+      <div className="flex flex-wrap gap-2">
         <Button
           variant="primary"
           busy={busy}
@@ -237,7 +247,15 @@ export function NotificationsPanel() {
                 throw new Error(
                   "Ative primeiro as notificações neste aparelho.",
                 );
-              await request("notifications/test", { endpoint: sub.endpoint });
+              try {
+                await request("notifications/test", {
+                  endpoint: sub.endpoint,
+                });
+              } catch (e) {
+                // Falha esperada (limite, serviço recusou): mostra na tela sem estourar o overlay do dev.
+                setError(e instanceof Error ? e.message : "Tente novamente.");
+                return;
+              }
               setNotice(
                 "Teste aceito pelo serviço de push. Confira a notificação neste aparelho; isso não confirma que ela já apareceu na tela.",
               );
@@ -278,7 +296,7 @@ export function NotificationsPanel() {
         </Button>
       </div>
       <Collapsible summary="O teste não apareceu?">
-        <ul>
+        <ul className="list-disc space-y-1 pl-5 text-sm">
           <li>
             No iPhone, use o app instalado na Tela de Início. Confira Ajustes →
             Notificações → Entre Nós e os modos Foco.
@@ -298,11 +316,12 @@ export function NotificationsPanel() {
           </li>
         </ul>
       </Collapsible>
-      <p className="fine">
+      <p className="ds-caption">
         O lembrete diário é agendado para a janela entre 9h e 10h, no horário de
         Brasília. A entrega depende da conexão, do serviço de push e dos ajustes
         do aparelho; não é um alarme com horário exato.
       </p>
-    </section>
+    </Panel>
+    </div>
   );
 }

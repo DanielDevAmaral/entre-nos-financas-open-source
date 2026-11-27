@@ -194,6 +194,8 @@ test("readProjection monta fluxos, estado coerente e saldo só das contas inclu�
   // Série comprimida: só dias com mudança, começando em today.
   assert.ok(report.series.length > 0);
   assert.equal(report.series[0].day, TODAY);
+  // O último dia sempre entra: o gráfico vai até o fim do horizonte.
+  assert.equal(report.series[report.series.length - 1].day, report.horizonEnd);
 });
 
 test("F2: shown preenchido em COM_RESSALVA/CONFIRMADO, null nos demais; nextIncomeDate = 1º recebimento futuro não detectado", async () => {
@@ -280,11 +282,11 @@ test("fatura do cartão não é contada duas vezes (manual + estimativa)", async
   assert.equal(novBills[0].cons.cents, 80000n);
 });
 
-test("horizonte termina em até 62 dias quando há menos de 2 recebimentos futuros", async () => {
+test("horizonte termina na véspera do próximo recebimento futuro", async () => {
   const report = await readProjection(db, a, { today: TODAY });
-  // Só um recebimento futuro (salário 20/11): horizonEnd = today+31.
-  assert.equal(report.horizonEnd, "2026-12-10");
-  assert.ok(report.horizonEnd > TODAY);
+  // Próximo recebimento futuro: salário 20/11, então horizonEnd = 19/11.
+  assert.equal(report.horizonEnd, "2026-11-19");
+  assert.ok(report.horizonEnd >= TODAY);
 });
 
 test("RLS: outra família não enxerga nada da família A", async () => {

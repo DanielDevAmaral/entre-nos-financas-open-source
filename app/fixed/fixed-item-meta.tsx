@@ -18,12 +18,12 @@ export function FixedItemMeta({
   const badge = stateBadge(fixedState(item));
   const difference = amountDifference(item, hidden);
   return (
-    <div className="fixed-meta">
+    <div className="flex flex-wrap items-center gap-2">
       <StatusChip tone="accent" ghost icon="↻" label="Fixa" />
       <StatusChip tone={badge.tone} label={badge.label} />
       {difference && (
         <>
-          <span className="fixed-meta-note">{difference.detail}</span>
+          <span className="text-xs opacity-60">{difference.detail}</span>
           <StatusChip tone={difference.tone} icon="▲" label={difference.chip} />
         </>
       )}

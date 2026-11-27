@@ -25,13 +25,23 @@ export function toneAttr(tone?: Tone): { "data-tone"?: Tone } {
   return tone ? { "data-tone": tone } : {};
 }
 
-/** Tom do DS -> sufixo de cor do daisyUI (badge-*, alert-*, ...). */
-export const daisyTone: Record<Tone, string | null> = {
-  ok: "success",
-  warn: "warning",
-  danger: "error",
-  accent: "accent",
-  neutral: null,
+/** Classes completas (o Tailwind só gera classes escritas por extenso). */
+export const badgeTone: Record<Tone, string> = {
+  ok: "badge-success",
+  warn: "badge-warning",
+  danger: "badge-error",
+  accent: "badge-accent",
+  neutral: "",
+};
+/** Badge sólido: neutral cai em badge-neutral. */
+export const solidTone: Record<Tone, string> = { ...badgeTone, neutral: "badge-neutral" };
+export const alertTone: Record<Tone, string> = {
+  ok: "alert-success",
+  warn: "alert-warning",
+  danger: "alert-error",
+  // daisyUI não tem alert-accent; destaque informativo usa info.
+  accent: "alert-info",
+  neutral: "",
 };
 
 export type { ReactNode };
