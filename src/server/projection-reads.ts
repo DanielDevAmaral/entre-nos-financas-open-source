@@ -11,11 +11,10 @@ export function nextMonth(month: string): string {
 
 // Regra EFETIVA e ÚNICA de inclusão de uma conta no caixa conservador (sConf).
 // include_in_cash é a decisão explícita do usuário: null = seguir o padrão
-// (conta corrente em BRL entra), true/false = incluir/excluir à mão. A regra
-// mora SÓ aqui; todo leitor que precisa "esta conta entra no caixa?" referencia
-// este fragmento com o alias da tabela accounts, nunca reescreve a condição.
-// Assim uma conta criada depois da migration 023 também segue o padrão (não
-// fica fora do caixa por acidente de default).
+// (todas as contas em BRL exceto cartão e investimento, ex.: conta corrente e
+// carteira/benefício), true/false = incluir/excluir à mão. A regra mora SÓ aqui;
+// todo leitor que precisa "esta conta entra no caixa?" referencia este fragmento
+// com o alias da tabela accounts, nunca reescreve a condição.
 export function includedInCashSql(alias: string): string {
-  return `coalesce(${alias}.include_in_cash, ${alias}.kind='checking' AND ${alias}.currency='BRL')`;
+  return `coalesce(${alias}.include_in_cash, ${alias}.kind NOT IN ('card','investment') AND ${alias}.currency='BRL')`;
 }

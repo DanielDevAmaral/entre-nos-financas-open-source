@@ -4,6 +4,7 @@ import { z } from "zod";
 import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
 import { cents, dateOnly } from "../domain/finance.ts";
+import { compatibleIncomeCredits } from "../domain/income-detection.ts";
 import { eventName } from "../domain/event-name.ts";
 import { UserError } from "./imports.ts";
 import {
@@ -129,7 +130,29 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
         kind: string;
         transaction_date: string;
       }>(
-        `SELECT e.id,e.description,e.amount_cents::text,e.currency,e.kind,e.transaction_date::text FROM economic_events e JOIN accounts a ON a.id=e.account_id WHERE e.household_id=$1 AND ((a.kind<>'card' AND e.transaction_date>=$2::date AND e.transaction_date<($2::date+interval '1 month')) OR e.id IN (SELECT b.event_id FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id JOIN bank_transactions b ON b.id=o.match_bank_transaction_id WHERE o.household_id=$1 AND r.purpose='income' AND i.month=$2 AND NOT i.archived))`,
+        `SELECT e.id,e.description,e.amount_cents::text,e.currency,e.kind,e.transaction_date::text
+           FROM economic_events e JOIN accounts a ON a.id=e.account_id
+          WHERE e.household_id=$1
+            AND ((a.kind<>'card' AND e.transaction_date>=$2::date AND e.transaction_date<($2::date+interval '1 month'))
+              OR e.id IN (
+                SELECT b.event_id
+                  FROM recurrence_occurrences o
+                  JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
+                  JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id
+                  JOIN bank_transactions b ON b.id=o.match_bank_transaction_id
+                 WHERE o.household_id=$1 AND r.purpose='income' AND i.month=$2 AND NOT i.archived AND b.event_id IS NOT NULL
+              )
+              OR e.id IN (
+                SELECT bt.event_id
+                  FROM recurrence_occurrences o
+                  JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
+                  JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id
+                  JOIN bank_transactions bt ON bt.household_id=o.household_id
+                   AND bt.local_account_id=r.account_id
+                   AND date_trunc('month', bt.transaction_date)=date_trunc('month', o.occurrence_date)
+                 WHERE o.household_id=$1 AND r.purpose='income' AND NOT r.paused AND i.month=$2 AND NOT i.archived
+                   AND r.account_id IS NOT NULL AND bt.amount_cents>0 AND NOT bt.missing AND bt.event_id IS NOT NULL
+              ))`,
         [user.familyId, month + "-01"],
       )
     ).rows;
@@ -153,6 +176,129 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
         [user.familyId, month + "-01"],
       )
     ).rows;
+    const incomeReceiptRows = (
+      await tx.query<{
+        occurrence_id: string;
+        occurrence_month: string;
+        monthly_item_id: string;
+        label: string;
+        expected_date: string;
+        received_date: string | null;
+        budget_month: string;
+        same_month: boolean;
+        state: string;
+        note: string;
+        amount_cents: string | null;
+        expected_cents: string;
+        item_status: string;
+        item_paid_date: string | null;
+        item_paid_cents: string | null;
+        item_event_id: string | null;
+        account_id: string | null;
+        match_text: string | null;
+        date_rule: string;
+      }>(
+        `SELECT o.id AS occurrence_id, to_char(o.occurrence_date,'YYYY-MM') AS occurrence_month,
+                o.monthly_item_id, r.label,
+                o.expected_date::text, b.transaction_date::text AS received_date,
+                i.month::text AS budget_month,
+                (i.month = date_trunc('month', o.occurrence_date)::date) AS same_month,
+                o.match_state AS state, o.match_note AS note,
+                b.amount_cents::text AS amount_cents, r.expected_cents::text AS expected_cents,
+                i.status AS item_status, i.paid_date::text AS item_paid_date,
+                i.paid_cents::text AS item_paid_cents, i.event_id AS item_event_id,
+                r.account_id, r.match_text, r.date_rule
+           FROM recurrence_occurrences o
+           JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
+           JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id
+           LEFT JOIN bank_transactions b ON b.id=o.match_bank_transaction_id
+          WHERE o.household_id=$1
+            AND r.purpose='income' AND NOT r.paused AND NOT i.archived
+            AND ((date_trunc('month', o.occurrence_date)=$2::date
+                  AND (i.month <> date_trunc('month', o.occurrence_date)::date
+                       OR (o.match_state='review' AND i.status<>'done' AND i.event_id IS NULL)))
+                 OR (i.month=$2::date AND o.match_state='review' AND i.status<>'done' AND i.event_id IS NULL))
+          ORDER BY o.expected_date, r.label`,
+        [user.familyId, month + "-01"],
+      )
+    ).rows;
+    const reviewRows = incomeReceiptRows.filter(
+      (r) =>
+        r.state === "review" &&
+        r.item_status !== "done" &&
+        r.item_event_id === null &&
+        r.account_id !== null &&
+        r.match_text !== null,
+    );
+    const reviewAccountIds = [...new Set(reviewRows.map((r) => r.account_id!))];
+    const reviewMonths = [...new Set(reviewRows.map((r) => r.occurrence_month))];
+    type BankCreditRow = {
+      id: string;
+      local_account_id: string;
+      transaction_date: string;
+      description: string;
+      amount_cents: string;
+      event_id: string | null;
+    };
+    const monthCredits: BankCreditRow[] =
+      reviewAccountIds.length && reviewMonths.length
+        ? (
+            await tx.query<BankCreditRow>(
+              `SELECT id, local_account_id, transaction_date::text AS transaction_date,
+                      description, amount_cents::text AS amount_cents, event_id
+                 FROM bank_transactions
+                WHERE household_id=$1 AND local_account_id=ANY($2::uuid[])
+                  AND to_char(transaction_date,'YYYY-MM')=ANY($3::text[])
+                  AND amount_cents>0 AND NOT missing
+                ORDER BY transaction_date DESC, id`,
+              [user.familyId, reviewAccountIds, reviewMonths],
+            )
+          ).rows
+        : [];
+    const income_receipts = incomeReceiptRows.map((r) => {
+      const needsReview =
+        r.state === "review" &&
+        r.item_status !== "done" &&
+        r.item_event_id === null &&
+        r.account_id !== null &&
+        r.match_text !== null;
+      const receiptCandidates = needsReview
+        ? compatibleIncomeCredits(
+            {
+              account_id: r.account_id!,
+              match_text: r.match_text!,
+              business_window: r.date_rule === "fifth_business_day",
+            },
+            r.occurrence_month,
+            monthCredits,
+          ).map((c) => ({
+            id: c.id,
+            transaction_date: c.transaction_date,
+            description: c.description,
+            amount_cents: c.amount_cents,
+            event_id: c.event_id,
+          }))
+        : [];
+      return {
+        occurrence_id: r.occurrence_id,
+        occurrence_month: r.occurrence_month,
+        monthly_item_id: r.monthly_item_id,
+        label: r.label,
+        expected_date: r.expected_date,
+        received_date: r.received_date,
+        budget_month: r.budget_month,
+        same_month: r.same_month,
+        state: r.state,
+        note: r.note,
+        amount_cents: r.amount_cents,
+        expected_cents: r.expected_cents,
+        item_status: r.item_status,
+        item_paid_date: r.item_paid_date,
+        item_paid_cents: r.item_paid_cents,
+        item_event_id: r.item_event_id,
+        candidates: receiptCandidates,
+      };
+    });
     const seriesContexts = await loadSeriesContexts(
       tx,
       user.familyId,
@@ -192,6 +338,7 @@ export async function readRoutine(db: Database, user: Identity, month: string) {
       }));
     return {
       receipts,
+      income_receipts,
       items: items.map((item) => ({
         ...item,
         recurrence: itemRecurrence(seriesContexts.get(item.id)),

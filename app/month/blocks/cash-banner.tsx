@@ -26,6 +26,9 @@ export function CashBanner({
     { label: "por dia", value: card.perDay },
     { label: "por semana", value: card.perWeek },
     { label: "contas programadas", value: card.scheduled },
+    ...(card.scheduledIn
+      ? [{ label: "entradas previstas", value: card.scheduledIn }]
+      : []),
   ];
   return (
     <StatBanner
@@ -61,7 +64,11 @@ export function CashBanner({
                 {card.updated}
               </p>
             ) : null}
-            <dl className="grid grid-cols-3 gap-3">
+            <dl
+              className={`grid gap-3 ${
+                columns.length === 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
+              }`}
+            >
               {columns.map((c) => (
                 <div key={c.label} className="min-w-0">
                   <dt className="text-xs text-white/70">{c.label}</dt>

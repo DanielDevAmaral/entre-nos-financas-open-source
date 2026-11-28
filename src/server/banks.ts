@@ -954,7 +954,9 @@ export async function reviewBankTransaction(
                 [u.familyId],
               )
             ).rows;
-            name = resolveCategory(merchantRules, row.description).name;
+            name = resolveCategory(merchantRules, row.description, {
+              income: input.kind === "income",
+            }).name;
           }
           await tx.query(
             "INSERT INTO categories(id,household_id,name,essential) VALUES($1,$2,$3,false) ON CONFLICT(household_id,name) DO NOTHING",

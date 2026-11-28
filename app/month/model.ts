@@ -140,7 +140,18 @@ export function buildMonthModel(input: BuildMonthModelInput): MonthModel {
           metaLabel: "projeção",
           aria: "a pagar e estimado no mês",
           segments: projectionFlowSegments(pv.flow),
-          rows: projectionFlowRows(pv.flow, currency, hidden),
+          rows: projectionFlowRows(
+            pv.flow,
+            currency,
+            hidden,
+            isFuture
+              ? {
+                  currentBalanceCents: pv.start.currentBalanceCents,
+                  startCents: pv.start.cents,
+                  startDate: pv.start.date,
+                }
+              : undefined,
+          ),
         }
       : a.scenario !== "insuficiente" && a.scenario !== "futuro"
         ? {

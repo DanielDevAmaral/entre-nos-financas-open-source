@@ -400,8 +400,7 @@ export function BankOnboarding({
               <p className="m-0 text-sm leading-relaxed text-ink">
                 Em cada conexão acima, toque em{" "}
                 <strong>Ler atualização disponível</strong>. Os movimentos
-                aparecem em <strong>Movimentos</strong> e os pendentes ficam na
-                aba <strong>A conferir</strong>.
+                aparecem automaticamente em <strong>Movimentos</strong>.
               </p>
               <ul className="m-0 list-disc pl-5 text-sm text-ink">
                 {ownConnections.map((c) => (

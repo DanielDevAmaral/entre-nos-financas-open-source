@@ -43,7 +43,81 @@ const planningSchema = z.object({
     )
     .max(2000),
 });
-export function categoryFor(description: string): {
+const INCOME_RULES: [RegExp, string][] = [
+  [/SALARIO|REMUNERACAO|FREELANC|SKEELO/, "Receitas profissionais"],
+  [/REND PAGO|RENDIMENTO|CASHBACK/, "Rendimentos"],
+];
+
+const EXPENSE_RULES: [RegExp, string][] = [
+  [/WISE CHARGES|TARIFA|TAXA|IMPOST|\bIOF\b|IPVA/, "Impostos e tarifas"],
+  [
+    /ZURICH|ITAU SEGUROS|SEGURADORA|PORTO SEGURO|PREVIDENCIA|CORRETORA DE SEGUROS/,
+    "Seguros",
+  ],
+  [/DIZIM|JEJUM|MISSAO|OFERTA|DOAC|PAROQUIA|IGREJA/, "Doações"],
+  [
+    /UNIMED|FARMAC|DROGARIA|DROGA |RAIA\d|\bRAIA\b|RD SAUDE|GAMA PHARMA|TERAPIA|PSICO|IMPLAN|COOPART|COPART|SAUDE|REM[ÉE]D|SERVICOS MEDICOS|\bDRA?\s/,
+    "Saúde",
+  ],
+  [
+    /SUPERMERC|MERCADO(?! PAGO| LIVRE|LIVRE|\*)|HORTIFR|ACOUGUE|FEIRA|PAO DE ACUCAR|ATACADAO|SAM.?S CLUB|COVABRA|TAUSTE|DALBEN|POUPE SUPER|VAREJAO|ARIEL SUPER|REDEMIX|PADARIA|PANIFICAD|CASA DE CARNE|PEIXARIA|CACIMBA|BRASINHA|QUAGLIO|AGROCESAR/,
+    "Supermercado e feira",
+  ],
+  [
+    /IFOOD|IFD\*|MARMITA|RESTAUR|LANCH|JANTAR|BURGER|MC ?DONAL|ARCOS DOURADOS|PIZZ|SUSHI|CHURRASC|CAFFE|\bCAFE\b|GELATO|SORVETE|EMPORIO|CERVEJARIA|ADEGA|CONFRA|MILKSHAKE|DEGUST|POKE|J. C. DELIVERY|EDSAN ENTREGAS|ASSADOS|MATUTO|COCO DA LAGOA|TABUAS|LANDEL|LA GUAPA|PICCOLO|TOC TOC|TOCA DO? TATU|CARAMELLO|BASILICO|JOHNNY JOY|LUIGI|O EMBAIXADOR|CHIQUINHO|COLONIAL PADARIA|KM 64/,
+    "Alimentação fora",
+  ],
+  [/FRALDA|HIGIENE|LENCOS|PBKIDS|BRINQUEDO/, "Cuidados infantis"],
+  [
+    /COMBUST|GASOLINA|POSTO |AUTO POSTO|\bUBER\b|BOLT|99 ?APP|99POP|CABIFY|REAL GAS|SW - KM|AUTO BAN|MARGINAL TIETE|RODOSHOPPING|ESTACIONAMENT|SP2 ESTACION|CANDEIAS ESTAC|TAGITAU|SEM PARAR|VELOE|CONECTCAR|PEDAGIO|SEGURO DO CARRO/,
+    "Transporte",
+  ],
+  [
+    /FACULDADE|UNIT(?!ED)|MATRICULA|MATERIAS|TCC|UNIVERSIDADE|ESCOLA|COLEGIO|CURSO |ALURA|UDEMY|EDITORA|\bLIVROS?\b|ALEPH/,
+    "Educação",
+  ],
+  [
+    /NETFLIX|SPOTIFY|DISNEY|HBO MAX|PRIME VIDEO|YOUTUBE ?PREMIUM|GOOGLE YOUTUBE|GOOGLE ONE|GOOGLE G1|DEEZER|PARAMOUNT|GLOBOPLAY|ANTHROPIC|CLAUDE|KIRO POWER|OPENAI|CHATGPT|SUBSTACK|RECORDTV|TIKTOK SHP|APPLE.COM|APPLE SERVICES/,
+    "Assinaturas e streaming",
+  ],
+  [
+    /CELULAR|TELEFONICA|\bVIVO\b|TELEFON|INTERNET|CLARO FLEX|\bCLARO\b/,
+    "Telefonia e internet",
+  ],
+  [/ENERG|\bAGUA\b|SANEAM|\bDESO\b|ALUGUEL|AR-COND|CPFL|SANASA|CONDOMINIO/, "Moradia"],
+  [/CONTADOR/, "Atividade profissional"],
+  [
+    /COBASI|\bPETZ\b|PETLOVE|PET SHOP|PETSHOP|PLANETA PET|WORLDPETDOG|NEWPET|PROVODOG|VETERIN|RACAO/,
+    "Pet",
+  ],
+  [
+    /ACADEMIA|LAZER|PASSEIO|CINEPOLIS|KINOPLEX|CINEMA|SYMPLA|PARQUE DOM PEDRO|SHOPPING|GALLERIA|JAGUARA PARK|ANHEMBI|\bFEVER\b|WELLHUB|SKYFIT|LIGAFITNESS|FITNESS/,
+    "Lazer",
+  ],
+  [/BABA|MESVERS|FESTA|FOTOGRAF/, "Família"],
+  [
+    /VESTUARIO|PESSOAL|MOCHILA|MERCADO LIVRE|MERCADOLIVRE|MERCADO\*|\bMP \*|AMAZON|AMZN|SHOPEE|ALIEXPRESS|SHEIN|MAGALU|MAGAZINE|AMERICANAS|CASAS BAHIA|DECATHLON|CENTAURO|AUTHENTIC FEET|JDN SPORTS|\bZARA\b|INDITEX|\bFILA\b|AQUARELA|KACYUMARA|DAISO|CEA CAS|SEPHORA|BOTICARIO|COSMETICOS|MAKIBELLA|CACAU SHOW|OTICA|GLOBALE|\bZP \*|STB\*|ZIGPAY|CENTERLAR|HERMES COM/,
+    "Compras pessoais",
+  ],
+  [/PASSAPORTE|VIAGEM|HOTEL|AIRBNB|LATAM|GOL |AZUL /, "Viagens"],
+];
+
+/**
+ * Indica se um nome de categoria pertence a entradas/receitas (usado para
+ * evitar que regras aprendidas de despesa sejam aplicadas a créditos recebidos).
+ */
+export function isIncomeCategory(name: string): boolean {
+  const t = normalize(name);
+  if (/\bDESPESA/.test(t)) return false;
+  return /\b(RECEITA|RECEITAS|RENDIMENTO|RENDIMENTOS|SALARIO|SALARIOS|REMUNERACAO|PROVENTO|PROVENTOS|DIVIDENDO|DIVIDENDOS|ENTRADA|ENTRADAS|CASHBACK|REEMBOLSO|REEMBOLSOS)\b/.test(
+    t,
+  );
+}
+
+export function categoryFor(
+  description: string,
+  options?: { income?: boolean },
+): {
   name: string;
   strong: boolean;
 } {
@@ -52,63 +126,16 @@ export function categoryFor(description: string): {
   // importa: a primeira regex que casa vence, então receitas/neutros vêm antes
   // dos gastos, e categorias mais específicas (seguros, saúde) antes das mais
   // amplas. O texto já chega em MAIÚSCULA e sem acento (normalize). O que não
-  // casa aqui (comerciante local, PIX para pessoa) fica em "Outras despesas" e
-  // é resolvido pelo aprendizado por correção (merchant_rules).
-  const rules: [RegExp, string][] = [
-    [/SALARIO|REMUNERACAO|FREELANC|SKEELO/, "Receitas profissionais"],
-    [/REND PAGO|RENDIMENTO|CASHBACK/, "Rendimentos"],
-    [/WISE CHARGES|TARIFA|TAXA|IMPOST|\bIOF\b|IPVA/, "Impostos e tarifas"],
-    [
-      /ZURICH|ITAU SEGUROS|SEGURADORA|PORTO SEGURO|PREVIDENCIA|CORRETORA DE SEGUROS/,
-      "Seguros",
-    ],
-    [/DIZIM|JEJUM|MISSAO|OFERTA|DOAC|PAROQUIA|IGREJA/, "Doações"],
-    [
-      /UNIMED|FARMAC|DROGARIA|DROGA |RAIA\d|\bRAIA\b|RD SAUDE|GAMA PHARMA|TERAPIA|PSICO|IMPLAN|COOPART|COPART|SAUDE|REM[ÉE]D|SERVICOS MEDICOS|\bDRA?\s/,
-      "Saúde",
-    ],
-    [
-      /SUPERMERC|MERCADO(?! PAGO| LIVRE|LIVRE|\*)|HORTIFR|ACOUGUE|FEIRA|PAO DE ACUCAR|ATACADAO|SAM.?S CLUB|COVABRA|TAUSTE|DALBEN|POUPE SUPER|VAREJAO|ARIEL SUPER|REDEMIX|PADARIA|PANIFICAD|CASA DE CARNE|PEIXARIA|CACIMBA|BRASINHA|QUAGLIO|AGROCESAR/,
-      "Supermercado e feira",
-    ],
-    [
-      /IFOOD|IFD\*|MARMITA|RESTAUR|LANCH|JANTAR|BURGER|MC ?DONAL|ARCOS DOURADOS|PIZZ|SUSHI|CHURRASC|CAFFE|\bCAFE\b|GELATO|SORVETE|EMPORIO|CERVEJARIA|ADEGA|CONFRA|MILKSHAKE|DEGUST|POKE|J. C. DELIVERY|EDSAN ENTREGAS|ASSADOS|MATUTO|COCO DA LAGOA|TABUAS|LANDEL|LA GUAPA|PICCOLO|TOC TOC|TOCA DO? TATU|CARAMELLO|BASILICO|JOHNNY JOY|LUIGI|O EMBAIXADOR|CHIQUINHO|COLONIAL PADARIA|KM 64/,
-      "Alimentação fora",
-    ],
-    [/FRALDA|HIGIENE|LENCOS|PBKIDS|BRINQUEDO/, "Cuidados infantis"],
-    [
-      /COMBUST|GASOLINA|POSTO |AUTO POSTO|\bUBER\b|BOLT|99 ?APP|99POP|CABIFY|REAL GAS|SW - KM|AUTO BAN|MARGINAL TIETE|RODOSHOPPING|ESTACIONAMENT|SP2 ESTACION|CANDEIAS ESTAC|TAGITAU|SEM PARAR|VELOE|CONECTCAR|PEDAGIO|SEGURO DO CARRO/,
-      "Transporte",
-    ],
-    [
-      /FACULDADE|UNIT(?!ED)|MATRICULA|MATERIAS|TCC|UNIVERSIDADE|ESCOLA|COLEGIO|CURSO |ALURA|UDEMY|EDITORA|\bLIVROS?\b|ALEPH/,
-      "Educação",
-    ],
-    [
-      /NETFLIX|SPOTIFY|DISNEY|HBO MAX|PRIME VIDEO|YOUTUBE ?PREMIUM|GOOGLE YOUTUBE|GOOGLE ONE|GOOGLE G1|DEEZER|PARAMOUNT|GLOBOPLAY|ANTHROPIC|CLAUDE|KIRO POWER|OPENAI|CHATGPT|SUBSTACK|RECORDTV|TIKTOK SHP|APPLE.COM|APPLE SERVICES/,
-      "Assinaturas e streaming",
-    ],
-    [
-      /CELULAR|TELEFONICA|\bVIVO\b|TELEFON|INTERNET|CLARO FLEX|\bCLARO\b/,
-      "Telefonia e internet",
-    ],
-    [/ENERG|\bAGUA\b|SANEAM|\bDESO\b|ALUGUEL|AR-COND|CPFL|SANASA|CONDOMINIO/, "Moradia"],
-    [/CONTADOR/, "Atividade profissional"],
-    [
-      /COBASI|\bPETZ\b|PETLOVE|PET SHOP|PETSHOP|PLANETA PET|WORLDPETDOG|NEWPET|PROVODOG|VETERIN|RACAO/,
-      "Pet",
-    ],
-    [
-      /ACADEMIA|LAZER|PASSEIO|CINEPOLIS|KINOPLEX|CINEMA|SYMPLA|PARQUE DOM PEDRO|SHOPPING|GALLERIA|JAGUARA PARK|ANHEMBI|\bFEVER\b|WELLHUB|SKYFIT|LIGAFITNESS|FITNESS/,
-      "Lazer",
-    ],
-    [/BABA|MESVERS|FESTA|FOTOGRAF/, "Família"],
-    [
-      /VESTUARIO|PESSOAL|MOCHILA|MERCADO LIVRE|MERCADOLIVRE|MERCADO\*|\bMP \*|AMAZON|AMZN|SHOPEE|ALIEXPRESS|SHEIN|MAGALU|MAGAZINE|AMERICANAS|CASAS BAHIA|DECATHLON|CENTAURO|AUTHENTIC FEET|JDN SPORTS|\bZARA\b|INDITEX|\bFILA\b|AQUARELA|KACYUMARA|DAISO|CEA CAS|SEPHORA|BOTICARIO|COSMETICOS|MAKIBELLA|CACAU SHOW|OTICA|GLOBALE|\bZP \*|STB\*|ZIGPAY|CENTERLAR|HERMES COM/,
-      "Compras pessoais",
-    ],
-    [/PASSAPORTE|VIAGEM|HOTEL|AIRBNB|LATAM|GOL |AZUL /, "Viagens"],
-  ];
+  // casa aqui (comerciante local, PIX para pessoa) fica em "Outras despesas"
+  // (ou "Outras receitas" quando entrada) e é resolvido pelo aprendizado por
+  // correção (merchant_rules).
+  if (options?.income) {
+    const match = INCOME_RULES.find(([re]) => re.test(t));
+    return match
+      ? { name: match[1], strong: true }
+      : { name: "Outras receitas", strong: false };
+  }
+  const rules = [...INCOME_RULES, ...EXPENSE_RULES];
   const match = rules.find(([re]) => re.test(t));
   return match
     ? { name: match[1], strong: true }
@@ -153,13 +180,21 @@ export function merchantKey(description: string): string {
 export function resolveCategory(
   rules: { match_text: string; category_name: string }[],
   description: string,
+  options?: { income?: boolean },
 ): { name: string; strong: boolean } {
   const t = normalize(description);
   const learned = rules
-    .filter((r) => t.includes(normalize(r.match_text)))
+    .filter(
+      (r) =>
+        t.includes(normalize(r.match_text)) &&
+        (!options?.income ||
+          (!/\bDESPESA/.test(normalize(r.category_name)) &&
+            (isIncomeCategory(r.category_name) ||
+              /\b(RECEBID[OA]|CREDITO|ENTRADA)\b/.test(normalize(r.match_text))))),
+    )
     .sort((a, b) => b.match_text.length - a.match_text.length)[0];
   if (learned) return { name: learned.category_name, strong: true };
-  return categoryFor(description);
+  return categoryFor(description, options);
 }
 async function category(tx: Transaction, family: string, name: string) {
   await tx.query(

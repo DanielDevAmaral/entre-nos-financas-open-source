@@ -56,6 +56,7 @@ import {
   analyzeBanks,
   configureIncome,
 } from "../../../src/server/bank-analysis.ts";
+import { confirmIncomeMatch } from "../../../src/server/income-sync.ts";
 import {
   compareRemoteTransactions,
   listBankTransactions,
@@ -502,6 +503,8 @@ async function handleRequest(
       return json(await analyzeBanks(db, user));
     if (route === "income/rule" && request.method === "POST")
       return json(await configureIncome(db, user, await bodyJson(request)));
+    if (route === "income/match" && request.method === "POST")
+      return json(await confirmIncomeMatch(db, user, await bodyJson(request)));
     if (route === "banks/credentials" && request.method === "POST")
       return json(await saveBankCredentials(db, user, await bodyJson(request)));
     if (route === "banks/connect" && request.method === "POST")

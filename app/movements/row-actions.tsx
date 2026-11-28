@@ -28,6 +28,27 @@ function aliasNoticeText(saved: boolean, count: number): string {
   return `Nome ${saved ? "salvo em" : "tirado de"} ${count} ${unit}`;
 }
 
+export type MovementDialogKind = "reject" | "fixed" | "rename" | "kind" | "alias";
+
+/** Indica se a linha tem alguma ação disponível no menu "⋯". */
+export function hasRowMenuItems(
+  row: Movement,
+  reader: boolean,
+  canReject: boolean,
+  canCategorize = false,
+): boolean {
+  if (reader) return false;
+  const event = row.id.startsWith("event:");
+  if (row.removed) return event && row.removed === "person";
+  return (
+    canCategorize ||
+    event ||
+    row.id.startsWith("bankpending:") ||
+    !!rowAction(row) ||
+    canReject
+  );
+}
+
 /**
  * Ações secundárias de uma linha de Movimentos: o menu "⋯" no canto e os
  * diálogos que ele abre. Fica FORA do <details> da linha porque um <dialog>
@@ -49,10 +70,13 @@ export function MovementRowActions({
   kindState,
   onChangeKind,
   onRestore,
+  onCategorize,
   onGoToReview,
   refresh,
   fixedOpen = false,
   onFixedClose,
+  externalDialog = null,
+  onExternalClose,
 }: {
   row: Movement;
   categories: { id: string; name: string; fixed?: boolean }[];
@@ -68,21 +92,33 @@ export function MovementRowActions({
   kindState?: ButtonState;
   onChangeKind: (draft: AdjustDraft, close: () => void) => void;
   onRestore: () => void;
+  onCategorize?: () => void;
   onGoToReview: () => void;
   refresh: () => Promise<void>;
   /** Aberto de fora (atalho no diálogo de categoria). */
   fixedOpen?: boolean;
   onFixedClose?: () => void;
+  /** Diálogo acionado externamente (barra rápida na linha expandida). */
+  externalDialog?: MovementDialogKind | null;
+  onExternalClose?: () => void;
 }) {
-  const [dialog, setDialog] = useState<"reject" | "fixed" | "rename" | "kind" | "alias" | null>(null);
+  const [dialog, setDialog] = useState<MovementDialogKind | null>(null);
   const [aliasNotice, setAliasNotice] = useState("");
+  const activeDialog = dialog ?? externalDialog ?? null;
   const close = () => {
     setDialog(null);
     onFixedClose?.();
+    onExternalClose?.();
   };
   const items: RowMenuItem[] = [];
   const event = row.id.startsWith("event:");
   const live = !row.removed;
+  if (!reader && live && onCategorize)
+    items.push({
+      label: "Alterar categoria",
+      icon: "◆",
+      onSelect: onCategorize,
+    });
   if (!reader && event && row.removed === "person")
     items.push({ label: "Voltar a contar", icon: "↺", onSelect: onRestore });
   const renamable = !reader && event && live;
@@ -123,7 +159,7 @@ export function MovementRowActions({
       <RowMenu label={`Mais ações: ${movementTitle(row)}`} items={items} />
       {renamable && (
         <RenameMovementDialog
-          open={dialog === "rename"}
+          open={activeDialog === "rename"}
           row={row}
           busy={busy}
           error={error}
@@ -134,7 +170,7 @@ export function MovementRowActions({
       )}
       {nameable && (
         <MerchantAliasDialog
-          open={dialog === "alias"}
+          open={activeDialog === "alias"}
           title={aliasTitle(row)}
           movementId={row.id}
           onClose={close}
@@ -156,7 +192,7 @@ export function MovementRowActions({
       )}
       {renamable && (
         <ChangeKindDialog
-          open={dialog === "kind"}
+          open={activeDialog === "kind"}
           row={row}
           choices={kindChoices}
           busy={busy}
@@ -169,14 +205,14 @@ export function MovementRowActions({
       <FixedRowAction
         row={row}
         categories={categories}
-        open={dialog === "fixed" || fixedOpen}
+        open={activeDialog === "fixed" || fixedOpen}
         onClose={close}
         onGoToReview={onGoToReview}
         refresh={refresh}
       />
       {canReject && (
         <RejectMovementDialog
-          open={dialog === "reject"}
+          open={activeDialog === "reject"}
           busy={busy}
           error={error}
           state={rejectState}

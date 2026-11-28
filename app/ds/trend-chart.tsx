@@ -11,6 +11,7 @@ import {
 } from "recharts";
 import { useChartAnimation } from "./use-motion.ts";
 import { ChartFrame, type LegendItem } from "./chart-frame";
+import { chartTooltip } from "./chart-tooltip";
 import { splitSeriesAt } from "./chart-data";
 
 /** Ponto da série. x é o rótulo do eixo, v o valor. */
@@ -44,6 +45,8 @@ type TrendChartProps = {
   animate?: boolean;
   empty?: boolean;
   emptyText?: string;
+  /** Formata o valor no tooltip (toque/hover). */
+  fmt?: (value: number) => string | number;
   /** Legenda própria (ex.: série só realizada). Ausente: realizado + projeção. */
   legend?: LegendItem[];
 };
@@ -64,6 +67,7 @@ export function TrendChart({
   animate,
   empty,
   emptyText,
+  fmt,
   legend: custom,
 }: TrendChartProps) {
   const motion = useChartAnimation(animate);
@@ -105,6 +109,7 @@ export function TrendChart({
             minTickGap={40}
           />
           <YAxis hide domain={flatDomain(threshold?.value)} />
+          {fmt ? chartTooltip(t, fmt) : null}
           <Area
             type="monotone"
             dataKey="vs"
@@ -112,11 +117,13 @@ export function TrendChart({
             fill={t.accent}
             fillOpacity={0.14}
             connectNulls
+            tooltipType="none"
             {...motion}
           />
           <Line
             type="monotone"
             dataKey="vs"
+            name={legend[0]?.label ?? "Realizado"}
             stroke={t.accent}
             strokeWidth={2.5}
             dot={false}
@@ -126,6 +133,7 @@ export function TrendChart({
           <Line
             type="monotone"
             dataKey="vd"
+            name={legend[1]?.label ?? "Projeção"}
             stroke={t.accent}
             strokeWidth={2}
             strokeDasharray="4 4"

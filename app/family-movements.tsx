@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { readState } from "../src/server/state.ts";
 import { formatted, brDate } from "../src/domain/format.ts";
 import type { Currency } from "../src/domain/finance.ts";
@@ -12,11 +12,8 @@ import {
   type Movement,
   type MovementFilter,
 } from "../src/domain/movements.ts";
-import { categoryColor } from "../src/domain/category-color.ts";
-import { CategoryIcon } from "./family-categories";
 import { FamilyIcon } from "./family-extras";
 import { Button } from "./ds/button";
-import { MovementRowActions } from "./movements/row-actions";
 import type { KindChoices } from "./movements/change-kind-dialog";
 import {
   needsCategory,
@@ -25,10 +22,6 @@ import {
   type AdjustDraft,
 } from "../src/domain/movement-kind.ts";
 import { rowAction } from "./fixed/fixed-row-model.ts";
-import { Collapsible } from "./collapsible";
-import { Field } from "./field";
-import { FamilyDialog } from "./dialogs/family-dialog";
-import { StatusChip } from "./ds/status-chip";
 import { Panel } from "./ds/panel";
 import { Callout } from "./ds/callout";
 import { Segmented } from "./ds/segmented";
@@ -36,12 +29,16 @@ import { Select } from "./ds/select";
 import { ExpandingSearch } from "./ds/expanding-search";
 import { Collapse } from "./ds/collapse";
 import { cx } from "./ds/shared";
-import { IconBadge } from "./ds/icon-badge";
 import { Icon } from "./ds/icon";
 import { Stat, Stats } from "./ds/stat";
-import { TagPicker } from "./movements/tag-picker";
-import { TriageBar } from "./movements/triage-bar";
-import { TriageRowControls, type TriageRowMeta } from "./movements/triage-row";
+import { today } from "./lib/dates.ts";
+import { outflowTotals } from "./budgets/outflow-model.ts";
+import { categoryColor as paletteCategoryColor } from "./month/palette.ts";
+import {
+  CategorizeDialog,
+  type CategorizeTarget,
+} from "./movements/categorize-dialog";
+import { MovementRow } from "./movements/movement-row";
 
 const VALID_FILTERS = new Set<MovementFilter>([
   "all",
@@ -55,27 +52,24 @@ const VALID_FILTERS = new Set<MovementFilter>([
 
 const filters: [MovementFilter, string][] = [
   ["all", "Todos"],
-  ["income", "Entradas"],
   ["expense", "Gastos"],
-  ["transfer", "Entre contas"],
-  ["card", "Cartão"],
-  ["fixed", "Fixas"],
+  ["income", "Entradas"],
   ["review", "A conferir"],
 ];
 
-const labels: Record<string, string> = {
-  income: "Entrada",
-  expense: "Gasto",
-  transfer: "Entre nossas contas",
-  fx: "Câmbio",
-  card_purchase: "Compra no crédito",
-  card_payment: "Pagamento de fatura",
-  fee: "Tarifa",
-  investment_buy: "Investimento",
-  investment_sell: "Resgate",
-  yield: "Rendimento",
-  refund: "Reembolso",
+const SPECIFIC_FILTER_LABELS: Partial<Record<MovementFilter, string>> = {
+  card: "Compras no cartão",
+  fixed: "Contas fixas",
+  transfer: "Entre contas",
 };
+
+const NEUTRAL_KINDS = new Set([
+  "transfer",
+  "fx",
+  "card_payment",
+  "investment_buy",
+  "investment_sell",
+]);
 
 type State = Awaited<ReturnType<typeof readState>>;
 
@@ -98,8 +92,44 @@ async function postApi(path: string, body: unknown): Promise<void> {
   await postApiJson<unknown>(path, body);
 }
 
+function groupByDate(list: Movement[]): Map<string, Movement[]> {
+  const groups = new Map<string, Movement[]>();
+  for (const row of list)
+    groups.set(row.date, [...(groups.get(row.date) ?? []), row]);
+  return groups;
+}
+
+function dateHeading(date: string): string {
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(date + "T12:00:00Z"));
+}
+
+function summarizeSubtotal(
+  list: Movement[],
+  singular: string,
+  plural: string,
+  money: (amount: string) => string,
+  showSubtotal: boolean,
+): string {
+  const count = `${list.length} ${list.length === 1 ? singular : plural}`;
+  if (!showSubtotal || list.length === 0) return count;
+  let inSum = 0n;
+  let outSum = 0n;
+  for (const r of list) {
+    if (r.removed || r.review || NEUTRAL_KINDS.has(r.kind ?? "")) continue;
+    const v = BigInt(r.amount);
+    if (v > 0n) inSum += v;
+    else if (v < 0n) outSum += -v;
+  }
+  if (outSum > 0n && inSum === 0n) return `${count} · ${money((-outSum).toString())}`;
+  if (inSum > 0n && outSum === 0n) return `${count} · ${money(inSum.toString())}`;
+  return count;
+}
+
 export function MovementsPanel({
-  month,
   state,
   currency,
   hidden,
@@ -122,6 +152,7 @@ export function MovementsPanel({
   const [category, setCategory] = useState("");
   const [tag, setTag] = useState("");
   const [limit, setLimit] = useState(40);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
@@ -130,7 +161,12 @@ export function MovementsPanel({
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const f = params.get("filtro") as MovementFilter | null;
-    if (f && VALID_FILTERS.has(f)) setFilter(f);
+    if (f && VALID_FILTERS.has(f)) {
+      setFilter(f);
+      if (f === "card" || f === "fixed" || f === "transfer") {
+        setRefineOpen(true);
+      }
+    }
     const c = params.get("conta");
     if (c) {
       const matched = state.accounts.find((a) => a.id === c || a.name === c);
@@ -146,15 +182,13 @@ export function MovementsPanel({
   const FEEDBACK_HOLD_MS = 1400;
 
   type Categorizing = {
-    id: string;
+    row: Movement;
     bankId: string;
-    version: number;
-    description: string;
-    key: string;
+    suggestedKey: string;
     category: string;
     eventId?: string;
-    tagId?: string | null;
-    tagName?: string | null;
+    tagId: string | null;
+    tagName: string | null;
   };
   const [categorizing, setCategorizing] = useState<Categorizing | null>(null);
   const [fixingId, setFixingId] = useState<string | null>(null);
@@ -162,28 +196,21 @@ export function MovementsPanel({
   const pendingMeta = useMemo(() => {
     const m = new Map<
       string,
-      TriageRowMeta & { tagId: string | null; tagName: string | null }
+      {
+        version: number;
+        suggestedKey: string;
+        suggestedCategory: string;
+        tagId: string | null;
+        tagName: string | null;
+      }
     >();
     for (const r of state.bankPending) {
-      const confirmKind: "income" | "expense" | null =
-        r.group === "income"
-          ? "income"
-          : r.group === "expense" || r.autospend
-            ? "expense"
-            : null;
       m.set("bankpending:" + r.id, {
-        bankId: r.id,
         version: r.version,
-        group: r.group,
         suggestedKey: r.suggested_key,
         suggestedCategory: r.suggested_category,
-        categoryStrong: r.category_strong,
         tagId: r.tag_id,
         tagName: r.tag_name,
-        blocked: r.blocked,
-        duplicate: r.duplicate,
-        accountKind: r.account_kind,
-        confirmKind,
       });
     }
     return m;
@@ -283,49 +310,26 @@ export function MovementsPanel({
   });
 
   const totals = useMemo(() => movementTotals(rows), [rows]);
-
-  // Fila unificada "A conferir": linhas de extrato importado (row.review) +
-  // pendências bancárias ainda não confirmadas como evento (bankpending:*).
-  const isTriageRow = useMemo(
-    () => (row: Movement) =>
-      row.review || (row.id.startsWith("bankpending:") && !row.removed),
-    [],
+  const { spent: outflowSpent, open: outflowOpen } = useMemo(
+    () => outflowTotals(state),
+    [state],
   );
 
-  const triageRows = useMemo(
-    () => rows.filter(isTriageRow),
-    [rows, isTriageRow],
-  );
-  const triageCount = triageRows.length;
-
-  const batchEligible = useMemo(
-    () =>
-      state.bankPending.filter(
-        (r) =>
-          !r.blocked &&
-          !r.duplicate &&
-          r.account_kind !== "card" &&
-          (r.group === "income" || r.group === "expense"),
-      ),
-    [state.bankPending],
-  );
-  const blockedPendingCount = useMemo(
-    () => state.bankPending.filter((r) => r.blocked).length,
-    [state.bankPending],
+  const filtered = useMemo(
+    () => visibleMovements(rows, { query, filter, account, category, tag }),
+    [rows, query, filter, account, category, tag],
   );
 
-  const filtered = useMemo(() => {
-    if (filter === "review") {
-      return visibleMovements(triageRows, {
-        query,
-        filter: "all",
-        account,
-        category,
-        tag,
-      });
-    }
-    return visibleMovements(rows, { query, filter, account, category, tag });
-  }, [rows, triageRows, query, filter, account, category, tag]);
+  const todayDate = today();
+  const { futureRows, settledRows } = useMemo(() => {
+    const isFuture = (row: Movement) =>
+      row.scheduled === true || row.date > todayDate;
+    const future = filtered
+      .filter(isFuture)
+      .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+    const settled = filtered.filter((r) => !isFuture(r));
+    return { futureRows: future, settledRows: settled };
+  }, [filtered, todayDate]);
 
   const tagOptions = useMemo(
     () =>
@@ -347,22 +351,232 @@ export function MovementsPanel({
       ),
     [rows],
   );
+  const colorByName = useMemo(
+    () =>
+      new Map(
+        state.categories.map((c) => [c.name, c.color_index ?? null] as const),
+      ),
+    [state.categories],
+  );
+  const resolveCategoryColor = (
+    name: string | null | undefined,
+  ): string | undefined => {
+    const key = name?.trim();
+    if (!key) return undefined;
+    const mapped = paletteCategoryColor(key, colorByName);
+    if (mapped !== "var(--family-cat-none)") return mapped;
+    let hash = 0;
+    for (let i = 0; i < key.length; i++)
+      hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+    return `var(--family-cat-${(hash % 12) + 1})`;
+  };
   const accounts = useMemo(
     () => [...new Set(rows.map((r) => r.account))].sort(),
     [rows],
   );
   const money = (amount: string) =>
     hidden ? "••••" : formatted(amount, currency);
-  const groups = new Map<string, Movement[]>();
-  for (const row of filtered.slice(0, limit))
-    groups.set(row.date, [...(groups.get(row.date) ?? []), row]);
+
+  const futureGroups = groupByDate(futureRows);
+  const settledGroups = groupByDate(settledRows.slice(0, limit));
+
+  const isSpecificType =
+    filter === "card" || filter === "fixed" || filter === "transfer";
+  const primaryFilter: MovementFilter = isSpecificType ? "all" : filter;
 
   const typeOptions = filters.filter(
-    ([value]) => value !== "review" || triageCount > 0 || filter === "review",
+    ([value]) => value !== "review" || totals.review > 0 || filter === "review",
   );
   const pickType = (value: MovementFilter) => {
     setFilter(value);
     setLimit(40);
+  };
+  const clearAllFilters = () => {
+    setQuery("");
+    setAccount("");
+    setCategory("");
+    setTag("");
+    setFilter("all");
+    setLimit(40);
+  };
+
+  const refineCount = [
+    account,
+    category,
+    tag,
+    isSpecificType ? filter : "",
+  ].filter(Boolean).length;
+  const hasActiveFilters =
+    filter !== "all" || refineCount > 0 || query.trim().length > 0;
+
+  const activeFilterChips: { key: string; label: string; clear: () => void }[] =
+    [];
+  if (isSpecificType && SPECIFIC_FILTER_LABELS[filter]) {
+    activeFilterChips.push({
+      key: "type",
+      label: SPECIFIC_FILTER_LABELS[filter]!,
+      clear: () => setFilter("all"),
+    });
+  }
+  if (account) {
+    activeFilterChips.push({
+      key: "account",
+      label: `Conta: ${account}`,
+      clear: () => setAccount(""),
+    });
+  }
+  if (category) {
+    activeFilterChips.push({
+      key: "category",
+      label: `Categoria: ${category}`,
+      clear: () => {
+        setCategory("");
+        setTag("");
+      },
+    });
+  }
+  if (tag) {
+    activeFilterChips.push({
+      key: "tag",
+      label: `Etiqueta: ${tag}`,
+      clear: () => setTag(""),
+    });
+  }
+  if (query.trim()) {
+    activeFilterChips.push({
+      key: "query",
+      label: `Busca: "${query.trim()}"`,
+      clear: () => setQuery(""),
+    });
+  }
+
+  const openCategorizeFor = (row: Movement) => {
+    if (reader || row.removed) return;
+    const rowMeta = row.source === "bank" ? pendingMeta.get(row.id) : undefined;
+    const isConfirmedEvent =
+      row.id.startsWith("event:") && movementGroup(row) !== "transfer";
+    if (rowMeta) {
+      setCategorizing({
+        row,
+        bankId: row.id.slice("bankpending:".length),
+        suggestedKey: rowMeta.suggestedKey,
+        category: rowMeta.suggestedCategory,
+        tagId: rowMeta.tagId,
+        tagName: rowMeta.tagName,
+      });
+    } else if (isConfirmedEvent) {
+      setCategorizing({
+        row,
+        bankId: "",
+        suggestedKey: "",
+        category: row.category ?? state.categories[0]?.name ?? "",
+        eventId: row.id.slice("event:".length),
+        tagId:
+          state.events.find((ev) => "event:" + ev.id === row.id)?.tag_id ??
+          null,
+        tagName: row.tag ?? null,
+      });
+    }
+  };
+
+  const categorizeTarget: CategorizeTarget | null = categorizing
+    ? {
+        id: categorizing.row.id,
+        bankId: categorizing.bankId,
+        eventId: categorizing.eventId,
+        title: movementTitle(categorizing.row),
+        description: categorizing.row.description,
+        amountFormatted: money(categorizing.row.amount),
+        isIncome:
+          BigInt(categorizing.row.amount) > 0n && !categorizing.row.cardLabel,
+        dateLabel: brDate(categorizing.row.date),
+        accountLabel:
+          categorizing.row.cardLabel ?? categorizing.row.account,
+        category: categorizing.category,
+        suggestedKey: categorizing.suggestedKey,
+        tagId: categorizing.tagId,
+        tagName: categorizing.tagName,
+        canMakeFixed: !reader && !!rowAction(categorizing.row),
+      }
+    : null;
+
+  const renderRow = (row: Movement, future: boolean) => {
+    const bankMeta =
+      row.source === "bank" ? pendingMeta.get(row.id) : undefined;
+    return (
+      <MovementRow
+        key={row.id}
+        row={row}
+        future={future}
+        categoryColorValue={resolveCategoryColor(row.category)}
+        categories={state.categories}
+        reader={reader}
+        busy={busy}
+        error={actionError}
+        hasBankMeta={!!bankMeta}
+        fixingOpen={fixingId === row.id}
+        onFixingClose={() => setFixingId(null)}
+        money={money}
+        kindChoices={kindChoicesFor(row)}
+        actionState={actionState}
+        onOpenCategorize={() => openCategorizeFor(row)}
+        onReject={(note, close) =>
+          void runAction(
+            () =>
+              bankMeta
+                ? postApi("banks/review", {
+                    id: row.id.slice("bankpending:".length),
+                    version: bankMeta.version,
+                    decision: "ignore",
+                    note,
+                  })
+                : postApi("events/cancel", {
+                    event_id: row.id.slice("event:".length),
+                    reason: note,
+                  }),
+            "Movimento removido dos totais.",
+            close,
+            "reject:" + row.id,
+          )
+        }
+        onChangeKind={(draft, close) =>
+          void runAction(
+            () => postApi("events/kind", changeKindBody(row, draft)),
+            "Tipo corrigido.",
+            close,
+            "kind:" + row.id,
+          )
+        }
+        onRestore={() =>
+          void runAction(
+            () =>
+              postApi("events/restore", {
+                event_id: row.id.slice("event:".length),
+              }),
+            "Movimento voltou a contar.",
+            undefined,
+            "restore:" + row.id,
+          )
+        }
+        onRename={(name, close) =>
+          void runAction(
+            () =>
+              postApi("events/rename", {
+                event_id: row.id.slice("event:".length),
+                name,
+              }),
+            name ? "Nome atualizado." : "Nome original restaurado.",
+            close,
+            "rename:" + row.id,
+          )
+        }
+        onGoToReview={() => {
+          setFilter("review");
+          setLimit(40);
+        }}
+        refresh={refresh}
+      />
+    );
   };
 
   const typeFilter = (
@@ -372,11 +586,11 @@ export function MovementsPanel({
           size="sm"
           fill
           label="Tipo de movimento"
-          value={filter}
+          value={primaryFilter}
           options={typeOptions.map(([value, label]) => ({
             value,
             label,
-            badge: value === "review" ? triageCount : undefined,
+            badge: value === "review" ? totals.review : undefined,
           }))}
           onChange={pickType}
         />
@@ -385,15 +599,15 @@ export function MovementsPanel({
         size="sm"
         className="@min-[36rem]:hidden"
         aria-label="Tipo de movimento"
-        value={filter}
+        value={primaryFilter}
         onChange={(e) => pickType(e.target.value as MovementFilter)}
       >
         {typeOptions.map(([value, label]) => (
           <option key={value} value={value}>
             {value === "all"
               ? "Todos os tipos"
-              : value === "review" && triageCount > 0
-                ? `${label} (${triageCount})`
+              : value === "review" && totals.review > 0
+                ? `${label} (${totals.review})`
                 : label}
           </option>
         ))}
@@ -428,7 +642,26 @@ export function MovementsPanel({
   );
 
   const refinements = (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    <div
+      className={cx(
+        "grid grid-cols-1 gap-2 sm:grid-cols-2",
+        tagOptions.length > 0 ? "lg:grid-cols-4" : "lg:grid-cols-3",
+      )}
+    >
+      <Select
+        size="sm"
+        aria-label="Tipo específico"
+        value={isSpecificType ? filter : ""}
+        onChange={(e) => {
+          setFilter((e.target.value || "all") as MovementFilter);
+          setLimit(40);
+        }}
+      >
+        <option value="">Qualquer tipo</option>
+        <option value="card">Compras no cartão</option>
+        <option value="fixed">Contas fixas</option>
+        <option value="transfer">Entre contas</option>
+      </Select>
       <Select
         size="sm"
         aria-label="Filtrar por conta"
@@ -477,8 +710,20 @@ export function MovementsPanel({
     </div>
   );
 
-  const refineCount = [account, category, tag].filter(Boolean).length;
-  const targetMonth = month ?? state.month;
+  const futureMeta = summarizeSubtotal(
+    futureRows,
+    "agendado",
+    "agendados",
+    money,
+    true,
+  );
+  const settledMeta = summarizeSubtotal(
+    settledRows,
+    "movimento",
+    "movimentos",
+    money,
+    hasActiveFilters,
+  );
 
   return (
     <div className="flex flex-col gap-5">
@@ -488,18 +733,20 @@ export function MovementsPanel({
           tone="ok"
           title="Entradas"
           value={money(totals.income)}
+          collapsible
+          open={statsOpen}
+          onOpenChange={setStatsOpen}
           rows={[
-            ...(BigInt(totals.income) !== 0n &&
-            BigInt(state.summary.income_expected_cents) !== 0n
-              ? [{ label: "Já entrou", value: money(totals.income) }]
-              : []),
-            ...state.summary.income_expected.map((r) => ({
-              label:
-                "Previsto · " +
-                r.label +
-                (r.due_date ? ` · ${brDate(r.due_date).slice(0, 5)}` : ""),
-              value: money(r.cents),
-            })),
+            { label: "Já entrou", value: money(totals.income) },
+            ...(state.summary.income_expected.length > 0
+              ? state.summary.income_expected.map((r) => ({
+                  label:
+                    "Previsto · " +
+                    r.label +
+                    (r.due_date ? ` · ${brDate(r.due_date).slice(0, 5)}` : ""),
+                  value: money(r.cents),
+                }))
+              : [{ label: "Previsto", value: money("0") }]),
           ]}
         />
         <Stat
@@ -507,18 +754,22 @@ export function MovementsPanel({
           tone="danger"
           title="Saídas"
           value={money(state.summary.expense_cents)}
-          rows={(
-            [
-              ["Saiu da conta", state.summary.expense_left_cents],
-              ["Agendado", state.summary.expense_scheduled_cents],
-              [
-                "No cartão, sai ao pagar a fatura",
-                state.summary.expense_card_cents,
-              ],
-            ] as const
-          )
-            .filter(([, cents]) => BigInt(cents) !== 0n)
-            .map(([label, cents]) => ({ label, value: money(cents) }))}
+          collapsible
+          open={statsOpen}
+          onOpenChange={setStatsOpen}
+          rows={[
+            { label: "Já saiu", value: money(outflowSpent.toString()) },
+            { label: "Previsto", value: money(outflowOpen.toString()) },
+            ...(state.cardDueOtherMonth.count > 0 &&
+            BigInt(state.cardDueOtherMonth.cents) > 0n
+              ? [
+                  {
+                    label: "Compras de faturas anteriores",
+                    value: money(state.cardDueOtherMonth.cents),
+                  },
+                ]
+              : []),
+          ]}
         />
       </Stats>
 
@@ -551,16 +802,16 @@ export function MovementsPanel({
         </p>
       )}
 
-      {triageCount > 0 && filter !== "review" && (
+      {totals.review > 0 && filter !== "review" && (
         <Callout
           icon="?"
           tone="accent"
-          title={`${triageCount} ${
-            triageCount === 1
-              ? "movimento aguardando conferência"
-              : "movimentos aguardando conferência"
+          title={`${totals.review} ${
+            totals.review === 1
+              ? "linha de extrato a conferir"
+              : "linhas de extrato a conferir"
           }`}
-          meta="Revise categorias sugeridas ou confirme o que o banco leu."
+          meta="Revise as linhas importadas antes de incluí-las nos totais."
         >
           <div className="mt-2">
             <Button
@@ -572,7 +823,7 @@ export function MovementsPanel({
                 setLimit(40);
               }}
             >
-              Abrir fila A conferir
+              Abrir A conferir
             </Button>
           </div>
         </Callout>
@@ -612,60 +863,84 @@ export function MovementsPanel({
               <Collapse id="movements-refine" open={refineOpen}>
                 <div className="pt-2.5">{refinements}</div>
               </Collapse>
+              {hasActiveFilters && (
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border/70 pt-2.5">
+                  {activeFilterChips.map((chip) => (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-ink transition-colors hover:border-accent/40 hover:bg-accent-soft/60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      onClick={() => {
+                        chip.clear();
+                        setLimit(40);
+                      }}
+                    >
+                      <span>{chip.label}</span>
+                      <span className="text-muted" aria-hidden="true">
+                        ×
+                      </span>
+                    </button>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="text"
+                    size="sm"
+                    onClick={clearAllFilters}
+                  >
+                    Limpar filtros
+                  </Button>
+                </div>
+              )}
             </div>
           </div>
         </Panel>
       </section>
 
-      {filter === "review" && (
-        <TriageBar
-          eligibleCount={batchEligible.length}
-          blockedCount={blockedPendingCount}
-          reader={reader}
-          busy={busy}
-          batchState={actionState["batch"]}
-          onConfirmAll={() => {
-            if (!targetMonth) return;
-            void runAction(
-              async () => {
-                const res = await postApiJson<{
-                  recorded: number;
-                  skipped: number;
-                  eligible: number;
-                }>("banks/review-batch", {
-                  month: targetMonth,
-                  currency,
-                });
-                setActionNotice(
-                  res.recorded > 0
-                    ? `${res.recorded} ${
-                        res.recorded === 1
-                          ? "movimento confirmado."
-                          : "movimentos confirmados."
-                      }${
-                        res.skipped > 0
-                          ? ` ${res.skipped} precisaram ficar para conferência manual.`
-                          : ""
-                      }`
-                    : "Nenhum movimento elegível para confirmação automática.",
-                );
-              },
-              "",
-              undefined,
-              "batch",
-            );
-          }}
-        />
+      {futureRows.length > 0 && (
+        <section
+          aria-label="Movimentos agendados e próximos"
+          className="flex flex-col gap-3 rounded-2xl border border-dashed border-border-strong bg-surface-2/35 p-5"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="m-0 text-[0.9375rem] font-semibold tracking-tight text-ink">
+                Agendados e próximos
+              </h2>
+              <p className="m-0 mt-0.5 text-xs text-muted">
+                Saídas e entradas com data futura · ainda não debitadas
+              </p>
+            </div>
+            <span className="font-numeric text-xs font-medium text-muted tabular-nums">
+              {futureMeta}
+            </span>
+          </div>
+          <div className="flex flex-col gap-3">
+            {[...futureGroups].map(([date, entries]) => (
+              <section key={date} aria-label={"Agendados de " + brDate(date)}>
+                <h3 className="m-0 mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
+                  {dateHeading(date)}
+                </h3>
+                <div className="flex flex-col divide-y divide-border/80">
+                  {entries.map((row) => renderRow(row, true))}
+                </div>
+              </section>
+            ))}
+          </div>
+        </section>
       )}
 
       <Panel
-        title={filter === "review" ? "Fila A conferir" : "Histórico do mês"}
-        meta={`${filtered.length} ${
-          filtered.length === 1 ? "movimento" : "movimentos"
-        }`}
+        title={filter === "review" ? "A conferir" : "Histórico do mês"}
+        meta={settledMeta}
         className="mb-0"
       >
-        {filtered.length === 0 && (
+        {settledRows.length === 0 && futureRows.length > 0 && (
+          <p className="ds-caption py-2">
+            Nenhum movimento efetivado neste filtro ainda.
+          </p>
+        )}
+
+        {settledRows.length === 0 && futureRows.length === 0 && (
           <div className="flex flex-col items-center gap-2 py-6 text-center">
             {filter === "review" ? (
               <span className="inline-flex size-10 items-center justify-center rounded-full bg-ok-bg text-ok">
@@ -681,586 +956,108 @@ export function MovementsPanel({
             </h3>
             <p className="ds-caption max-w-md">
               {filter === "review"
-                ? "Não há movimentos bancários pendentes ou linhas de extrato aguardando decisão."
+                ? "Não há linhas de extrato importado aguardando conferência."
                 : filter === "fixed" && rows.length > 0
                   ? "Nenhum movimento de conta fixa por aqui. Gastos ligados a uma conta fixa aparecem neste filtro."
                   : rows.length
                     ? "Tente outra busca ou retire os filtros."
                     : "Os registros deste mês vão aparecer aqui."}
             </p>
-            {(rows.length > 0 && filter !== "all") || refineCount > 0 || query ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setQuery("");
-                  setAccount("");
-                  setCategory("");
-                  setTag("");
-                  setFilter("all");
-                }}
-              >
-                {filter === "review" ? "Ver todos os movimentos" : "Limpar filtros"}
+            {hasActiveFilters ? (
+              <Button variant="secondary" size="sm" onClick={clearAllFilters}>
+                {filter === "review"
+                  ? "Ver todos os movimentos"
+                  : "Limpar filtros"}
               </Button>
             ) : null}
           </div>
         )}
 
-        {[...groups].map(([date, entries]) => (
+        {[...settledGroups].map(([date, entries]) => (
           <section key={date} aria-label={"Movimentos de " + brDate(date)}>
             <h3 className="m-0 mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
-              {new Intl.DateTimeFormat("pt-BR", {
-                day: "numeric",
-                month: "long",
-                timeZone: "UTC",
-              }).format(new Date(date + "T12:00:00Z"))}
+              {dateHeading(date)}
             </h3>
             <div className="flex flex-col divide-y divide-border">
-              {entries.map((row) => {
-                const type = movementGroup(row);
-                const neutral = [
-                  "transfer",
-                  "fx",
-                  "card_payment",
-                  "investment_buy",
-                  "investment_sell",
-                ].includes(row.kind ?? "");
-                const amount = BigInt(row.amount);
-                const rowMeta =
-                  row.source === "bank" ? pendingMeta.get(row.id) : undefined;
-                const isConfirmedEvent =
-                  row.id.startsWith("event:") && type !== "transfer";
-                const canReopenCategory =
-                  !reader && ((!!rowMeta && !neutral) || isConfirmedEvent);
-                const openCategorize = () => {
-                  if (rowMeta)
-                    setCategorizing({
-                      id: row.id,
-                      bankId: row.id.slice("bankpending:".length),
-                      version: rowMeta.version,
-                      description: row.description,
-                      key: rowMeta.suggestedKey,
-                      category: rowMeta.suggestedCategory,
-                      tagId: rowMeta.tagId,
-                      tagName: rowMeta.tagName,
-                    });
-                  else if (isConfirmedEvent)
-                    setCategorizing({
-                      id: row.id,
-                      bankId: "",
-                      version: 0,
-                      description: row.description,
-                      key: "",
-                      category:
-                        row.category ?? state.categories[0]?.name ?? "",
-                      eventId: row.id.slice("event:".length),
-                      tagId:
-                        state.events.find(
-                          (ev) => "event:" + ev.id === row.id,
-                        )?.tag_id ?? null,
-                      tagName: row.tag ?? null,
-                    });
-                };
-                const bankMeta =
-                  row.source === "bank" ? pendingMeta.get(row.id) : undefined;
-                const hasCategory =
-                  type !== "transfer" && !row.review && !!row.category;
-                const symbolTone = row.review
-                  ? "warn"
-                  : neutral
-                    ? "neutral"
-                    : amount > 0n
-                      ? "ok"
-                      : "danger";
-                const savedLabel =
-                  actionState["kind:" + row.id] === "success"
-                    ? "Tipo corrigido"
-                    : actionState["restore:" + row.id] === "success"
-                      ? "Voltou a contar"
-                      : actionState["reject:" + row.id] === "success" &&
-                          row.removed
-                        ? "Removido"
-                        : null;
-
-                return (
-                  <div className="relative" key={row.id}>
-                    <Collapsible
-                      className={cx(
-                        "rounded-none border-0 bg-transparent [&_summary]:px-0 [&_summary]:py-3 [&_summary]:pr-11",
-                        row.removed && "opacity-60",
-                      )}
-                      arrow={false}
-                      summary={
-                        <>
-                          <IconBadge
-                            tone={hasCategory ? undefined : symbolTone}
-                            {...(hasCategory
-                              ? {
-                                  "data-cat": "",
-                                  style: {
-                                    "--tone": categoryColor(row.category!),
-                                    "--badge-color": categoryColor(
-                                      row.category!,
-                                    ),
-                                  } as CSSProperties,
-                                }
-                              : {})}
-                            className={
-                              canReopenCategory ? "cursor-pointer" : undefined
-                            }
-                            icon={
-                              type === "transfer" ? (
-                                <FamilyIcon name="movements" />
-                              ) : row.review ? (
-                                <span aria-hidden="true">?</span>
-                              ) : row.category ? (
-                                <CategoryIcon name={row.category} />
-                              ) : (
-                                <span aria-hidden="true">
-                                  {neutral ? "↔" : amount > 0n ? "↙" : "↗"}
-                                </span>
-                              )
-                            }
-                            role={canReopenCategory ? "button" : undefined}
-                            tabIndex={canReopenCategory ? 0 : undefined}
-                            title={
-                              canReopenCategory
-                                ? "Corrigir categoria"
-                                : undefined
-                            }
-                            data-editable={canReopenCategory || undefined}
-                            onClick={
-                              canReopenCategory
-                                ? (e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    openCategorize();
-                                  }
-                                : undefined
-                            }
-                            onKeyDown={
-                              canReopenCategory
-                                ? (e) => {
-                                    if (e.key !== "Enter" && e.key !== " ")
-                                      return;
-                                    e.preventDefault();
-                                    openCategorize();
-                                  }
-                                : undefined
-                            }
-                          />
-                          <span className="min-w-0 flex-1">
-                            <strong
-                              className={cx(
-                                "line-clamp-2 text-sm font-medium text-ink",
-                                row.removed && "line-through",
-                              )}
-                            >
-                              {movementTitle(row)}
-                            </strong>
-                            {row.name && row.name !== row.description && (
-                              <small className="block pt-0.5 text-xs text-muted">
-                                {row.description}
-                              </small>
-                            )}
-                            <small className="flex flex-wrap items-center gap-1.5 pt-1.5 text-xs text-muted">
-                              {row.scheduled ? (
-                                <StatusChip
-                                  tone="warn"
-                                  label="Agendado · ainda não debitado"
-                                />
-                              ) : row.cardLabel ? (
-                                <StatusChip icon="" label={row.cardLabel} />
-                              ) : (
-                                <span>{row.account}</span>
-                              )}
-                              {row.fixed && (
-                                <StatusChip
-                                  ghost
-                                  tone="accent"
-                                  icon="↻"
-                                  label="Conta fixa"
-                                />
-                              )}
-                              {row.tag && (
-                                <StatusChip ghost icon="" label={row.tag} />
-                              )}
-                              {row.removed && (
-                                <StatusChip
-                                  ghost
-                                  tone="warn"
-                                  icon=""
-                                  label="Fora dos totais"
-                                />
-                              )}
-                              {savedLabel && (
-                                <StatusChip
-                                  tone="ok"
-                                  icon="✓"
-                                  label={savedLabel}
-                                />
-                              )}
-                            </small>
-                            {row.review && (
-                              <em className="mt-1 block text-xs font-medium text-warn not-italic">
-                                {row.duplicate
-                                  ? "Possível repetição · a conferir"
-                                  : "A conferir"}
-                              </em>
-                            )}
-                          </span>
-                          <strong
-                            className={cx(
-                              "font-numeric text-sm font-semibold whitespace-nowrap tabular-nums",
-                              row.review || neutral || row.removed
-                                ? "text-muted"
-                                : amount > 0n
-                                  ? "text-ok"
-                                  : "text-ink",
-                            )}
-                          >
-                            {money(row.amount)}
-                          </strong>
-                        </>
-                      }
-                    >
-                      <dl className="grid gap-1.5 rounded-xl bg-surface-2/60 p-3 text-xs">
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-muted">Tipo</dt>
-                          <dd className="m-0 font-medium text-ink">
-                            {row.review
-                              ? "Finalidade a confirmar"
-                              : (labels[row.kind ?? ""] ?? "Movimento")}
-                            {row.auto && !row.review && (
-                              <span className="text-muted"> · decidido pelo app</span>
-                            )}
-                          </dd>
-                        </div>
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-muted">Data</dt>
-                          <dd className="m-0 font-medium text-ink">
-                            {brDate(row.date)}
-                          </dd>
-                        </div>
-                        <div className="flex justify-between gap-3">
-                          <dt className="text-muted">Situação</dt>
-                          <dd className="m-0 text-right font-medium text-ink">
-                            {row.removed === "bank"
-                              ? "O banco não traz mais · fora dos totais"
-                              : row.removed
-                                ? "Removido · fora dos totais"
-                                : row.scheduled
-                                  ? "Agendado · já conta como gasto do mês"
-                                  : row.cardLabel
-                                    ? "Compra no cartão · Entra na fatura"
-                                    : row.review
-                                      ? "Em revisão · fora dos totais"
-                                      : neutral
-                                        ? "Entre contas · não conta nos totais"
-                                        : "Confirmado"}
-                          </dd>
-                        </div>
-                      </dl>
-                      {row.removed === "bank" && (
-                        <p className="ds-caption mt-2">
-                          O banco não traz mais este movimento. Ele volta sozinho
-                          se reaparecer.
-                        </p>
-                      )}
-                    </Collapsible>
-
-                    {filter === "review" && bankMeta && !row.removed && (
-                      <TriageRowControls
-                        meta={bankMeta}
-                        reader={reader}
-                        busy={busy}
-                        confirmState={actionState["confirm:" + row.id]}
-                        onEditCategory={openCategorize}
-                        onConfirm={() => {
-                          if (!bankMeta.confirmKind) return;
-                          void runAction(
-                            () =>
-                              postApi("banks/review", {
-                                id: bankMeta.bankId,
-                                version: bankMeta.version,
-                                decision: "record",
-                                kind: bankMeta.confirmKind,
-                                category_name: bankMeta.suggestedCategory,
-                                learn_match_text:
-                                  bankMeta.suggestedKey.length >= 3
-                                    ? bankMeta.suggestedKey
-                                    : undefined,
-                              }),
-                            `Confirmado em ${bankMeta.suggestedCategory}.`,
-                            undefined,
-                            "confirm:" + row.id,
-                          );
-                        }}
-                      />
-                    )}
-
-                    <MovementRowActions
-                      fixedOpen={fixingId === row.id}
-                      onFixedClose={() => setFixingId(null)}
-                      row={row}
-                      categories={state.categories}
-                      reader={reader}
-                      canReject={!!bankMeta || row.id.startsWith("event:")}
-                      busy={busy}
-                      error={actionError}
-                      rejectState={actionState["reject:" + row.id]}
-                      onReject={(note, close) =>
-                        void runAction(
-                          () =>
-                            bankMeta
-                              ? postApi("banks/review", {
-                                  id: row.id.slice("bankpending:".length),
-                                  version: bankMeta.version,
-                                  decision: "ignore",
-                                  note,
-                                })
-                              : postApi("events/cancel", {
-                                  event_id: row.id.slice("event:".length),
-                                  reason: note,
-                                }),
-                          "Movimento removido dos totais.",
-                          close,
-                          "reject:" + row.id,
-                        )
-                      }
-                      kindChoices={kindChoicesFor(row)}
-                      kindState={actionState["kind:" + row.id]}
-                      onChangeKind={(draft, close) =>
-                        void runAction(
-                          () => postApi("events/kind", changeKindBody(row, draft)),
-                          "Tipo corrigido.",
-                          close,
-                          "kind:" + row.id,
-                        )
-                      }
-                      onRestore={() =>
-                        void runAction(
-                          () =>
-                            postApi("events/restore", {
-                              event_id: row.id.slice("event:".length),
-                            }),
-                          "Movimento voltou a contar.",
-                          undefined,
-                          "restore:" + row.id,
-                        )
-                      }
-                      renameState={actionState["rename:" + row.id]}
-                      onRename={(name, close) =>
-                        void runAction(
-                          () =>
-                            postApi("events/rename", {
-                              event_id: row.id.slice("event:".length),
-                              name,
-                            }),
-                          name ? "Nome atualizado." : "Nome original restaurado.",
-                          close,
-                          "rename:" + row.id,
-                        )
-                      }
-                      onGoToReview={() => {
-                        setFilter("review");
-                        setLimit(40);
-                      }}
-                      refresh={refresh}
-                    />
-                  </div>
-                );
-              })}
+              {entries.map((row) => renderRow(row, false))}
             </div>
           </section>
         ))}
-        {filtered.length > limit && (
+        {settledRows.length > limit && (
           <Button
             variant="secondary"
             size="sm"
             onClick={() => setLimit((value) => value + 40)}
           >
-            Ver mais {Math.min(40, filtered.length - limit)} movimentos
+            Ver mais {Math.min(40, settledRows.length - limit)} movimentos
           </Button>
         )}
       </Panel>
 
       <p className="ds-caption px-1 text-xs leading-relaxed">
-        Toque em um movimento para ver os detalhes. Os dois lados de
-        transferências podem aparecer nas contas de origem e destino; quando
-        vinculados, representam uma única operação.
+        Toque em uma categoria para trocar rápido, ou toque na linha para ver
+        detalhes e ações. Os dois lados de transferências podem aparecer nas
+        contas de origem e destino; quando vinculados, representam uma única
+        operação.
       </p>
 
-      <FamilyDialog
+      <CategorizeDialog
         open={!!categorizing}
-        title="Categorizar transação"
-        description={categorizing?.description}
+        target={categorizeTarget}
+        categories={state.categories}
         busy={busy}
         error={actionError}
+        saveState={actionState["categorize"]}
         onClose={() => setCategorizing(null)}
-      >
-        {categorizing && (
-          <form
-            className="flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const c = categorizing;
-              const learn = c.key.trim();
-              void runAction(
-                () =>
-                  c.eventId
-                    ? postApi("events/categorize", {
-                        event_id: c.eventId,
-                        category_name: c.category,
-                        learn_match_text: learn.length >= 3 ? learn : null,
-                        tag_id: c.tagId ?? null,
-                      })
-                    : (async () => {
-                        await postApi("banks/learn-category", {
-                          match_text: c.key,
-                          category_name: c.category,
-                        });
-                        const before = pendingMeta.get(c.id)?.tagId ?? null;
-                        if ((c.tagId ?? null) !== before)
-                          await postApi("banks/tag", {
-                            bank_transaction_id: c.bankId,
-                            tag_id: c.tagId ?? null,
-                          });
-                      })(),
-                c.eventId
-                  ? learn.length >= 3
-                    ? `Categorizado em ${c.category}${c.tagId && c.tagName ? ` · ${c.tagName}` : ""}. Vou lembrar de "${learn}".`
-                    : `Categorizado em ${c.category}${c.tagId && c.tagName ? ` · ${c.tagName}` : ""}.`
-                  : `Categorizado em ${c.category}${c.tagId && c.tagName ? ` · ${c.tagName}` : ""}. Vou lembrar de "${c.key}".`,
-                () => setCategorizing(null),
-                "categorize",
-              );
-            }}
-          >
-            <Field label="Categoria">
-              <Select
-                value={categorizing.category}
-                onChange={(e) =>
-                  setCategorizing((c) =>
-                    c
-                      ? {
-                          ...c,
-                          category: e.target.value,
-                          tagId: null,
-                          tagName: null,
-                        }
-                      : c,
-                  )
-                }
-              >
-                {[
-                  ...new Set([
-                    categorizing.category,
-                    ...state.categories.map((c) => c.name),
-                  ]),
-                ].map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {(() => {
-              const cat = state.categories.find(
-                (c) => c.name === categorizing.category,
-              );
-              if (!cat) return null;
-              return (
-                <TagPicker
-                  category={cat}
-                  chosen={
-                    categorizing.tagId && categorizing.tagName
-                      ? { id: categorizing.tagId, name: categorizing.tagName }
-                      : null
-                  }
-                  busy={busy}
-                  onChange={(tag) =>
-                    setCategorizing((c) =>
-                      c
-                        ? {
-                            ...c,
-                            tagId: tag?.id ?? null,
-                            tagName: tag?.name ?? null,
-                          }
-                        : c,
-                    )
-                  }
-                  createTag={(categoryId, name) =>
-                    postApiJson<{ id: string; name: string }>(
-                      "categories/tags",
-                      { category_id: categoryId, name },
-                    )
-                  }
-                />
-              );
-            })()}
-            <Field
-              label={
-                categorizing.eventId
-                  ? "Lembrar deste texto nessa categoria (opcional)"
-                  : "Lembrar deste texto nessa categoria"
+        onMakeFixed={
+          categorizing
+            ? () => {
+                const targetId = categorizing.row.id;
+                setCategorizing(null);
+                setFixingId(targetId);
               }
-              hint={
-                categorizing.eventId
-                  ? "Preenchido, toda transação com este texto vai para essa categoria. Em branco, muda só este movimento."
-                  : "Toda transação com este texto na descrição vai para essa categoria."
-              }
-            >
-              <input
-                className="input w-full"
-                value={categorizing.key}
-                minLength={categorizing.eventId ? undefined : 3}
-                maxLength={120}
-                required={!categorizing.eventId}
-                placeholder={
-                  categorizing.eventId
-                    ? "Deixe em branco para só este"
-                    : undefined
-                }
-                onChange={(e) =>
-                  setCategorizing((c) =>
-                    c ? { ...c, key: e.target.value } : c,
-                  )
-                }
-              />
-            </Field>
-            <div className="mt-1 flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
-              {(() => {
-                const target = rows.find((r) => r.id === categorizing.id);
-                return !reader && target && rowAction(target) ? (
-                  <Button
-                    variant="quiet"
-                    icon="↻"
-                    className="w-full sm:w-auto"
-                    disabled={busy}
-                    onClick={() => {
-                      setCategorizing(null);
-                      setFixingId(target.id);
-                    }}
-                  >
-                    Tornar conta fixa
-                  </Button>
-                ) : null;
-              })()}
-              <Button
-                type="submit"
-                variant="primary"
-                className="w-full sm:ml-auto sm:w-auto"
-                state={actionState["categorize"]}
-                busyLabel="Salvando…"
-                successLabel="Salvo ✓"
-              >
-                Salvar categoria
-              </Button>
-            </div>
-          </form>
-        )}
-      </FamilyDialog>
+            : undefined
+        }
+        onCreateTag={(categoryId, name) =>
+          postApiJson<{ id: string; name: string }>("categories/tags", {
+            category_id: categoryId,
+            name,
+          })
+        }
+        onSubmit={({ category: chosenCat, tagId: chosenTagId, tagName: chosenTagName, learnKey }) => {
+          if (!categorizing) return;
+          const c = categorizing;
+          void runAction(
+            () =>
+              c.eventId
+                ? postApi("events/categorize", {
+                    event_id: c.eventId,
+                    category_name: chosenCat,
+                    learn_match_text: learnKey.length >= 3 ? learnKey : null,
+                    tag_id: chosenTagId,
+                  })
+                : (async () => {
+                    await postApi("banks/learn-category", {
+                      match_text: learnKey,
+                      category_name: chosenCat,
+                    });
+                    const before = pendingMeta.get(c.row.id)?.tagId ?? null;
+                    if (chosenTagId !== before)
+                      await postApi("banks/tag", {
+                        bank_transaction_id: c.bankId,
+                        tag_id: chosenTagId,
+                      });
+                  })(),
+            c.eventId
+              ? learnKey.length >= 3
+                ? `Categorizado em ${chosenCat}${chosenTagId && chosenTagName ? ` · ${chosenTagName}` : ""}. Vou lembrar de "${learnKey}".`
+                : `Categorizado em ${chosenCat}${chosenTagId && chosenTagName ? ` · ${chosenTagName}` : ""}.`
+              : `Categorizado em ${chosenCat}${chosenTagId && chosenTagName ? ` · ${chosenTagName}` : ""}. Vou lembrar de "${learnKey}".`,
+            () => setCategorizing(null),
+            "categorize",
+          );
+        }}
+      />
     </div>
   );
 }

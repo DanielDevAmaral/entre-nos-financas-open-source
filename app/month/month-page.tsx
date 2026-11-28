@@ -7,13 +7,11 @@ import { OutflowBlock } from "../budgets/outflow-block";
 import { MonthHeader } from "./blocks/month-header.tsx";
 import { Greeting } from "./blocks/greeting.tsx";
 import { categoryIconFor } from "./blocks/category-icon-for.tsx";
-import { PathBlock } from "./blocks/path-block.tsx";
 import { balanceCentsFor, monthCategories, projectionScreen } from "./screen-input.ts";
 import { AttentionStrip } from "./attention-strip.tsx";
 import { PlanSection } from "./plan-section.tsx";
 import { type PlanGroupId } from "./plan-model.ts";
 import { Button } from "../ds/button.tsx";
-import { Panel } from "../ds/panel";
 import { ItemDialog } from "./item-dialog";
 import { FixedItemActions } from "../fixed/fixed-item-actions";
 import { isSeriesBill } from "../fixed/fixed-status.ts";
@@ -33,9 +31,7 @@ import { usePeriodData } from "../hooks/use-period-data.ts";
 import type { MonthItem } from "../hooks/use-month-data.ts";
 import { api } from "../lib/api.ts";
 import { currentMonth, monthTitle, moveMonth, today } from "../lib/dates.ts";
-import { money } from "../lib/money.ts";
 import { paymentReminders } from "../../src/domain/reminders.ts";
-import { brDate } from "../../src/domain/format.ts";
 
 type Modal = "item" | "fixed" | "movement" | "check" | "entry" | "period" | null;
 
@@ -43,7 +39,7 @@ type Modal = "item" | "fixed" | "movement" | "check" | "entry" | "period" | null
  * Página / (Mês): hierarquia opinativa em 3 zonas:
  *   1. Herói da marca + alertas críticos
  *   2. Atenção agora (vencimentos, pendências e próximos compromissos)
- *   3. Grade editorial 2 colunas (Plano do mês + Cartões | Saídas + Caminho do saldo)
+ *   3. Grade editorial 2 colunas (Plano do mês + Cartões | Saídas)
  */
 export function MonthPage() {
   const session = useSession();
@@ -191,25 +187,9 @@ export function MonthPage() {
         </div>
       </div>
 
-      {/* ZONA 1: Branded Hero + alertas + recebimentos */}
+      {/* ZONA 1: Branded Hero + alertas */}
       <div className="mb-6 flex flex-col gap-3">
         <HeroBlock model={monthModel} currency={currency} />
-
-        {data.routine.receipts.map((r, index) => (
-          <Panel key={index} title={r.label + " · para o próximo mês"} className="mb-0">
-            <p className="ds-caption">
-              {r.received_date
-                ? "Crédito identificado em " +
-                  brDate(r.received_date) +
-                  " · " +
-                  money(r.amount_cents, "BRL", hidden)
-                : "Recebimento previsto em " + brDate(r.expected_date)}
-              . Destinado ao planejamento de {r.budget_month.slice(5, 7)}/
-              {r.budget_month.slice(0, 4)}.
-            </p>
-            <p className="ds-caption">{r.note}</p>
-          </Panel>
-        ))}
 
         {!items.length && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-5 py-4">
@@ -248,7 +228,7 @@ export function MonthPage() {
           onConfigureAlarms={() => goSpace({ painel: "notifications" })}
           onReviewCard={(account) => {
             router.push(
-              withMonth("/movimentos", month, { filtro: "review", conta: account }),
+              withMonth("/movimentos", month, { filtro: "card", conta: account }),
               { scroll: false },
             );
             window.scrollTo({ top: 0 });
@@ -269,6 +249,11 @@ export function MonthPage() {
             today={current}
             busy={action.busy}
             reader={reader}
+            incomeReceipts={data.routine.income_receipts}
+            action={action}
+            onOpenRules={() => goSpace({ painel: "banks" })}
+            onOpenMonth={setMonth}
+            onReload={period.reload}
             onCheck={(item) => open("check", item)}
             onOpenItem={openItem}
             onAddGroup={openAddGroup}
@@ -281,7 +266,7 @@ export function MonthPage() {
             hidden={hidden}
             onReview={(account) => {
               router.push(
-                withMonth("/movimentos", month, { filtro: "review", conta: account }),
+                withMonth("/movimentos", month, { filtro: "card", conta: account }),
                 { scroll: false },
               );
               window.scrollTo({ top: 0 });
@@ -298,26 +283,8 @@ export function MonthPage() {
             reader={reader}
             reload={period.reload}
           />
-          <PathBlock model={monthModel} currency={currency} />
         </div>
       </div>
-
-      <p className="ds-caption mt-6 px-1 text-xs leading-relaxed">
-        Fixos e variáveis têm uma classificação sugerida pelo nome. Toque em uma
-        conta para ajustar. Marcar como pago ou recebido atualiza o plano, sem
-        duplicar os movimentos.
-      </p>
-
-      {items.some((i) => i.source_line_id) && (
-        <p className="ds-caption mt-2 px-1 text-xs">
-          Preenchido com seu planejamento. As marcações “pago” da planilha foram
-          preservadas; valores sem confirmação não foram tratados como
-          pagamentos.{" "}
-          {items.some((i) => i.derived)
-            ? "Este mês usa os valores reais como base do plano, conforme você pediu."
-            : ""}
-        </p>
-      )}
 
       {!modal && (
         <QuickActions

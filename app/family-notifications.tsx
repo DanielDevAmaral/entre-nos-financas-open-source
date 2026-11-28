@@ -2,7 +2,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "./button";
 import { Collapsible } from "./collapsible";
+import { Icon } from "./ds/icon";
 import { Panel } from "./ds/panel";
+import type { Tone } from "./ds/shared";
+import { StatusChip } from "./ds/status-chip";
 import { useAsyncAction } from "./use-async-action";
 
 type Config = {
@@ -102,8 +105,14 @@ export function NotificationsPanel() {
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
   }, [refresh]);
-  function work(action: () => Promise<void>) {
-    void run(action, refresh);
+  const [pending, setPending] = useState<ActionId | null>(null);
+  function work(
+    id: ActionId,
+    action: () => Promise<void>,
+    after: (() => Promise<void>) | undefined = refresh,
+  ) {
+    setPending(id);
+    void run(action, after).finally(() => setPending(null));
   }
   async function enable() {
     if (!device || !config || !device.supported || device.needsInstall)
@@ -147,13 +156,138 @@ export function NotificationsPanel() {
       "Notificações ativadas neste aparelho. Agora envie um teste para conferir a entrega.",
     );
   }
+  const status = device ? deviceStatus(device) : null;
+  const active = !!device?.subscribed && device.permission === "granted";
+  const canEnable =
+    !!config &&
+    !!device?.supported &&
+    !device.needsInstall &&
+    device.permission !== "denied";
   return (
     <div role="region" aria-label="Configurar notificações" className="notification-settings">
-    <Panel title="Notificações" className="mb-0">
+    <Panel
+      title="Lembrete diário"
+      meta={config ? devicesLabel(config.enabledDevices) : undefined}
+      className="mb-0"
+    >
       <p className="ds-caption">
         Receba um lembrete diário quando houver contas para conferir. Nomes e
         valores ficam protegidos dentro do app.
       </p>
+      {device && status && (
+        <div className="flex flex-col gap-1.5 rounded-xl border border-border bg-surface-2/60 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+            <strong className="text-sm font-semibold text-ink">
+              {device.platform} · este aparelho
+            </strong>
+            <StatusChip tone={status.tone} label={status.label} />
+          </div>
+          <p className="m-0 text-sm leading-relaxed text-muted">{status.detail}</p>
+          {device.needsInstall && (
+            <p className="m-0 text-sm leading-relaxed text-muted">
+              No iPhone/iPad com iOS 16.4 ou mais recente: Safari → Compartilhar →
+              Adicionar à Tela de Início. Abra pelo ícone do Entre Nós e toque em
+              Ativar neste aparelho.
+            </p>
+          )}
+        </div>
+      )}
+      {config && !config.schedulerReady && (
+        <p className="m-0 flex items-start gap-2.5 rounded-xl border border-border px-4 py-3 text-sm leading-relaxed text-muted">
+          <Icon name="info" size={16} className="mt-0.5 shrink-0 text-muted" />
+          <span>
+            O agendamento diário precisa ser ativado pelo administrador. Você já
+            pode ativar este aparelho e testar a entrega.
+          </span>
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {active ? (
+          <Button
+            variant="primary"
+            busy={pending === "test"}
+            busyLabel="Enviando…"
+            disabled={busy}
+            onClick={() =>
+              work("test", async () => {
+                const registration = await readyWorker();
+                const sub = await registration.pushManager.getSubscription();
+                if (!sub)
+                  throw new Error(
+                    "Ative primeiro as notificações neste aparelho.",
+                  );
+                try {
+                  await request("notifications/test", {
+                    endpoint: sub.endpoint,
+                  });
+                } catch (e) {
+                  // Falha esperada (limite, serviço recusou): mostra na tela sem estourar o overlay do dev.
+                  setError(e instanceof Error ? e.message : "Tente novamente.");
+                  return;
+                }
+                setNotice(
+                  "Teste aceito pelo serviço de push. Confira a notificação neste aparelho; isso não confirma que ela já apareceu na tela.",
+                );
+              })
+            }
+          >
+            Enviar teste
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            busy={pending === "enable"}
+            busyLabel="Ativando…"
+            disabled={busy || !canEnable}
+            onClick={() => work("enable", enable)}
+          >
+            Ativar neste aparelho
+          </Button>
+        )}
+        {device?.subscribed && (
+          <Button
+            variant="text"
+            busy={pending === "disable"}
+            busyLabel="Desativando…"
+            disabled={busy}
+            onClick={() =>
+              work("disable", async () => {
+                const registration =
+                  await navigator.serviceWorker.getRegistration("/");
+                const sub = await registration?.pushManager.getSubscription();
+                if (sub) {
+                  await request("notifications/unsubscribe", {
+                    endpoint: sub.endpoint,
+                  });
+                  await sub.unsubscribe();
+                }
+                setNotice("Notificações desativadas somente neste aparelho.");
+              })
+            }
+          >
+            Desativar neste aparelho
+          </Button>
+        )}
+        <Button
+          variant="text"
+          icon="refresh"
+          busy={pending === "verify"}
+          busyLabel="Verificando…"
+          disabled={busy}
+          onClick={() =>
+            work(
+              "verify",
+              async () => {
+                await refresh();
+                setNotice("Diagnóstico atualizado.");
+              },
+              undefined,
+            )
+          }
+        >
+          Verificar configuração
+        </Button>
+      </div>
       {error && (
         <p
           className="m-0 rounded-xl border border-danger/25 bg-danger-bg px-4 py-3 text-sm font-medium text-danger"
@@ -162,139 +296,14 @@ export function NotificationsPanel() {
           {error}
         </p>
       )}
-      {notice && (
+      {notice && !error && (
         <p
-          className="m-0 rounded-xl border border-info/25 bg-info-bg px-4 py-3 text-sm font-medium text-ink"
+          className="m-0 rounded-xl border border-ok/25 bg-ok-bg/70 px-4 py-3 text-sm font-medium text-ink"
           role="status"
         >
           {notice}
         </p>
       )}
-      {device && (
-        <div
-          className="flex flex-col items-start gap-1 rounded-xl border border-info/25 bg-info-bg/70 px-4 py-3"
-          role="status"
-        >
-          <strong className="text-sm font-semibold text-ink">{device.platform} · este aparelho</strong>
-          <p className="m-0 text-sm text-ink">
-            {device.needsInstall
-              ? "Falta abrir o app pela Tela de Início."
-              : !device.supported
-                ? "Este navegador não oferece notificações Web Push. Tente um navegador compatível."
-                : device.permission === "denied"
-                  ? "Permissão bloqueada nos ajustes do aparelho ou navegador."
-                  : device.permission !== "granted"
-                    ? "Você ainda precisa permitir as notificações."
-                    : device.subscribed
-                      ? "Permissão concedida e inscrição presente. Envie um teste para confirmar."
-                      : "Permissão concedida. Falta ativar este aparelho."}
-          </p>
-        </div>
-      )}
-      {device?.needsInstall && (
-        <p className="ds-caption">
-          No iPhone/iPad com iOS 16.4 ou mais recente: Safari → Compartilhar →
-          Adicionar à Tela de Início. Abra pelo ícone do Entre Nós e toque em
-          Ativar neste aparelho.
-        </p>
-      )}
-      {config && (
-        <p className="ds-caption">
-          {config.enabledDevices} aparelho(s) ativado(s) neste acesso.{" "}
-          {config.lastDelivery
-            ? "Último lembrete aceito pelo serviço de push: " +
-              new Date(
-                config.lastDelivery + "T12:00:00-03:00",
-              ).toLocaleDateString("pt-BR") +
-              "."
-            : "Ainda não há lembrete diário registrado como enviado."}
-        </p>
-      )}
-      {config && !config.schedulerReady && (
-        <p
-          role="status"
-          className="m-0 rounded-xl border border-info/25 bg-info-bg px-4 py-3 text-sm text-ink"
-        >
-          O agendamento diário precisa ser ativado pelo administrador. Você já
-          pode ativar este aparelho e testar a entrega.
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="primary"
-          busy={busy}
-          busyLabel="Aguarde…"
-          disabled={
-            busy ||
-            !config ||
-            !device?.supported ||
-            device.needsInstall ||
-            device.permission === "denied"
-          }
-          onClick={() => void work(enable)}
-        >
-          Ativar neste aparelho
-        </Button>
-        <Button
-          disabled={
-            busy || !device?.subscribed || device.permission !== "granted"
-          }
-          onClick={() =>
-            void work(async () => {
-              const registration = await readyWorker();
-              const sub = await registration.pushManager.getSubscription();
-              if (!sub)
-                throw new Error(
-                  "Ative primeiro as notificações neste aparelho.",
-                );
-              try {
-                await request("notifications/test", {
-                  endpoint: sub.endpoint,
-                });
-              } catch (e) {
-                // Falha esperada (limite, serviço recusou): mostra na tela sem estourar o overlay do dev.
-                setError(e instanceof Error ? e.message : "Tente novamente.");
-                return;
-              }
-              setNotice(
-                "Teste aceito pelo serviço de push. Confira a notificação neste aparelho; isso não confirma que ela já apareceu na tela.",
-              );
-            })
-          }
-        >
-          Enviar teste
-        </Button>
-        <Button
-          disabled={busy || !device?.subscribed}
-          onClick={() =>
-            void work(async () => {
-              const registration =
-                await navigator.serviceWorker.getRegistration("/");
-              const sub = await registration?.pushManager.getSubscription();
-              if (sub) {
-                await request("notifications/unsubscribe", {
-                  endpoint: sub.endpoint,
-                });
-                await sub.unsubscribe();
-              }
-              setNotice("Notificações desativadas somente neste aparelho.");
-            })
-          }
-        >
-          Desativar neste aparelho
-        </Button>
-        <Button
-          disabled={busy}
-          onClick={() =>
-            void work(async () => {
-              await refresh();
-              setNotice("Diagnóstico atualizado.");
-            })
-          }
-        >
-          Verificar configuração
-        </Button>
-      </div>
       <Collapsible summary="O teste não apareceu?">
         <ul className="list-disc space-y-1 pl-5 text-sm">
           <li>
@@ -319,9 +328,68 @@ export function NotificationsPanel() {
       <p className="ds-caption">
         O lembrete diário é agendado para a janela entre 9h e 10h, no horário de
         Brasília. A entrega depende da conexão, do serviço de push e dos ajustes
-        do aparelho; não é um alarme com horário exato.
+        do aparelho; não é um alarme com horário exato.{" "}
+        {config &&
+          (config.lastDelivery
+            ? "Último lembrete aceito pelo serviço de push: " +
+              new Date(
+                config.lastDelivery + "T12:00:00-03:00",
+              ).toLocaleDateString("pt-BR") +
+              "."
+            : "Ainda não há lembrete diário registrado como enviado.")}
       </p>
     </Panel>
     </div>
   );
+}
+
+type ActionId = "enable" | "test" | "disable" | "verify";
+
+function devicesLabel(count: number) {
+  if (count === 0) return "Nenhum aparelho ativo";
+  return count === 1 ? "1 aparelho ativo" : `${count} aparelhos ativos`;
+}
+
+function deviceStatus(device: Device): {
+  tone: Tone;
+  label: string;
+  detail: string;
+} {
+  if (device.needsInstall)
+    return {
+      tone: "warn",
+      label: "Falta instalar",
+      detail: "Falta abrir o app pela Tela de Início.",
+    };
+  if (!device.supported)
+    return {
+      tone: "neutral",
+      label: "Indisponível",
+      detail:
+        "Este navegador não oferece notificações Web Push. Tente um navegador compatível.",
+    };
+  if (device.permission === "denied")
+    return {
+      tone: "danger",
+      label: "Bloqueado",
+      detail: "Permissão bloqueada nos ajustes do aparelho ou navegador.",
+    };
+  if (device.permission !== "granted")
+    return {
+      tone: "warn",
+      label: "Falta permitir",
+      detail: "Você ainda precisa permitir as notificações.",
+    };
+  if (device.subscribed)
+    return {
+      tone: "ok",
+      label: "Ativo",
+      detail:
+        "Permissão concedida e inscrição presente. Envie um teste para confirmar.",
+    };
+  return {
+    tone: "warn",
+    label: "Falta ativar",
+    detail: "Permissão concedida. Falta ativar este aparelho.",
+  };
 }

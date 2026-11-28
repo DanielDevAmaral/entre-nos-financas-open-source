@@ -17,6 +17,7 @@ export type CashCard = {
   perDay: string;
   perWeek: string;
   scheduled: string;
+  scheduledIn: string | null;
 };
 
 export function cashCard(
@@ -30,8 +31,10 @@ export function cashCard(
   // Do dia de hoje até a véspera do pagamento, inclusive.
   const days = Math.max(diffDays(cash.today, pv.hero.horizonEnd) + 1, 1);
   const weeks = Math.ceil(days / 7);
-  const free = BigInt(pv.start.cents) - BigInt(cash.scheduledOutCents);
+  const incoming = BigInt(cash.scheduledInCents ?? "0");
+  const free = BigInt(pv.start.cents) + incoming - BigInt(cash.scheduledOutCents);
   const toPay = cash.payDate ? diffDays(cash.today, cash.payDate) : null;
+  const payTarget = cash.payLabel?.trim() || "o pagamento";
   return {
     eyebrow: `Até ${ddmm(pv.hero.horizonEnd)}`,
     totalCents: pv.start.cents,
@@ -39,12 +42,13 @@ export function cashCard(
       toPay === null
         ? "Sem data de pagamento prevista"
         : toPay === 1
-          ? "Falta 1 dia para o pagamento"
-          : `Faltam ${toPay} dias para o pagamento`,
+          ? `Falta 1 dia para ${payTarget}`
+          : `Faltam ${toPay} dias para ${payTarget}`,
     accounts: cash.accounts.map((a) => ({ id: a.id, name: a.name, value: fmt(a.cents) })),
     updated: pv.start.date ? `atualizado em ${ddmm(pv.start.date)}` : null,
     perDay: fmt(free / BigInt(days)),
     perWeek: fmt(free / BigInt(weeks)),
     scheduled: fmt(cash.scheduledOutCents),
+    scheduledIn: incoming > 0n ? fmt(incoming) : null,
   };
 }

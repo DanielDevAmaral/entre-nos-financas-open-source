@@ -1,5 +1,6 @@
 "use client";
 import { Button } from "../button";
+import { Field } from "../field";
 import { FamilyDialog } from "../dialogs/family-dialog";
 
 type ButtonState = "idle" | "loading" | "success" | "error";
@@ -37,6 +38,7 @@ export function RejectMovementDialog({
       onClose={onClose}
     >
       <form
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           const note = String(new FormData(e.currentTarget).get("note") ?? "");
@@ -47,14 +49,14 @@ export function RejectMovementDialog({
           Ele para de contar nos gastos e entradas do mês. A leitura do banco
           continua guardada.
         </p>
-        <label>
-          Motivo (opcional)
+        <Field label="Motivo (opcional)">
           <input
+            className="w-full"
             name="note"
             maxLength={noteMax}
             placeholder="Ex.: não é um gasto da família"
           />
-        </label>
+        </Field>
         <div className="flex flex-wrap gap-2">
           <Button
             type="submit"

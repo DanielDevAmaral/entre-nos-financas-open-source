@@ -38,7 +38,13 @@ export function RowMenu({
   }, [open]);
   if (items.length === 0) return null;
   return (
-    <div className="row-menu absolute top-3 right-1.5 z-10" ref={root}>
+    <div
+      className={cx(
+        "row-menu absolute top-3 right-1.5",
+        open ? "z-40" : "z-10",
+      )}
+      ref={root}
+    >
       <button
         type="button"
         className="row-menu-trigger ui-icon-btn inline-flex size-8.5 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -51,7 +57,7 @@ export function RowMenu({
       </button>
       {open && (
         <ul
-          className="row-menu-list absolute top-full right-0 z-20 mt-1 flex w-max min-w-44 max-w-[min(18rem,calc(100vw-2rem))] flex-col gap-0.5 rounded-xl border border-border bg-surface p-1.5 shadow-lg"
+          className="row-menu-list absolute top-full right-0 z-40 mt-1 flex w-max min-w-44 max-w-[min(18rem,calc(100vw-2rem))] flex-col gap-0.5 rounded-xl border border-border-strong bg-surface p-1.5 shadow-xl"
           role="menu"
         >
           {items.map((item) => (

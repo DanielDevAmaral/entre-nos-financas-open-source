@@ -1,25 +1,15 @@
 "use client";
-import { useState } from "react";
 import type { Data, MonthItem } from "../hooks/use-month-data.ts";
+import type { Action } from "../hooks/use-action.ts";
 import type { Currency } from "../../src/domain/finance.ts";
 import { Panel } from "../ds/panel.tsx";
-import { Segmented } from "../ds/segmented.tsx";
+import type { IncomeReceipt } from "./income-receipts.tsx";
 import { PlanGroup } from "./plan-group.tsx";
 import { PLAN_GROUPS, type PlanGroupId } from "./plan-model.ts";
 
-type PlanFilter = "all" | PlanGroupId;
-
-const FILTER_OPTIONS: { value: PlanFilter; label: string }[] = [
-  { value: "all", label: "Tudo" },
-  { value: "fixed", label: "Fixos" },
-  { value: "variable", label: "Variáveis" },
-  { value: "income", label: "Entradas" },
-  { value: "saving", label: "Reservas" },
-];
-
 /**
  * Zona 3 (esquerda): consolida Entradas, Custos fixos, Custos variáveis e
- * Reservas dentro de um único painel limpo com filtro segmentado.
+ * Reservas dentro de um único painel limpo com grupos expansíveis.
  */
 export function PlanSection({
   items,
@@ -30,6 +20,11 @@ export function PlanSection({
   today,
   busy,
   reader,
+  incomeReceipts = [],
+  action,
+  onOpenRules,
+  onOpenMonth,
+  onReload,
   onCheck,
   onOpenItem,
   onAddGroup,
@@ -42,32 +37,22 @@ export function PlanSection({
   today: string;
   busy: boolean;
   reader: boolean;
+  incomeReceipts?: IncomeReceipt[];
+  action?: Action;
+  onOpenRules?: () => void;
+  onOpenMonth?: (month: string) => void;
+  onReload?: () => Promise<void>;
   onCheck: (item: MonthItem) => void;
   onOpenItem: (item: MonthItem) => void;
   onAddGroup: (groupId: PlanGroupId) => void;
 }) {
-  const [filter, setFilter] = useState<PlanFilter>("all");
-  const visibleGroups =
-    filter === "all"
-      ? PLAN_GROUPS
-      : PLAN_GROUPS.filter((g) => g.id === filter);
-
   const countLabel =
     items.length === 1 ? "1 item no plano" : `${items.length} itens no plano`;
 
   return (
     <Panel title="Plano do mês" meta={countLabel} className="mb-0">
-      <div className="overflow-x-auto pb-0.5">
-        <Segmented
-          label="Filtrar plano do mês"
-          size="sm"
-          value={filter}
-          options={FILTER_OPTIONS}
-          onChange={setFilter}
-        />
-      </div>
-      <div className="flex flex-col gap-5">
-        {visibleGroups.map((group) => (
+      <div className="flex flex-col divide-y divide-border">
+        {PLAN_GROUPS.map((group) => (
           <PlanGroup
             key={group.id}
             flat
@@ -80,6 +65,11 @@ export function PlanSection({
             today={today}
             busy={busy}
             reader={reader}
+            incomeReceipts={group.id === "income" ? incomeReceipts : undefined}
+            action={group.id === "income" ? action : undefined}
+            onOpenRules={group.id === "income" ? onOpenRules : undefined}
+            onOpenMonth={group.id === "income" ? onOpenMonth : undefined}
+            onReload={group.id === "income" ? onReload : undefined}
             onCheck={onCheck}
             onOpenItem={onOpenItem}
             onAdd={() => onAddGroup(group.id)}

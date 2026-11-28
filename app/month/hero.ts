@@ -37,7 +37,12 @@ function reasonFor(
   if (pending.length === 0) return null;
   return {
     prefix: pv.hero.state === "COM_RESSALVA" ? "Ressalva:" : "Por quê:",
-    sentence: gapSentence(pending[0], pv.start.date, currency, hidden),
+    sentence: gapSentence(
+      pending[0],
+      pv.start.snapshotDate !== undefined ? pv.start.snapshotDate : pv.start.date,
+      currency,
+      hidden,
+    ),
     extraCount: pending.length - 1,
   };
 }

@@ -42,6 +42,7 @@ import {
 } from "../domain/projection-reserve.ts";
 import {
   readItems,
+  readManualIncomeReceipts,
   readReceipts,
   readScheduled,
 } from "./projection-reads-plan.ts";
@@ -68,6 +69,7 @@ export type ProjectionReport = {
   // Data do próximo salário/recebimento: o MENOR recebimento previsto futuro
   // (>today) ainda não detectado. null quando não há nenhum.
   nextIncomeDate: string | null;
+  nextIncomeLabel: string | null;
   gaps: Gap[];
   needed: Gap[];
   flows: ReconciledFlow[];
@@ -149,6 +151,7 @@ export type ProjectionWire = {
   state: ConfidenceState;
   shown: string | null;
   nextIncomeDate: string | null;
+  nextIncomeLabel?: string | null;
   gaps: ProjectionGapWire[];
   needed: ProjectionGapWire[];
   flows: ProjectionFlowWire[];
@@ -206,6 +209,7 @@ export function toProjectionWire(report: ProjectionReport): ProjectionWire {
     state: report.state,
     shown: report.shown === null ? null : report.shown.toString(),
     nextIncomeDate: report.nextIncomeDate,
+    nextIncomeLabel: report.nextIncomeLabel,
     gaps: report.gaps.map(gapToWire),
     needed: report.needed.map(gapToWire),
     flows: report.flows.map((f) => flowToWire(f, report.names)),
@@ -369,7 +373,9 @@ async function resolveFlowNames(
       if (cat) categoryByKey.set(key, cat);
     } else if (key.startsWith("inc:")) {
       const id = key.slice("inc:".length);
-      const label = incLabel.get(id);
+      const label = id.startsWith("item:")
+        ? itemLabel.get(id.slice("item:".length))
+        : incLabel.get(id);
       if (label) labelByKey.set(key, label);
       // renda é direction 'in': category null.
     } else if (key.startsWith("cardplan:")) {
@@ -442,19 +448,29 @@ async function readProjectionRaw(
       ? await readReserve(tx, { familyId: user.familyId, months })
       : null;
 
-    const [items, bills, scheduled, receipts] = await Promise.all([
+    const [items, bills, scheduled, receipts, manualIncome] = await Promise.all([
       readItems(tx, user.familyId, months),
-      readBills(tx, user.familyId, competence, months),
+      readBills(tx, user.familyId, competence, months, today),
       readScheduled(tx, user.familyId, snapshot.snapshotDate, today),
       readReceipts(tx, user.familyId, today),
+      readManualIncomeReceipts(tx, user.familyId, months, today),
     ]);
+
+    const byDateId = <T extends { expected: string; id: string }>(a: T, b: T) =>
+      a.expected === b.expected ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.expected < b.expected ? -1 : 1;
+    const recurringFuture = receipts
+      .filter((r) => !r.detected && r.expected > today)
+      .sort(byDateId);
+    const manualFuture = manualIncome
+      .filter((r) => r.expected > today)
+      .sort(byDateId);
+    const anchorReceipts = recurringFuture.length > 0 ? recurringFuture : manualFuture;
+    const firstAnchor = anchorReceipts[0] ?? null;
+    const anchorDates = anchorReceipts.map((r) => r.expected);
 
     const horizonEnd = opts.horizonEnd
       ? dateOnly(opts.horizonEnd < today ? today : opts.horizonEnd)
-      : horizonFrom(
-          today,
-          receipts.filter((r) => !r.detected).map((r) => r.expected),
-        );
+      : horizonFrom(today, anchorDates);
 
     // Copiloto: a base é a mesma da aba Mês (saldo menos contas previstas). O
     // gasto do dia a dia NÃO é descontado: o ritmo de sempre só serve de
@@ -479,7 +495,7 @@ async function readProjectionRaw(
       items,
       bills,
       scheduled,
-      receipts,
+      receipts: [...receipts, ...manualIncome],
       strictToday: copilot,
     });
     const reserveFlows = reserve
@@ -490,15 +506,11 @@ async function readProjectionRaw(
       : [];
     const flows = [...reconciled, ...reserveFlows];
 
-    // Defasagem do saldo (staleness): dias desde o snapshot e a taxa diária de
-    // gasto estimada pela média recente. Sem snapshot (nenhuma conta com data
-    // de leitura) não há defasagem a projetar.
-    const staleness = await stalenessFrom(
-      tx,
-      user.familyId,
-      snapshot.snapshotDate,
-      today,
-    );
+    // Defasagem do saldo (staleness): aplicada só no Copiloto. A aba Mês
+    // mantém o cálculo pelos itens reais, sem estimativa de gasto não observado.
+    const staleness = copilot
+      ? await stalenessFrom(tx, user.familyId, snapshot.snapshotDate, today)
+      : null;
 
     const gapFlows: GapFlow[] = flows.map((f) => ({ ...f }));
     const assessment = assessConfidence({
@@ -508,19 +520,14 @@ async function readProjectionRaw(
       sConf: snapshot.sConf,
       flows: gapFlows,
       unbounded: snapshot.unbounded,
-      hasIncomeRule,
+      hasIncomeRule: hasIncomeRule || manualIncome.length > 0,
       noIncomeDeclared,
       staleness: staleness ?? undefined,
     });
 
     // Data do próximo salário: o MENOR recebimento previsto futuro (>today)
-    // ainda não detectado (ordenado asc). null quando não há nenhum — a tela
-    // então omite o "(DD/MM)" do rótulo.
-    const nextIncomeDate =
-      receipts
-        .filter((r) => !r.detected && r.expected > today)
-        .map((r) => r.expected)
-        .sort()[0] ?? null;
+    // ainda não detectado (recorrente prioritário, senão manual). null quando não há.
+    const nextIncomeDate = firstAnchor?.expected ?? null;
 
     // Nomes legíveis e categorias de cada fluxo (lookup da key contra o banco),
     // para a tela não ter de resolvê-los sozinha.
@@ -534,6 +541,9 @@ async function readProjectionRaw(
         categoryByKey: new Map(reserve?.names.categoryByKey ?? []),
       },
     );
+    const nextIncomeLabel = firstAnchor
+      ? (names.labelByKey.get(`inc:${firstAnchor.id}`) ?? null)
+      : null;
 
     // Fluxos ordenados por data (nom), depois por key para desempate estável.
     const byDate = [...flows].sort((a, b) =>
@@ -558,6 +568,7 @@ async function readProjectionRaw(
         state: assessment.state,
         shown: assessment.shown,
         nextIncomeDate,
+        nextIncomeLabel,
         gaps: assessment.gaps,
         needed: assessment.needed,
         flows: byDate,
@@ -646,6 +657,7 @@ export async function readProjectionMonth(
   if (!low) throw new Error("Mês sem dias na projeção.");
   const inMonth = (f: ReconciledFlow): boolean =>
     f.cons.date >= bounds.start && f.cons.date <= bounds.end;
+  const openingDay = addDays(bounds.start, -1);
   return {
     ...toProjectionWire({
       ...report,
@@ -658,7 +670,11 @@ export async function readProjectionMonth(
     mode,
     statusWord: STATUS_WORD.future,
     ...edges,
-    startCents: startCentsAt(rawSeries, bounds.start)?.toString() ?? null,
+    startCents:
+      startCentsAt(
+        rawSeries,
+        openingDay >= today ? openingDay : bounds.start,
+      )?.toString() ?? null,
   };
 }
 

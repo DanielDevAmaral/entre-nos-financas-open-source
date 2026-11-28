@@ -151,8 +151,13 @@ export async function setBankTransactionTag(db: Database, user: Identity, raw: u
     .parse(raw);
   return asUser(db, user.userId, async (tx) => {
     const row = (
-      await tx.query<{ description: string; status: string }>(
-        "SELECT description,status FROM bank_transactions WHERE id=$1 AND household_id=$2",
+      await tx.query<{
+        description: string;
+        status: string;
+        amount_cents: string;
+        account_kind: string;
+      }>(
+        "SELECT b.description,b.status,b.amount_cents::text,a.kind AS account_kind FROM bank_transactions b JOIN accounts a ON a.id=b.local_account_id WHERE b.id=$1 AND b.household_id=$2",
         [input.bank_transaction_id, user.familyId],
       )
     ).rows[0];
@@ -172,7 +177,13 @@ export async function setBankTransactionTag(db: Database, user: Identity, raw: u
           [user.familyId],
         )
       ).rows;
-      if (!tag || tag.category_name !== resolveCategory(rules, row.description).name)
+      const isIncome =
+        row.account_kind !== "card" && BigInt(row.amount_cents) > 0n;
+      if (
+        !tag ||
+        tag.category_name !==
+          resolveCategory(rules, row.description, { income: isIncome }).name
+      )
         throw new UserError("Etiqueta indisponível para esta categoria.");
     }
     await tx.query(

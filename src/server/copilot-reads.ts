@@ -24,7 +24,8 @@ export async function readIncomeFlags(
   const detected = await tx.query(
     `SELECT 1 FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
        JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id
-     WHERE o.household_id=$1 AND r.purpose='income' AND o.match_state='detected' AND NOT i.archived
+     WHERE o.household_id=$1 AND r.purpose='income' AND NOT i.archived
+       AND (o.match_state='detected' OR i.status='done' OR i.event_id IS NOT NULL)
        AND o.expected_date>=$2::date AND o.expected_date<($2::date+interval '1 month')
      LIMIT 1`,
     [p.familyId, monthStart],
@@ -35,6 +36,8 @@ export async function readIncomeFlags(
        FROM recurrence_occurrences o JOIN recurrences r ON r.household_id=o.household_id AND r.id=o.recurrence_id
        JOIN monthly_items i ON i.household_id=o.household_id AND i.id=o.monthly_item_id
        WHERE o.household_id=$1 AND r.purpose='income' AND NOT r.paused AND NOT i.archived AND o.match_state<>'detected'
+         AND i.status<>'done' AND i.event_id IS NULL
+         AND NOT EXISTS (SELECT 1 FROM bank_transactions bt WHERE bt.household_id=o.household_id AND bt.id=o.match_bank_transaction_id AND bt.event_id IS NOT NULL)
          AND o.expected_date<=$2::date
        ORDER BY o.expected_date,o.id LIMIT 1`,
       [p.familyId, p.today],

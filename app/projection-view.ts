@@ -60,14 +60,21 @@ export type ProjectionView = {
   gaps: { key: string; reason: string; impactCents: string | "unbounded" }[];
   // Saldo de partida da projeção (sConf) e a data do retrato do saldo. date
   // null quando a fonte não informa (ex.: toProjectionView, só em teste).
-  start: { cents: string | null; date: Day | null };
+  start: {
+    cents: string | null;
+    date: Day | null;
+    snapshotDate?: Day | null;
+    currentBalanceCents?: string | null;
+  };
   // Só no mês atual: saldo por conta (soma = start.cents), o que sai até o fim
   // do horizonte (véspera do pagamento) e as datas para contar os dias.
   cash: {
     today: Day;
     payDate: Day | null;
+    payLabel?: string | null;
     accounts: { id: string; name: string; cents: string; date: Day | null }[];
     scheduledOutCents: string;
+    scheduledInCents?: string;
   } | null;
   // Primeiro dia em que o saldo conservador fica negativo e quanto falta.
   deficit: { cents: string; day: Day } | null;
@@ -341,11 +348,21 @@ export function wireToView(
       impactCents: g.impact,
     })),
     // future: saldo previsto no 1º dia do mês (startCents, pode ser null:
-    // nunca fabricamos 0). current: saldo de partida do motor, como antes.
+    // nunca fabricamos 0), mantendo snapshotDate e sConf separados para exibição.
     start:
       wire.mode === "future"
-        ? { cents: wire.startCents, date: wire.monthStart }
-        : { cents: wire.sConf, date: wire.snapshotDate },
+        ? {
+            cents: wire.startCents,
+            date: wire.monthStart,
+            snapshotDate: wire.snapshotDate,
+            currentBalanceCents: wire.sConf,
+          }
+        : {
+            cents: wire.sConf,
+            date: wire.snapshotDate,
+            snapshotDate: wire.snapshotDate,
+            currentBalanceCents: wire.sConf,
+          },
     cash:
       wire.mode === "current"
         ? (() => {
@@ -353,8 +370,10 @@ export function wireToView(
             return {
               today: wire.today,
               payDate: wire.nextIncomeDate,
+              payLabel: wire.nextIncomeLabel ?? null,
               accounts: wire.accounts,
               scheduledOutCents: (BigInt(out.firmCents) + BigInt(out.estimatedCents)).toString(),
+              scheduledInCents: out.incomingCents,
             };
           })()
         : null,

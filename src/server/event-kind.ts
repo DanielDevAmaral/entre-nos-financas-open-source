@@ -102,7 +102,13 @@ export async function changeEventKind(db: Database, user: Identity, raw: unknown
         : WITH_CATEGORY.has(kind)
           ? input.category_name
             ? await categoryId(tx, user.familyId, input.category_name)
-            : (event.category_id ?? (await suggestedCategory(tx, user.familyId, event.description)))
+            : (event.category_id ??
+              (await suggestedCategory(
+                tx,
+                user.familyId,
+                event.description,
+                kind === "income" || kind === "yield",
+              )))
           : null;
 
     // Ponta que deixa de ser contrapartida (par desfeito ou trocado de conta).
@@ -153,14 +159,23 @@ async function refundOrigin(tx: Transaction, family: string, event: Event, relat
   return original;
 }
 
-async function suggestedCategory(tx: Transaction, family: string, description: string) {
+async function suggestedCategory(
+  tx: Transaction,
+  family: string,
+  description: string,
+  income = false,
+) {
   const rules = (
     await tx.query<{ match_text: string; category_name: string }>(
       "SELECT match_text,category_name FROM merchant_rules WHERE household_id=$1",
       [family],
     )
   ).rows;
-  return categoryId(tx, family, resolveCategory(rules, description).name);
+  return categoryId(
+    tx,
+    family,
+    resolveCategory(rules, description, { income }).name,
+  );
 }
 
 // Linhas do banco presas a este evento em outra conta que não a nova
@@ -187,7 +202,12 @@ async function releaseOtherSide(tx: Transaction, user: Identity, event: Event, k
       description: row.description,
       amount: plainMoney(row.amount_cents),
       kind: BigInt(row.amount_cents) < 0n ? "expense" : "income",
-      category_id: await suggestedCategory(tx, user.familyId, row.description),
+      category_id: await suggestedCategory(
+        tx,
+        user.familyId,
+        row.description,
+        BigInt(row.amount_cents) > 0n,
+      ),
       counter_account_id: null,
       counter_currency: null,
       counter_amount: null,

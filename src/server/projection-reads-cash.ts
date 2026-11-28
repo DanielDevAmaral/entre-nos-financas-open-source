@@ -21,6 +21,8 @@ export type CashSnapshot = {
 type CashRow = {
   id: string;
   name: string;
+  kind: string;
+  include_in_cash: boolean | null;
   opening_cents: string | null;
   balance_confirmed_cents: string | null;
   balance_confirmed_at: string | null;
@@ -35,7 +37,7 @@ export async function readCashSnapshot(
 ): Promise<CashSnapshot> {
   const rows = (
     await tx.query<CashRow>(
-      `SELECT a.id,a.name,a.opening_cents::text,a.balance_confirmed_cents::text,a.balance_confirmed_at::text,
+      `SELECT a.id,a.name,a.kind,a.include_in_cash,a.opening_cents::text,a.balance_confirmed_cents::text,a.balance_confirmed_at::text,
         coalesce(sum(l.amount_cents),0)::text AS ledger_cents,
         bk.balance_cents::text AS bank_balance_cents,bk.read_at::text AS bank_read_at
        FROM accounts a
@@ -48,7 +50,7 @@ export async function readCashSnapshot(
          ORDER BY ba.read_at DESC LIMIT 1
        ) bk ON true
        WHERE a.household_id=$1 AND ${includedInCashSql("a")}
-       GROUP BY a.id,a.name,bk.balance_cents,bk.read_at
+       GROUP BY a.id,a.name,a.kind,a.include_in_cash,bk.balance_cents,bk.read_at
        ORDER BY a.id`,
       [familyId],
     )
@@ -71,10 +73,12 @@ export async function readCashSnapshot(
       // Abertura+ledger não tem data de leitura própria; não define snapshot.
     }
     if (balance === null) {
-      unbounded.push({
-        key: `saldo:${r.id}`,
-        reason: "Conta incluída no caixa sem saldo informado.",
-      });
+      if (r.kind === "checking" || r.include_in_cash === true) {
+        unbounded.push({
+          key: `saldo:${r.id}`,
+          reason: "Conta incluída no caixa sem saldo informado.",
+        });
+      }
       continue;
     }
     sConf += balance;

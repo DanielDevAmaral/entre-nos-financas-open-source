@@ -1,4 +1,5 @@
 import type { Transaction } from "@electric-sql/pglite";
+import { addDays } from "../domain/day.ts";
 import { normalize } from "../domain/finance.ts";
 import { billForDueMonth } from "../domain/card-competence.ts";
 import { billPayment } from "../domain/bank-analysis.ts";
@@ -8,12 +9,19 @@ import {
   type InstallmentSeries,
   stripInstallmentMarker,
 } from "../domain/projection-installments.ts";
-import type { BillInput, BillPayment } from "../domain/projection-bills.ts";
+import {
+  attachSettledBillPayments,
+  type BillInput,
+  type BillPayment,
+  type SettledBillPayment,
+} from "../domain/projection-bills.ts";
 import {
   CARD_LOOKBACK_MONTHS,
   competenceOf,
   type CardCompetenceContext,
 } from "./card-competence.ts";
+import { settledToday } from "./bank-settled.ts";
+import { includedInCashSql } from "./projection-reads.ts";
 
 // F1a do Copiloto (leituras de fatura): faturas por cartão e mês de vencimento,
 // a estimativa do ciclo em aberto e as parcelas futuras derivadas. A competência
@@ -48,8 +56,9 @@ export async function readBills(
   familyId: string,
   competence: CardCompetenceContext,
   months: string[],
+  today?: string,
 ): Promise<BillInput[]> {
-  return (await readBillsDetailed(tx, familyId, competence, months)).bills;
+  return (await readBillsDetailed(tx, familyId, competence, months, today)).bills;
 }
 
 // Linha de parcela observada, com a descrição original e o mês de competência.
@@ -71,11 +80,88 @@ export type BillsDetail = {
   leftoverLines: { id: string; card: string; month: string; description: string; cents: bigint }[];
 };
 
+async function readSettledBillPayments(
+  tx: Transaction,
+  familyId: string,
+  bills: readonly BillInput[],
+  today: string,
+): Promise<SettledBillPayment[]> {
+  if (!bills.length) return [];
+  const dues = bills.map((b) => b.due).sort();
+  const from = addDays(dues[0], -15);
+  const to = addDays(dues[dues.length - 1], 10);
+
+  const eventRows = (
+    await tx.query<{
+      id: string;
+      transaction_date: string;
+      amount_cents: string;
+      description: string;
+      counter_account_id: string | null;
+    }>(
+      `SELECT e.id, e.transaction_date::text AS transaction_date,
+              e.amount_cents::text AS amount_cents, e.description, e.counter_account_id
+         FROM economic_events e
+         JOIN accounts a ON a.id=e.account_id
+        WHERE e.household_id=$1 AND ${includedInCashSql("a")}
+          AND e.kind='card_payment' AND e.currency='BRL'
+          AND e.amount_cents<0 AND e.cancelled_at IS NULL
+          AND e.transaction_date BETWEEN $2::date AND $3::date
+          AND e.transaction_date<=$4::date
+        ORDER BY e.transaction_date, e.id`,
+      [familyId, from, to, today],
+    )
+  ).rows;
+
+  const bankRows = (
+    await tx.query<{
+      id: string;
+      transaction_date: string;
+      amount_cents: string;
+      description: string;
+      operation_type: string;
+    }>(
+      `SELECT bt.id, bt.transaction_date::text AS transaction_date,
+              bt.amount_cents::text AS amount_cents, bt.description, bt.operation_type
+         FROM bank_transactions bt
+         JOIN accounts a ON a.id=bt.local_account_id
+        WHERE bt.household_id=$1 AND ${includedInCashSql("a")}
+          AND bt.event_id IS NULL AND bt.status<>'ignored'
+          AND NOT bt.changed AND NOT bt.missing AND bt.amount_cents<0
+          AND (bt.provider_status='POSTED' OR bt.transaction_date<$4::date)
+          AND bt.transaction_date BETWEEN $2::date AND $3::date
+          AND bt.transaction_date<=$4::date
+        ORDER BY bt.transaction_date, bt.id`,
+      [familyId, from, to, today],
+    )
+  ).rows;
+
+  const out: SettledBillPayment[] = eventRows.map((e) => ({
+    id: `ev:${e.id}`,
+    date: e.transaction_date,
+    cents: -BigInt(e.amount_cents),
+    description: e.description,
+    counterAccountId: e.counter_account_id,
+  }));
+  for (const b of bankRows) {
+    if (!billPayment(normalize(b.description), normalize(b.operation_type))) continue;
+    out.push({
+      id: `bt:${b.id}`,
+      date: b.transaction_date,
+      cents: -BigInt(b.amount_cents),
+      description: b.description,
+      counterAccountId: null,
+    });
+  }
+  return out;
+}
+
 export async function readBillsDetailed(
   tx: Transaction,
   familyId: string,
   competence: CardCompetenceContext,
   months: string[],
+  today?: string,
 ): Promise<BillsDetail> {
   const bankBills = (
     await tx.query<RawBill>(
@@ -160,7 +246,7 @@ export async function readBillsDetailed(
     slot(card, dueMonth, due).estimate += cents;
   }
 
-  const bills = [...byKey.values()].map((s) => ({
+  const rawBills = [...byKey.values()].map((s) => ({
     card: s.card,
     dueMonth: s.dueMonth,
     due: s.due,
@@ -171,6 +257,27 @@ export async function readBillsDetailed(
     estimate: s.estimate,
     payments: s.payments,
   }));
+  const effectiveToday = today ?? settledToday();
+  const cardNames = new Map(
+    (
+      await tx.query<{ id: string; name: string }>(
+        "SELECT id, name FROM accounts WHERE household_id=$1 AND kind='card'",
+        [familyId],
+      )
+    ).rows.map((r) => [r.id, r.name] as const),
+  );
+  const settledPayments = await readSettledBillPayments(
+    tx,
+    familyId,
+    rawBills,
+    effectiveToday,
+  );
+  const bills = attachSettledBillPayments({
+    bills: rawBills,
+    cardNames,
+    payments: settledPayments,
+    today: effectiveToday,
+  });
   return {
     bills,
     series: detail.series,

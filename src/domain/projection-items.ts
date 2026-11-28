@@ -9,6 +9,7 @@ import {
 
 export type ItemInput = {
   id: string;
+  month?: Day;
   purpose: "expense" | "card" | "saving" | "income" | "benefit";
   planned: bigint | null;
   paid: bigint | null;
@@ -70,16 +71,22 @@ export function reconcileItem(
   if (item.planned === null && item.status !== "done") return flows;
   if (remaining > 0n) {
     if (item.due === null) {
+      const landing =
+        item.month && dateOnly(item.month) > today
+          ? dateOnly(item.month)
+          : today;
       flows.push(
         outFlow(
           `item:${item.id}`,
-          today,
+          landing,
           remaining,
-          today,
+          landing,
           remaining,
           "estimated",
           [source],
-          "Despesa prevista sem data; estimada para hoje.",
+          landing > today
+            ? "Despesa prevista sem data; estimada para o início do mês."
+            : "Despesa prevista sem data; estimada para hoje.",
         ),
       );
     } else {
@@ -123,7 +130,12 @@ export function reconcileCardPlan(
         : max((item.planned ?? 0n) - (item.paid ?? 0n), 0n);
     if (remaining <= 0n) continue;
     if (item.planned === null && item.status !== "done") continue;
-    const landing = item.due !== null ? dateOnly(item.due) : today;
+    const landing =
+      item.due !== null
+        ? dateOnly(item.due)
+        : item.month && dateOnly(item.month) > today
+          ? dateOnly(item.month)
+          : today;
     const month = landing.slice(0, 7);
     remainingByMonth.set(
       month,

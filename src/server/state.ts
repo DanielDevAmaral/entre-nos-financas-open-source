@@ -786,7 +786,10 @@ export async function readState(
       // categoria resolvida (regra aprendida -> regex -> fallback). A UI mostra
       // o formulário para confirmar/editar antes de gravar a merchant_rule;
       // quando a categoria já veio de uma regra (learned), esconde o formulário.
-      const resolved = resolveCategory(merchantRules, r.description);
+      const isIncome = r.account_kind !== "card" && BigInt(r.amount_cents) > 0n;
+      const resolved = resolveCategory(merchantRules, r.description, {
+        income: isIncome,
+      });
       const { tag_category_name, ...row } = r;
       const tagMatches = tag_category_name === resolved.name;
       return {

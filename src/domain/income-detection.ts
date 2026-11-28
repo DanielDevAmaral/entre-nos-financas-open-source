@@ -17,6 +17,8 @@ export type IncomeMatch = {
   note: string;
 };
 
+export const MANUAL_INCOME_NOTE = "Recebimento escolhido manualmente.";
+
 const MANY = "Mais de um crédito compatível: escolha o recebimento correto.";
 const WISE =
   "Crédito via Wise candidato ao salário. Confira a origem do trabalho e o valor convertido; nem todo Pix Wise é salário.";
@@ -27,6 +29,30 @@ const WINDOW_PLANNED =
   "Janela aproximada de cinco dias de semana; feriados podem alterar a estimativa. Data e valor precisam de revisão.";
 const PLANNED = "Previsão de recebimento; ainda não identificado no banco.";
 
+export function compatibleIncomeCredits<
+  T extends Pick<
+    Observation,
+    "id" | "local_account_id" | "transaction_date" | "amount_cents" | "description"
+  >,
+>(
+  target: Pick<IncomeTarget, "account_id" | "match_text" | "business_window">,
+  month: string,
+  bank: readonly T[],
+): T[] {
+  const needle = normalize(target.match_text);
+  return bank.filter((b) => {
+    if (
+      b.local_account_id !== target.account_id ||
+      !b.transaction_date.startsWith(month) ||
+      BigInt(b.amount_cents) <= 0n
+    ) {
+      return false;
+    }
+    const desc = normalize(b.description);
+    return desc.includes(needle) || (target.business_window && /WISE|WIZE/.test(desc));
+  });
+}
+
 // `month` é o mês do recebimento (YYYY-MM); `expected` a data prevista gravada na ocorrência.
 export function matchIncome(
   target: IncomeTarget,
@@ -34,14 +60,7 @@ export function matchIncome(
   expected: string,
   bank: Observation[],
 ): IncomeMatch {
-  const found = bank.filter(
-    (b) =>
-      b.local_account_id === target.account_id &&
-      b.transaction_date.startsWith(month) &&
-      BigInt(b.amount_cents) > 0n &&
-      (normalize(b.description).includes(normalize(target.match_text)) ||
-        (target.business_window && /WISE|WIZE/.test(normalize(b.description)))),
-  );
+  const found = compatibleIncomeCredits(target, month, bank);
   const one = found.length === 1 ? found[0] : undefined;
   const valid =
     one !== undefined &&

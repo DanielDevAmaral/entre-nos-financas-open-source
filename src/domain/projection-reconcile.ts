@@ -75,18 +75,45 @@ export function reconcile(input: ReconcileInput): ReconciledFlow[] {
 
   // Débito automático da fatura agendado na conta corrente: é o pagamento da
   // própria fatura, não uma saída a mais. Casa por valor exato e até 3 dias do
-  // vencimento; cada fatura absorve um agendamento só.
-  const billFlows = flows.filter((f) => f.key.startsWith("bill:") && !f.key.includes(":sched:"));
-  const absorbed = new Set<string>();
-  for (const item of input.scheduled) {
+  // vencimento; cada fatura absorve um agendamento só. Da mesma forma, um Pix
+  // agendado com o mesmo valor e a mesma data de um item planejado em aberto
+  // evita descontar em dobro na projeção.
+  const billFlows = flows
+    .filter((f) => f.key.startsWith("bill:") && !f.key.includes(":sched:"))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const plannedItemFlows = flows
+    .filter(
+      (f) =>
+        f.key.startsWith("item:") &&
+        !f.key.endsWith(":paid") &&
+        f.quality === "planned",
+    )
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const absorbedBills = new Set<string>();
+  const absorbedItems = new Set<string>();
+  const orderedScheduled = [...input.scheduled].sort((a, b) =>
+    a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+  );
+  for (const item of orderedScheduled) {
+    const schedDate = dateOnly(item.date);
     const bill = billFlows.find(
       (f) =>
-        !absorbed.has(f.key) &&
+        !absorbedBills.has(f.key) &&
         f.cons.cents === item.cents &&
-        Math.abs(diffDays(f.cons.date, dateOnly(item.date))) <= 3,
+        Math.abs(diffDays(f.cons.date, schedDate)) <= 3,
     );
     if (bill) {
-      absorbed.add(bill.key);
+      absorbedBills.add(bill.key);
+      continue;
+    }
+    const plannedItem = plannedItemFlows.find(
+      (f) =>
+        !absorbedItems.has(f.key) &&
+        f.cons.cents === item.cents &&
+        f.cons.date === schedDate,
+    );
+    if (plannedItem) {
+      absorbedItems.add(plannedItem.key);
       continue;
     }
     flows.push(...reconcileScheduled(item, today));

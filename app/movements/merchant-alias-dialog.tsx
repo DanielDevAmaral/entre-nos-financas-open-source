@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Button } from "../button";
+import { Field } from "../field";
 import { FamilyDialog } from "../dialogs/family-dialog";
 import { api } from "../lib/api";
 
@@ -84,16 +85,16 @@ export function MerchantAliasDialog({
         <p className="ds-caption">
           {scope} Se a conversa com IA estiver ligada, a Judite vê este nome.
         </p>
-        <label>
-          Nome
+        <Field label="Nome">
           <input
+            className="w-full"
             key={reach?.alias ?? ""}
             name="alias"
             maxLength={60}
             placeholder="Ex.: Faxina, Feira da Josefa"
             defaultValue={reach?.alias ?? ""}
           />
-        </label>
+        </Field>
         <div className="flex flex-wrap gap-2">
           <Button
             type="submit"

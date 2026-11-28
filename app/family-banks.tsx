@@ -1,17 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useAsyncAction } from "./use-async-action";
 import { Button } from "./ds/button";
-import { Callout } from "./ds/callout";
 import { RenameAccountDialog } from "./rename-account-dialog";
 import { BankConnectionCard, type RenameTarget } from "./bank-connection-card";
 import { BankIncomeRule } from "./bank-income-rule";
 import { BankOnboarding } from "./bank-onboarding";
 import { RenewBank } from "./bank-renew";
 import { api, type Banks, type LocalAccount } from "./bank-api";
-import { useMonthParam } from "./hooks/use-month-param";
-import { withMonth } from "./shell/routes";
 import { bankSetupStage } from "../src/domain/bank-onboarding.ts";
 import { formatted } from "../src/domain/format.ts";
 
@@ -26,8 +22,6 @@ export function BankPanel({
   hidden: boolean;
   refresh: () => Promise<void>;
 }) {
-  const router = useRouter();
-  const { month } = useMonthParam();
   const [data, setData] = useState<Banks | null>(null),
     [guideStep, setGuideStep] = useState<number | null>(null),
     [onboardingOpen, setOnboardingOpen] = useState(false),
@@ -137,34 +131,6 @@ export function BankPanel({
         )}
       </div>
 
-      {data && data.total > 0 && (
-        <Callout
-          icon="⇄"
-          tone="accent"
-          title={`${data.total} ${
-            data.total === 1
-              ? "movimento bancário aguardando conferência"
-              : "movimentos bancários aguardando conferência"
-          }`}
-          meta="A fila de conferência fica centralizada em Movimentos."
-        >
-          <div className="mt-2">
-            <Button
-              variant="quiet"
-              size="sm"
-              onClick={() =>
-                router.push(
-                  withMonth("/movimentos", month, { filtro: "review" }),
-                  { scroll: false },
-                )
-              }
-            >
-              Conferir em Movimentos
-            </Button>
-          </div>
-        </Callout>
-      )}
-
       {error && (
         <p
           role="alert"
@@ -234,7 +200,7 @@ export function BankPanel({
                       throw new Error(
                         "Aguarde um minuto entre leituras ou conclua a leitura já em andamento.",
                       );
-                  }, "Leitura concluída. Novos movimentos aparecerão em Movimentos.")
+                  }, "Leitura concluída. Novos movimentos aparecerão no Extrato.")
                 }
                 onTogglePause={() =>
                   void work(

@@ -3,6 +3,7 @@
 // Valores em centavos (bigint); meses 'YYYY-MM'; dias 'YYYY-MM-DD'.
 import { addDays } from "./day.ts";
 import { shiftMonth } from "./card-cycle.ts";
+import { median } from "./median.ts";
 
 export type MonthFlow = { month: string; in: bigint; out: bigint };
 export type Spend = {
@@ -140,6 +141,150 @@ export function fixedSplit(
     else everyday += r.cents;
   }
   return { fixed, everyday };
+}
+
+// Gasto do dia a dia (avulso): exclui eventos conciliados a contas fixas e
+// parcelas de compras parceladas (mesma regra de fixedSplit / avulso).
+export function isEverydaySpend(
+  r: Pick<Spend, "eventId"> & { installment?: boolean },
+  fixedEvents: ReadonlySet<string>,
+): boolean {
+  if (r.eventId != null && fixedEvents.has(r.eventId)) return false;
+  if (r.installment) return false;
+  return true;
+}
+
+export type WeekdayHabitBucket = {
+  weekday: number;
+  count: number;
+  total: bigint;
+  average: bigint;
+  /** Média sem o maior pico isolado (exige pelo menos 2 ocorrências). */
+  typical: bigint;
+  median: bigint;
+};
+
+export type WeekdayHabitGroup = {
+  count: number;
+  total: bigint;
+  average: bigint;
+  typical: bigint;
+};
+
+export type WeekdayHabits = {
+  windowDays: number;
+  from: string;
+  to: string;
+  weekdays: WeekdayHabitBucket[];
+  weekend: WeekdayHabitGroup;
+  weekday: WeekdayHabitGroup;
+  heaviest: number | null;
+};
+
+function trimmedAverage(values: readonly bigint[]): bigint {
+  if (values.length < 2) return 0n;
+  let max = values[0]!;
+  let total = 0n;
+  for (const v of values) {
+    total += v;
+    if (v > max) max = v;
+  }
+  return (total - max) / BigInt(values.length - 1);
+}
+
+/**
+ * Hábitos do dia a dia por dia da semana numa janela móvel (padrão 90 dias),
+ * ignorando contas fixas e parcelas. O valor típico descarta o maior pico
+ * isolado para que um pagamento pontual não distorça o padrão semanal.
+ */
+export function weekdayHabits(
+  spend: readonly (Spend & { installment?: boolean })[],
+  p: { today: string; fixedEvents: ReadonlySet<string>; windowDays?: number },
+): WeekdayHabits {
+  const windowDays = Math.max(1, p.windowDays ?? 90);
+  const rawFrom = addDays(p.today, -(windowDays - 1));
+  let earliest: string | null = null;
+  for (const r of spend) {
+    if (r.date <= p.today && (earliest === null || r.date < earliest)) {
+      earliest = r.date;
+    }
+  }
+  const from =
+    earliest === null ? p.today : earliest > rawFrom ? earliest : rawFrom;
+
+  const byDay = new Map<string, bigint>();
+  for (const r of spend) {
+    if (r.date < from || r.date > p.today || !isEverydaySpend(r, p.fixedEvents)) {
+      continue;
+    }
+    byDay.set(r.date, (byDay.get(r.date) ?? 0n) + r.cents);
+  }
+
+  const weekdayValues: bigint[][] = Array.from({ length: 7 }, () => []);
+  const weekendValues: bigint[] = [];
+  const weekdayGroupValues: bigint[] = [];
+  let daysInWindow = 0;
+
+  for (let day = from; day <= p.today; day = addDays(day, 1)) {
+    daysInWindow += 1;
+    const wd = new Date(`${day}T12:00:00Z`).getUTCDay();
+    const cents = byDay.get(day) ?? 0n;
+    weekdayValues[wd]!.push(cents);
+    if (wd === 0 || wd === 6) weekendValues.push(cents);
+    else weekdayGroupValues.push(cents);
+  }
+
+  const groupSummary = (values: readonly bigint[]): WeekdayHabitGroup => {
+    const count = values.length;
+    const total = sum(values);
+    return {
+      count,
+      total,
+      average: count > 0 ? total / BigInt(count) : 0n,
+      typical: trimmedAverage(values),
+    };
+  };
+
+  const weekdays: WeekdayHabitBucket[] = weekdayValues.map(
+    (values, weekday) => {
+      const count = values.length;
+      const total = sum(values);
+      return {
+        weekday,
+        count,
+        total,
+        average: count > 0 ? total / BigInt(count) : 0n,
+        typical: trimmedAverage(values),
+        median: count > 0 ? median(values) : 0n,
+      };
+    },
+  );
+
+  const eligible = weekdays.filter((b) => b.count >= 2);
+  let heaviest: number | null = null;
+  if (daysInWindow >= 14 && eligible.length >= 2) {
+    const top = eligible.reduce((best, b) =>
+      b.typical > best.typical ? b : best,
+    );
+    if (top.typical > 0n) {
+      const others = eligible.filter((b) => b.weekday !== top.weekday);
+      const othersTypical =
+        sum(others.map((b) => b.typical)) / BigInt(others.length);
+      if (top.typical - othersTypical >= 3000n) {
+        heaviest = top.weekday;
+      }
+    }
+  }
+
+  return {
+    windowDays: daysInWindow,
+    from,
+    to: p.today,
+    weekdays,
+    weekend: groupSummary(weekendValues),
+    weekday: groupSummary(weekdayGroupValues),
+    heaviest,
+  };
 }
 
 // Gasto de cada dia do mês até hoje; dias depois de hoje ficam null.

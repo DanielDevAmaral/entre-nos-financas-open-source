@@ -10,9 +10,11 @@ import {
   categoryPeriods,
   dailySpend,
   fixedSplit,
+  isEverydaySpend,
   monthSummary,
   places,
   insightsAnchor,
+  weekdayHabits,
   NO_CATEGORY,
   type MonthFlow,
 } from "../domain/insights.ts";
@@ -166,6 +168,7 @@ export async function readInsights(
         ...pl,
         label: readable(pl.merchant),
       }));
+    const everydaySpend = spend.filter((s) => isEverydaySpend(s, fixedEvents));
     return {
       today,
       current: anchor.current,
@@ -180,6 +183,8 @@ export async function readInsights(
       ),
       fixed: fixedSplit(spend, { month, fixedEvents }),
       days: dailySpend(spend, today),
+      everydayDays: dailySpend(everydaySpend, today),
+      weekdayHabits: weekdayHabits(spend, { today, fixedEvents, windowDays: 90 }),
       places: {
         quarter: toPlaces(shiftMonth(month, -2) + "-01"),
         year: toPlaces(yearFrom),
@@ -188,7 +193,14 @@ export async function readInsights(
   });
 }
 
-export type Insights = Awaited<ReturnType<typeof readInsights>>;
+type ReadInsightsResult = Awaited<ReturnType<typeof readInsights>>;
+export type Insights = Omit<
+  ReadInsightsResult,
+  "everydayDays" | "weekdayHabits"
+> & {
+  everydayDays?: ReadInsightsResult["everydayDays"];
+  weekdayHabits?: ReadInsightsResult["weekdayHabits"];
+};
 export type InsightsWire = Wire<Insights>;
 
 // Gasto de um mês inteiro por categoria, todas elas, do maior para o menor.

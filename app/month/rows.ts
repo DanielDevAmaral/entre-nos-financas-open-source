@@ -141,8 +141,37 @@ export function projectionFlowSegments(flow: ProjectionView["flow"]): FlowSegmen
 }
 
 // Legenda de projectionFlowSegments: a pagar / estimado / entradas previstas.
-export function projectionFlowRows(flow: ProjectionView["flow"], currency: Currency, hidden = false): RowProps[] {
+export function projectionFlowRows(
+  flow: ProjectionView["flow"],
+  currency: Currency,
+  hidden = false,
+  extra?: {
+    currentBalanceCents?: string | null;
+    startCents?: string | null;
+    startDate?: string | null;
+  },
+): RowProps[] {
+  const prefix: RowProps[] = [];
+  if (extra?.currentBalanceCents != null) {
+    prefix.push({
+      sw: "var(--family-cat-4)",
+      title: "Saldo nas contas hoje",
+      trail: money(extra.currentBalanceCents, currency, hidden),
+      bordered: false,
+    });
+    if (extra.startCents != null) {
+      prefix.push({
+        sw: "var(--family-accent)",
+        title: extra.startDate
+          ? `Saldo previsto em ${ddmm(extra.startDate)}`
+          : "Saldo no início do mês",
+        trail: money(extra.startCents, currency, hidden),
+        bordered: true,
+      });
+    }
+  }
   return [
+    ...prefix,
     { sw: "var(--family-cat-6)", title: "A pagar", trail: money(flow.firmCents, currency, hidden), bordered: false },
     { sw: "var(--family-warn)", title: "Estimado", trail: { value: money(flow.estimatedCents, currency, hidden), tone: "warn" }, bordered: false },
     { sw: "var(--family-cat-4)", title: "Entradas previstas", trail: { value: money(flow.incomingCents, currency, hidden), tone: "ok" }, bordered: true },

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Button } from "../button";
+import { Field } from "../field";
 import { FamilyDialog } from "../dialogs/family-dialog";
 import { movementTitle, type Movement } from "../../src/domain/movements.ts";
 
@@ -43,6 +44,7 @@ export function RenameMovementDialog({
       onClose={close}
     >
       <form
+        className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           const name = String(
@@ -62,15 +64,15 @@ export function RenameMovementDialog({
           O nome original do banco continua guardado e aparece em letras
           pequenas.
         </p>
-        <label>
-          Nome
+        <Field label="Nome">
           <input
+            className="w-full"
             key={movementTitle(row)}
             name="name"
             maxLength={120}
             defaultValue={movementTitle(row)}
           />
-        </label>
+        </Field>
         <div className="flex flex-wrap gap-2">
           <Button
             type="submit"
