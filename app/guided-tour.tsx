@@ -7,8 +7,8 @@ import type { Preferences } from "../src/domain/preferences";
 const steps = [
   {
     target: "month",
-    title: "Um mês de cada vez",
-    text: "Escolha o mês aqui. Abaixo ficam as entradas e contas que vocês planejaram.",
+    title: "Agora: um mês de cada vez",
+    text: "Esta é a tela Agora. Escolha o mês aqui. Abaixo ficam as entradas e contas que vocês planejaram.",
   },
   {
     target: "quick-actions",
@@ -17,12 +17,12 @@ const steps = [
   },
   {
     target: "profile",
-    title: "Com a sua cara",
-    text: "Sua foto, cor e aparência ficam aqui. Cada pessoa tem suas próprias preferências.",
+    title: "Nosso espaço",
+    text: "Sua foto abre o Nosso espaço: perfil e aparência, o casal, contas e cartões, notificações e privacidade. Cada pessoa tem suas próprias preferências.",
   },
   {
     target: "navigation",
-    title: "O resto está sempre aqui",
+    title: "As outras telas",
     text: "Extrato guarda o histórico. Hábitos mostra o que entra, sai e para onde o dinheiro vai. Planos ajuda a chegar até o próximo salário e cuida das metas e reservas. Judite conversa com vocês sobre o histórico e os planos da família.",
   },
 ];
