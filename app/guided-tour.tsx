@@ -13,7 +13,7 @@ const steps = [
   {
     target: "quick-actions",
     title: "Tudo começa no +",
-    text: "Toque no + para adicionar entradas, registrar gastos ou editar os cards da tela. Em outros meses, use as opções para planejar.",
+    text: "Use o + para adicionar uma entrada ou registrar um gasto. Se estiver vendo outro mês, use o + para planejar.",
   },
   {
     target: "profile",
