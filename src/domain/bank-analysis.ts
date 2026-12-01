@@ -17,6 +17,7 @@ export type Observation = {
   id: string;
   local_account_id: string;
   bank_account_id?: string;
+  event_id?: string | null;
   transaction_date: string;
   amount_cents: string;
   currency: string;
@@ -166,9 +167,9 @@ export function analyzeObservations(
           (o.transaction_date === r.transaction_date &&
             normalize(o.description) === text)),
     );
-    // Repetição entre leituras do banco: a primeira (menor id) conta, as demais
-    // juntam-se a ela. Assim o movimento entra uma vez só, nunca zero vezes.
-    const later = repeats.some((o) => o.id < r.id);
+    // Um vínculo existente tem prioridade. O id só desempata observações
+    // ainda sem vínculo, evitando registrar um novo par na reconexão do banco.
+    const later = !r.event_id && repeats.some((o) => o.event_id || o.id < r.id);
     const a: Analysis = {
       group: "unclear",
       reason: "A descrição não permite determinar a finalidade com segurança.",

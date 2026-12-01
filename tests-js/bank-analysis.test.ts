@@ -332,3 +332,37 @@ test("income automation reuses the plan, remains open and is idempotent; readers
     await db.close();
   }
 });
+
+test("a new observation cannot supersede recorded transfer or invoice evidence by UUID order", () => {
+  for (const [debit, credit, kind] of [
+    ["PIX ENVIADO", "PIX RECEBIDO", "transfer"],
+    ["PAGAMENTO FATURA", "PAGAMENTO RECEBIDO", "card_payment"],
+  ]) {
+    const outgoing = row({ id: "old-out", bank_account_id: "bank-one", description: debit, provider_id: "bank-out" });
+    const incoming = row({
+      id: "old-in", local_account_id: "destination", bank_account_id: "bank-two",
+      description: credit, amount_cents: "5000", provider_id: "bank-in",
+    });
+    const eventId = "recorded-event";
+    const historical = [outgoing, incoming].map(r => ({
+      id: eventId,
+      account_id: r.local_account_id,
+      transaction_date: r.transaction_date,
+      amount_cents: r.amount_cents,
+      currency: r.currency,
+      description: r.description,
+      kind,
+      bank_account_ids: ["bank-one", "bank-two"],
+    }));
+    const newOutgoing = { ...outgoing, id: "a-out", missing: false };
+    const newIncoming = { ...incoming, id: "a-in", missing: false };
+    const result = analyzeObservations([
+      newOutgoing, newIncoming,
+      ...[outgoing, incoming].map(r => ({ ...r, status: "recorded", event_id: eventId, missing: true })),
+    ], historical, []);
+    for (const [next, old] of [[newOutgoing, outgoing], [newIncoming, incoming]]) {
+      assert.equal(result.get(next.id)?.group, "duplicate");
+      assert.deepEqual(result.get(next.id)?.related_ids, [old.id]);
+    }
+  }
+});
