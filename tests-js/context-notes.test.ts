@@ -11,6 +11,7 @@ import {
   setProtected,
 } from "../src/server/context-notes.ts";
 import { createRecurrence } from "../src/server/recurrence-series.ts";
+import { readToday } from "../src/server/projection.ts";
 
 async function member(db: Database, email: string) {
   await createFamily(db, { email, name: "N", password: "SenhaFicticia!2026", familyName: "F" });
@@ -110,7 +111,8 @@ test("readSobraPaths: ignora conta fixa e categoria protegida", async () => {
     assert.equal(await readSobraPaths(db, user, { pct: 10 }), null);
 
     const bank = randomUUID();
-    const now = new Date();
+    const today = await asUser(db, user.userId, readToday);
+    const now = new Date(today.slice(0, 7) + "-01T12:00:00Z");
     const mk = (back: number, day: number) => {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, day));
       return d.toISOString().slice(0, 10);

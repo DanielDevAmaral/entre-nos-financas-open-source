@@ -276,6 +276,7 @@ test("historico_categoria com comparar_com: diferença pronta contra o limite da
   const { randomUUID } = await import("node:crypto");
   const { createManualEventTx } = await import("../src/server/manual.ts");
   const { runTool } = await import("../src/server/judite-tools.ts");
+  const { readToday } = await import("../src/server/projection.ts");
   const account = randomUUID();
   const delivery = randomUUID();
   await db.query(
@@ -283,8 +284,8 @@ test("historico_categoria com comparar_com: diferença pronta contra o limite da
     [account, u.familyId, u.userId],
   );
   await db.query("INSERT INTO categories(id,household_id,name) VALUES($1,$2,'Delivery')", [delivery, u.familyId]);
-  const prev = new Date();
-  prev.setUTCDate(1);
+  const today = await asUser(db, u.userId, readToday);
+  const prev = new Date(today.slice(0, 7) + "-01T12:00:00Z");
   prev.setUTCMonth(prev.getUTCMonth() - 1);
   const day = prev.toISOString().slice(0, 8) + "10";
   for (const [description, amount, kind, category] of [

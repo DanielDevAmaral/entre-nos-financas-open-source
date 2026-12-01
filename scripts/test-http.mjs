@@ -178,7 +178,7 @@ try {
     revision: 0,
     theme: "dark",
     accent: "#a9b7d7",
-    hidden_cards: ["categories"],
+    hidden_cards: ["categories", "composition"],
   });
   assert.equal(personal.status, 200);
   assert.equal(personal.data.revision, 1);
@@ -200,9 +200,9 @@ try {
     (await call("profile/onboarding", {})).data.onboarding_done,
     true,
   );
-  assert.equal(
-    (await call("profile/preferences")).data.hidden_cards[0],
-    "categories",
+  assert.deepEqual(
+    (await call("profile/preferences")).data.hidden_cards,
+    ["composition"],
   );
   const noPhoto = await fetch(base + "/api/profile/photo", {
     headers: { cookie },
