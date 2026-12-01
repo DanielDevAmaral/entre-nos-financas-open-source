@@ -24,7 +24,10 @@ export async function readInvestments(
       CASE WHEN a.opening_cents IS NOT NULL AND a.opening_date<($2::date+interval '1 month')
         THEN (a.opening_cents+coalesce(sum(l.amount_cents),0))::text ELSE NULL END AS calculated_cents,
       max(l.transaction_date)::text AS last_date, o.cents AS observed_cents,o.date AS observed_date
-      FROM accounts a LEFT JOIN ledger_entries l ON l.account_id=a.id AND l.transaction_date<($2::date+interval '1 month')
+      FROM accounts a LEFT JOIN ledger_entries l ON l.household_id=a.household_id AND l.account_id=a.id
+      AND l.transaction_date<($2::date+interval '1 month') AND EXISTS (
+        SELECT 1 FROM economic_events e WHERE e.household_id=l.household_id AND e.id=l.event_id AND e.cancelled_at IS NULL
+      )
       LEFT JOIN LATERAL (SELECT b.context->'closing'->>'cents' AS cents,b.context->'closing'->>'date' AS date
         FROM import_batches b WHERE b.household_id=a.household_id AND b.account_id=a.id
         AND b.context->'closing'->>'date'<to_char(($2::date+interval '1 month'),'YYYY-MM-DD')
@@ -45,7 +48,7 @@ export async function readInvestments(
       }>(
         `SELECT kind,currency,sum(abs(amount_cents))::text AS amount_cents,count(*)::integer AS count
        FROM economic_events WHERE household_id=$1 AND transaction_date>=$2::date
-       AND transaction_date<($2::date+interval '1 month') AND kind IN ('investment_buy','investment_sell','yield')
+       AND transaction_date<($2::date+interval '1 month') AND cancelled_at IS NULL AND kind IN ('investment_buy','investment_sell','yield')
        GROUP BY kind,currency ORDER BY currency,kind`,
         [user.familyId, month + "-01"],
       )

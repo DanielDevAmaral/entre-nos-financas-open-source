@@ -5,6 +5,8 @@ import { localHelp, type HelpContext } from "../src/domain/help.ts";
 import type { MonthlyItem } from "../src/server/routine.ts";
 import { externalPayload, askHelp, helpStatus } from "../src/server/help.ts";
 import { readInvestments } from "../src/server/future.ts";
+import { createManualEvent } from "../src/server/manual.ts";
+import { cancelEvent, restoreEvent } from "../src/server/event-cancel.ts";
 import { openDatabase, asUser } from "../src/server/db.ts";
 import { createFamily, type Identity } from "../src/server/auth.ts";
 const item = (overrides: Partial<MonthlyItem>): MonthlyItem => ({
@@ -216,6 +218,60 @@ test("investment reads isolate families and never invent a balance without an op
       (await db.query("SELECT 1 FROM economic_events")).rows.length,
       before,
     );
+  } finally {
+    await db.close();
+  }
+});
+
+test("cancelled investment movements stop changing the calculated position and the month's flows", async () => {
+  const db = await openDatabase();
+  try {
+    const email = "investment-cancel@example.invalid";
+    const userId = await createFamily(db, {
+      name: "Pessoa fictícia",
+      familyName: "Casa fictícia",
+      email,
+      password: "senha-sintetica-segura",
+    });
+    const { household_id: familyId } = (
+      await db.query<{ household_id: string }>("SELECT household_id FROM members WHERE user_id=$1", [userId])
+    ).rows[0];
+    const user: Identity = { userId, familyId, email, name: "Pessoa fictícia", role: "owner" };
+    const checking = randomUUID(), investment = randomUUID();
+    await asUser(db, userId, (tx) =>
+      tx.query(
+        "INSERT INTO accounts(id,household_id,name,institution,currency,kind,opening_cents,opening_date,created_by) VALUES($1,$3,'Conta','Teste','BRL','checking',50000,'2026-10-01',$4),($2,$3,'Reserva','Teste','BRL','investment',10000,'2026-10-01',$4)",
+        [checking, investment, familyId, userId],
+      ),
+    );
+    const buy = await createManualEvent(db, user, {
+      account_id: checking,
+      counter_account_id: investment,
+      date: "2026-10-11",
+      description: "Aporte de teste",
+      amount: "-50,00",
+      kind: "investment_buy",
+      category_id: null,
+      counter_currency: null,
+      counter_amount: null,
+      related_event_id: null,
+    });
+    const values = async (month: string) => {
+      const result = await readInvestments(db, user, month);
+      return [
+        result.positions[0]?.calculated_cents,
+        result.positions[0]?.last_date,
+        result.movements.map(movement => [movement.kind, movement.amount_cents]),
+      ];
+    };
+    const active = ["15000", "2026-10-11", [["investment_buy", "5000"]]];
+    assert.deepEqual(await values("2026-10"), active);
+    assert.deepEqual(await values("2026-11"), ["15000", "2026-10-11", []]);
+    await cancelEvent(db, user, { event_id: buy });
+    assert.deepEqual(await values("2026-10"), ["10000", null, []]);
+    assert.deepEqual(await values("2026-11"), ["10000", null, []]);
+    await restoreEvent(db, user, { event_id: buy });
+    assert.deepEqual(await values("2026-10"), active);
   } finally {
     await db.close();
   }
