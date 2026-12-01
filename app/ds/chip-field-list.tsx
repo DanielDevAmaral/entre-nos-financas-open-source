@@ -1,5 +1,5 @@
 "use client";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
 import { cx } from "./shared.ts";
 import { ChipFieldEdit } from "./chip-field-edit.tsx";
 import type { ChipItem, ChipOption } from "./chip-field-search.ts";

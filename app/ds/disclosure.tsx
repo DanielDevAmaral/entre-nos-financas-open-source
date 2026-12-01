@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
 
 type DisclosureProps = {
   /** Texto do gatilho (summary). */

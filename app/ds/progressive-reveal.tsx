@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./button.tsx";
-import { Icon, type IconName } from "./icon.tsx";
+import { Icon, type IconName } from "./svg-icon.tsx";
 import { cx } from "./shared.ts";
 
 export type ProgressiveRevealProps<T> = {

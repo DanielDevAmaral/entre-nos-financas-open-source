@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "../../ds/icon";
+import { Icon, type IconName } from "../../ds/svg-icon";
 import { IconBadge } from "../../ds/icon-badge";
 
 /**

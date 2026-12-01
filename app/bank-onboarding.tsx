@@ -1,6 +1,6 @@
 "use client";
 import { Button } from "./ds/button";
-import { Icon } from "./ds/icon";
+import { Icon } from "./ds/svg-icon";
 import { Panel } from "./ds/panel";
 import { Collapsible } from "./collapsible";
 import { Field } from "./field";

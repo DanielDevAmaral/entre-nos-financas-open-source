@@ -1,7 +1,7 @@
 "use client";
 import { useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { ChangedText } from "./animated-money.tsx";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
 import { columnAt, flagAt, laneFill } from "./lane-tracks-model.ts";
 import { cx } from "./shared.ts";
 import type { Lane } from "./types.ts";

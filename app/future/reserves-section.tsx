@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { AccordionGroup } from "../ds/accordion-group.tsx";
 import { Button } from "../ds/button.tsx";
-import { Icon } from "../ds/icon.tsx";
+import { Icon } from "../ds/svg-icon.tsx";
 import { FlatPanelsProvider } from "../ds/panel.tsx";
 import { StatusChip } from "../ds/status-chip.tsx";
 import { TotalPanel } from "../copilot/total-panel.tsx";

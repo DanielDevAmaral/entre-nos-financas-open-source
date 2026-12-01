@@ -9,7 +9,7 @@ import {
   JuditeWaiting,
 } from "./chat/judite-waiting.tsx";
 import { Panel } from "./ds/panel.tsx";
-import { Icon } from "./ds/icon.tsx";
+import { Icon } from "./ds/svg-icon.tsx";
 import { cx } from "./ds/shared.ts";
 import type { Currency } from "../src/domain/finance.ts";
 

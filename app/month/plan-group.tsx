@@ -9,7 +9,7 @@ import type { Currency } from "../../src/domain/finance.ts";
 import { FixedItemMeta } from "../fixed/fixed-item-meta";
 import { AccordionGroup } from "../ds/accordion-group.tsx";
 import { Button } from "../ds/button";
-import { Icon } from "../ds/icon";
+import { Icon } from "../ds/svg-icon";
 import { StatusChip } from "../ds/status-chip";
 import {
   fixedSubtitle,

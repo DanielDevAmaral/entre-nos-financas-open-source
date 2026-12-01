@@ -5,7 +5,7 @@ import {
   type ReactNode,
   type DetailsHTMLAttributes,
 } from "react";
-import { Icon } from "./ds/icon";
+import { Icon } from "./ds/svg-icon";
 import { cx } from "./ds/shared";
 
 type Variant = "inline" | "card";

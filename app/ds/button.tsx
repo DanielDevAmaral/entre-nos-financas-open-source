@@ -1,6 +1,6 @@
 "use client";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
-import { Icon, isIconName, type IconName } from "./icon.tsx";
+import { Icon, isIconName, type IconName } from "./svg-icon.tsx";
 import { cx } from "./shared.ts";
 
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "text";

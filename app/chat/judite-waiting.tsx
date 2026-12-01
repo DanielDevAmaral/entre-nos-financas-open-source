@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "../ds/button.tsx";
-import { Icon } from "../ds/icon.tsx";
+import { Icon } from "../ds/svg-icon.tsx";
 import { cx } from "../ds/shared.ts";
 
 /** Avatar da Judite: a mesma estrela da navegação. `working` acende o anel. */

@@ -1,6 +1,6 @@
 "use client";
 import type { SelectHTMLAttributes } from "react";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
 import { cx } from "./shared.ts";
 
 export type SelectProps = Omit<SelectHTMLAttributes<HTMLSelectElement>, "size" | "className"> & {

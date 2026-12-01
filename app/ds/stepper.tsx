@@ -1,6 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
-import { Icon } from "./icon";
+import { Icon } from "./svg-icon";
 
 type StepperProps = {
   /** Texto central em destaque (ex: mês). */

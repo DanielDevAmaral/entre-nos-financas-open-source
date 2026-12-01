@@ -1,6 +1,6 @@
 "use client";
 import { Button } from "../ds/button";
-import { Icon } from "../ds/icon";
+import { Icon } from "../ds/svg-icon";
 
 /**
  * Barra de confirmação em lote dentro de Movimentos → A conferir.

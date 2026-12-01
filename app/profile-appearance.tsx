@@ -1,6 +1,6 @@
 "use client";
 import { Segmented } from "./ds/segmented";
-import { Icon } from "./ds/icon";
+import { Icon } from "./ds/svg-icon";
 import {
   ACCENT_PRESETS,
   resolveAccentPreset,

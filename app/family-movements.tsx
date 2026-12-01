@@ -37,7 +37,7 @@ import { ExpandingSearch } from "./ds/expanding-search";
 import { Collapse } from "./ds/collapse";
 import { cx } from "./ds/shared";
 import { IconBadge } from "./ds/icon-badge";
-import { Icon } from "./ds/icon";
+import { Icon } from "./ds/svg-icon";
 import { Stat, Stats } from "./ds/stat";
 import { TagPicker } from "./movements/tag-picker";
 import { TriageBar } from "./movements/triage-bar";

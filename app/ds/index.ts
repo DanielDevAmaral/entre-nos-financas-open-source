@@ -1,6 +1,6 @@
 /** Camada 1 do design system: primitivos genéricos (sem domínio). */
-export { Icon } from "./icon.tsx";
-export type { IconName } from "./icon.tsx";
+export { Icon } from "./svg-icon.tsx";
+export type { IconName } from "./svg-icon.tsx";
 export { IconButton } from "./icon-button.tsx";
 export { Button, type ButtonProps, type ButtonVariant, type ButtonState } from "./button.tsx";
 export { DisclosureButton } from "./disclosure-button.tsx";

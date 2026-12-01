@@ -2,7 +2,7 @@
 import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { formatReais } from "../lib/cents.ts";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
 import { cx } from "./shared";
 
 /** 15518 → "15.518": o campo mostra o milhar como o resto do app. */

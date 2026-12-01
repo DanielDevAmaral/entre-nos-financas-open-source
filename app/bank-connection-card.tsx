@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "./ds/button";
-import { Icon, type IconName } from "./ds/icon";
+import { Icon, type IconName } from "./ds/svg-icon";
 import { IconBadge } from "./ds/icon-badge";
 import { Select } from "./ds/select";
 import { StatusChip } from "./ds/status-chip";

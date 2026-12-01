@@ -1,6 +1,6 @@
 "use client";
-import { Icon } from "./icon.tsx";
-import type { IconName } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
+import type { IconName } from "./svg-icon.tsx";
 import { cx } from "./shared";
 
 /**

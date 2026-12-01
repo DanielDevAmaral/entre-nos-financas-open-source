@@ -6,7 +6,7 @@ import { brDate } from "../../src/domain/format.ts";
 import type { Currency } from "../../src/domain/finance.ts";
 import type { paymentReminders } from "../../src/domain/reminders.ts";
 import { Button } from "../ds/button.tsx";
-import { Icon } from "../ds/icon.tsx";
+import { Icon } from "../ds/svg-icon.tsx";
 import { RowList } from "../ds/row-list.tsx";
 import { StatusChip } from "../ds/status-chip.tsx";
 

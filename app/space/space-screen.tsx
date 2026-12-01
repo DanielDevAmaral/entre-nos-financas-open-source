@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Collapsible } from "../collapsible";
 import { Button } from "../ds/button";
-import { Icon } from "../ds/icon";
+import { Icon } from "../ds/svg-icon";
 import { Panel } from "../ds/panel";
 import { RowList } from "../ds/row-list";
 import { BackToTop } from "../ds/back-to-top.tsx";

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { handToJudite } from "../chat/handoff.ts";
 import { Button } from "../ds/button.tsx";
-import { Icon, type IconName } from "../ds/icon.tsx";
+import { Icon, type IconName } from "../ds/svg-icon.tsx";
 import { InsightCard, type InsightTone } from "../ds/insight-card.tsx";
 import { ProgressiveReveal } from "../ds/progressive-reveal.tsx";
 import { SplitMeter, type SplitMeterSegment } from "../ds/split-meter.tsx";

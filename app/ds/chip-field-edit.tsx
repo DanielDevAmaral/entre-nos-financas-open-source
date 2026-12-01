@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
 import type { ChipItem } from "./chip-field-search.ts";
 
 /** A própria linha vira o campo de renomear. Enter salva, Esc cancela; o erro bloqueia o envio. */

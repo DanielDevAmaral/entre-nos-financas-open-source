@@ -23,7 +23,7 @@ import {
   type FocusEvent,
   type KeyboardEvent,
 } from "react";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
 import { ChipFieldChip } from "./chip-field-chips.tsx";
 import { ChipFieldList } from "./chip-field-list.tsx";
 import {

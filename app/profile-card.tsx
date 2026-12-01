@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Collapse } from "./ds/collapse.tsx";
-import { Icon } from "./ds/icon.tsx";
+import { Icon } from "./ds/svg-icon.tsx";
 import { FlatPanelsProvider } from "./ds/panel.tsx";
 import { cx } from "./ds/shared.ts";
 

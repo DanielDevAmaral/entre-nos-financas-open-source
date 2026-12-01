@@ -1,6 +1,6 @@
 "use client";
 import type { CSSProperties } from "react";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
 import { StatusChip } from "./status-chip.tsx";
 import type { Tone } from "./shared";
 import type { DiffRow } from "./types.ts";

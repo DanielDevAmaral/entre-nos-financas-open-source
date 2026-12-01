@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { Button } from "./button.tsx";
-import { Icon } from "./icon.tsx";
+import { Icon } from "./svg-icon.tsx";
 import { cx } from "./shared.ts";
 
 export type TopicHubTone = "neutral" | "accent" | "ok" | "warn" | "danger";

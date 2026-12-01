@@ -1,5 +1,5 @@
 "use client";
-import { Icon, type IconName } from "./icon";
+import { Icon, type IconName } from "./svg-icon";
 import { cx, type ReactNode } from "./shared";
 
 export type StatRow = { label: string; value: string };
