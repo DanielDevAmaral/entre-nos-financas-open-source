@@ -1,6 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 const root = process.cwd();
+const dist = path.resolve(root, process.env.NEXT_DIST_DIR || ".next");
 const traces = [];
 async function walk(folder) {
   for (const item of await readdir(folder, { withFileTypes: true })) {
@@ -9,18 +10,19 @@ async function walk(folder) {
     else if (item.name.endsWith(".nft.json")) traces.push(filename);
   }
 }
-await walk(path.join(root, ".next/server"));
+await walk(path.join(dist, "server"));
 if (!traces.length)
   throw new Error("Build não encontrado para verificar arquivos privados.");
 let checked = 0;
 for (const trace of traces) {
   const { files } = JSON.parse(await readFile(trace, "utf8"));
   for (const filename of files) {
+    const absolute = path.resolve(path.dirname(trace), filename);
     const relative = path
-      .relative(root, path.resolve(path.dirname(trace), filename))
+      .relative(root, absolute)
       .replaceAll("\\", "/");
-    if (relative.startsWith("node_modules/") || relative.startsWith(".next/"))
-      continue;
+    const inBuild = absolute.startsWith(dist + path.sep);
+    if (relative.startsWith("node_modules/") || inBuild) continue;
     checked++;
     if (
       /^(data|private|work)\//i.test(relative) ||
