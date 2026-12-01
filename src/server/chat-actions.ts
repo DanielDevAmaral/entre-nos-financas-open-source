@@ -11,7 +11,7 @@ import { archiveMemoryTx, saveMemoryTx } from "./ai-assistant-memories.ts";
 import { memoryIntents, memoryPayload, type MemoryCatalog } from "./chat-memory-actions.ts";
 import { addMovementTx } from "./reserve-movements.ts";
 import { UserError } from "./imports.ts";
-import { cents, dateOnly, postings, type Currency } from "../domain/finance.ts";
+import { cents, dateOnly, planPaymentStatus, postings, type Currency } from "../domain/finance.ts";
 import { plainMoney, formatted, brDate } from "../domain/format.ts";
 
 const amount = z
@@ -475,23 +475,28 @@ export async function proposeAction(
         throw new UserError(
           "Qual foi o valor pago? O compromisso ainda está sem valor.",
         );
+      const status = planPaymentStatus(
+        a.status,
+        item.planned_cents === null ? null : BigInt(item.planned_cents),
+        a.amount_cents === null ? null : BigInt(a.amount_cents),
+      );
       payload = {
         operation: "check",
         data: {
           id: item.id,
           version: item.version,
-          status: a.status,
+          status,
           amount: a.amount_cents ? plainMoney(a.amount_cents) : null,
           date,
-          event_id: a.status === "open" ? null : item.event_id,
+          event_id: status === "open" ? null : item.event_id,
         },
         view: {
           title:
-            a.status === "open" ? "Reabrir compromisso" : "Atualizar pagamento",
+            status === "open" ? "Reabrir compromisso" : "Atualizar pagamento",
           details: [
             item.label,
-            `Situação: ${item.status === "done" ? "Pago" : item.status === "partial" ? "Parcial" : "Em aberto"} → ${a.status === "done" ? "Pago" : a.status === "partial" ? "Parcial" : "Em aberto"}`,
-            a.status === "open"
+            `Situação: ${item.status === "done" ? "Pago" : item.status === "partial" ? "Parcial" : "Em aberto"} → ${status === "done" ? "Pago" : status === "partial" ? "Parcial" : "Em aberto"}`,
+            status === "open"
               ? "Remove a marcação de pagamento."
               : formatted(
                   a.amount_cents ?? item.planned_cents ?? "0",

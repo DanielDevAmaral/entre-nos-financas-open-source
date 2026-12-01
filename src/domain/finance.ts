@@ -21,26 +21,55 @@ export type Posting = {
   cents: bigint;
 };
 
+export class FinanceInputError extends Error {}
+
 export function cents(value: string): bigint {
-  if (value.length > 32) throw new Error("Valor fora do limite.");
+  if (value.length > 32) throw new FinanceInputError("Valor fora do limite.");
   const text = value.trim();
   if (!/^[+-]?(?:\d+|\d{1,3}(?:\.\d{3})+),\d{2}$/.test(text))
-    throw new Error("Use valor no formato 1.234,56.");
+    throw new FinanceInputError("Use valor no formato 1.234,56.");
   const negative = text.startsWith("-");
   const digits = text.replace(/[+.,-]/g, "");
   const result = BigInt(digits) * (negative ? -1n : 1n);
   if (result > 9_000_000_000_000_000n || result < -9_000_000_000_000_000n)
-    throw new Error("Valor fora do limite.");
+    throw new FinanceInputError("Valor fora do limite.");
   return result;
 }
+
+/** Aceita valores de formulário em reais, preservando os centavos exatos. */
+export function inputCents(value: string): bigint {
+  if (value.length > 32) throw new FinanceInputError("Valor fora do limite.");
+  const text = value.trim();
+  const parts =
+    /^([+-]?(?:\d+|\d{1,3}(?:\.\d{3})+))(?:,(\d{1,2}))?$/.exec(text) ??
+    /^([+-]?\d+)\.(\d{1,2})$/.exec(text);
+  if (!parts)
+    throw new FinanceInputError("Digite um valor como 50 ou 1.234,56.");
+  const [, whole, fraction = ""] = parts;
+  return cents(whole + "," + fraction.padEnd(2, "0"));
+}
+
+export type PlanPaymentStatus = "open" | "done" | "partial";
+
+export function planPaymentStatus(
+  requested: PlanPaymentStatus,
+  planned: bigint | null,
+  paid: bigint | null,
+): PlanPaymentStatus {
+  if (requested === "open" || planned === null || planned <= 0n || paid === null)
+    return requested;
+  return paid < planned ? "partial" : "done";
+}
+
 export function dateOnly(value: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Data inválida.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
+    throw new FinanceInputError("Informe uma data válida.");
   const parsed = new Date(value + "T12:00:00Z");
   if (
     !Number.isFinite(parsed.getTime()) ||
     parsed.toISOString().slice(0, 10) !== value
   )
-    throw new Error("Data inválida.");
+    throw new FinanceInputError("Informe uma data válida.");
   return value;
 }
 export function normalize(value: string): string {

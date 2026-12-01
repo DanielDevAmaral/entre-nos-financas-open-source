@@ -60,9 +60,9 @@ export function isLegacyFixed(
 }
 
 export function fixedState(item: StatusItem): FixedState {
+  if (item.status === "partial") return "partial";
   if (item.event_id) return "reconciled";
   if (item.status === "done") return "paid";
-  if (item.status === "partial") return "partial";
   if (item.bank_cover) return item.bank_cover.source === "card" ? "card" : "bank";
   return item.candidates.length > 0 ? "awaiting" : "planned";
 }

@@ -1,4 +1,4 @@
-import { cents } from "../../src/domain/finance.ts";
+import { inputCents } from "../../src/domain/finance.ts";
 import { plainMoney } from "../../src/domain/format.ts";
 
 /** Tipos que movem dinheiro entre duas contas (saiu de -> foi para). */
@@ -29,7 +29,7 @@ export function movementBody(
 ): Record<string, unknown> | null {
   let amount: bigint;
   try {
-    amount = cents(String(values.amount));
+    amount = inputCents(String(values.amount));
   } catch {
     return null;
   }

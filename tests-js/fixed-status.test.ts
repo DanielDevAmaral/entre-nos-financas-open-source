@@ -31,6 +31,10 @@ test("estado: previsto, pago, conciliado, aguardando conferência e parcial", ()
   assert.equal(fixedState(item({ status: "done", paid_cents: "61200" })), "paid");
   assert.equal(fixedState(item({ status: "partial", paid_cents: "100" })), "partial");
   assert.equal(
+    fixedState(item({ status: "partial", event_id: "e1", paid_cents: "100" })),
+    "partial",
+  );
+  assert.equal(
     fixedState(item({ status: "done", event_id: "e1", paid_cents: "61200" })),
     "reconciled",
   );

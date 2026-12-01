@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   cents,
+  inputCents,
+  FinanceInputError,
   dateOnly,
   normalize,
   postings,
@@ -27,6 +29,15 @@ test("dinheiro usa inteiros exatos, inclusive centavos negativos", () => {
   );
   for (const value of ["1.23,45", "1,2", "NaN", "1e3", "1.234.56", "1,001"])
     assert.throws(() => cents(value));
+});
+test("valores de formulário aceitam inteiros e casas decimais comuns", () => {
+  assert.equal(inputCents("540"), 54000n);
+  assert.equal(inputCents("540,5"), 54050n);
+  assert.equal(inputCents("540.50"), 54050n);
+  assert.equal(inputCents("1.234"), 123400n);
+  assert.equal(inputCents("-1.234,56"), -123456n);
+  for (const value of ["12,345", "1.234.56", "1e3", "abc", "90000000000001"])
+    assert.throws(() => inputCents(value), FinanceInputError);
 });
 test("datas preservam dia e rejeitam datas inexistentes", () => {
   assert.equal(dateOnly("2026-10-21"), "2026-10-21");

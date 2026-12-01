@@ -173,6 +173,38 @@ test("monthly checklist isolates families, blocks stale edits and readers, reset
     await db.close();
   }
 });
+test("a baixa compara o total pago com o previsto e mantém a diferença em aberto", async () => {
+  const db = await openDatabase();
+  try {
+    const user = await person(db, "routine-partial");
+    const { id } = await saveItem(db, user, {
+      month: "2026-11",
+      label: "Energia",
+      purpose: "expense",
+      currency: "BRL",
+      amount: "209",
+      due_date: "2026-11-24",
+    });
+    const read = async () => (await readRoutine(db, user, "2026-11")).items[0];
+    await checkItem(db, user, { id, version: 1, status: "done", amount: "150", date: "2026-11-24" });
+    const partial = await read();
+    assert.equal(partial.status, "partial");
+    assert.equal(partial.paid_cents, "15000");
+    assert.equal(BigInt(partial.planned_cents!) - BigInt(partial.paid_cents!), 5900n);
+    await checkItem(db, user, { id, version: partial.version, status: "done", amount: "209" });
+    const paid = await read();
+    assert.equal(paid.status, "done");
+    assert.equal(paid.paid_cents, "20900");
+    await checkItem(db, user, { id, version: paid.version, status: "open" });
+    const reopened = await read();
+    assert.equal(reopened.status, "open");
+    assert.equal(reopened.paid_cents, null);
+    assert.equal((await db.query("SELECT id FROM economic_events")).rows.length, 0);
+  } finally {
+    await db.close();
+  }
+});
+
 test("push endpoints reject internal addresses, private signing keys are inaccessible to family role and devices stay user-private", async () => {
   for (const url of [
     "http://127.0.0.1/x",

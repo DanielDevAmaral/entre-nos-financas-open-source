@@ -9,7 +9,7 @@ import {
   refreshReconciliations,
   type StageRow,
 } from "./imports.ts";
-import { cents, dateOnly, kinds } from "../domain/finance.ts";
+import { dateOnly, inputCents, kinds } from "../domain/finance.ts";
 const currency = z.enum(["BRL", "USD", "EUR"]);
 export async function createManualEvent(
   db: Database,
@@ -61,7 +61,7 @@ export async function createManualEventTx(
     due_date: null,
     original_description: input.description,
     description: input.description,
-    amount_cents: cents(input.amount).toString(),
+    amount_cents: inputCents(input.amount).toString(),
     currency: account.currency,
     bank_id: null,
     suggested_kind: input.kind,
@@ -70,7 +70,7 @@ export async function createManualEventTx(
     counter_account_id: input.counter_account_id,
     counter_currency: input.counter_currency,
     counter_amount_cents: input.counter_amount
-      ? cents(input.counter_amount).toString()
+      ? inputCents(input.counter_amount).toString()
       : null,
     related_event_id: input.related_event_id,
     link_event_id: null,

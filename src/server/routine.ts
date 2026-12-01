@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
-import { cents, dateOnly } from "../domain/finance.ts";
+import { dateOnly, inputCents, planPaymentStatus } from "../domain/finance.ts";
 import { eventName } from "../domain/event-name.ts";
 import { UserError } from "./imports.ts";
 import {
@@ -227,7 +227,7 @@ export async function saveItemTx(
 ) {
   const input = itemSchema.parse(raw),
     month = dateOnly(input.month + "-01");
-  const amount = input.amount.trim() ? cents(input.amount).toString() : null;
+  const amount = input.amount.trim() ? inputCents(input.amount).toString() : null;
   if (amount !== null && BigInt(amount) < 0n)
     throw new UserError("Informe um valor positivo.");
   const due = input.due_date ? dateOnly(input.due_date) : null;
@@ -299,7 +299,7 @@ export async function checkItemTx(
     .strict()
     .parse(raw);
   const date = input.date ? dateOnly(input.date) : null;
-  const amount = input.amount ? cents(input.amount) : null;
+  const amount = input.amount?.trim() ? inputCents(input.amount) : null;
   if (amount !== null && amount < 0n)
     throw new UserError("Informe um valor positivo.");
   const item = (
@@ -310,6 +310,10 @@ export async function checkItemTx(
   ).rows[0];
   if (!item || item.version !== input.version)
     throw new UserError("O item mudou no outro aparelho. Atualize sua lista.");
+  const planned = item.planned_cents === null ? null : BigInt(item.planned_cents);
+  const status = planPaymentStatus(input.status, planned, amount);
+  if (status === "partial" && planned !== null && planned > 0n && amount === 0n)
+    throw new UserError("Informe um valor maior que zero ou deixe em aberto.");
   let otherAccountAllowed = false;
   if (input.event_id) {
     const event = (
@@ -348,18 +352,17 @@ export async function checkItemTx(
   await tx.query(
     `UPDATE monthly_items SET status=$1,paid_cents=$2,paid_date=$3,event_id=$4,version=version+1,updated_at=now() WHERE id=$5`,
     [
-      input.status,
-      input.status === "open"
+      status,
+      status === "open"
         ? null
-        : (amount?.toString() ??
-          (input.status === "done" ? item.planned_cents : null)),
-      input.status === "open" ? null : date,
-      input.status === "open" ? null : input.event_id,
+        : (amount?.toString() ?? (status === "done" ? item.planned_cents : null)),
+      status === "open" ? null : date,
+      status === "open" ? null : input.event_id,
       item.id,
     ],
   );
   await recordAudit(tx, user.familyId, user.userId, "routine.check", item.id, {
-    status: input.status,
+    status,
     no_new_financial_event: true,
     ...(otherAccountAllowed ? { allow_other_account: true } : {}),
   });

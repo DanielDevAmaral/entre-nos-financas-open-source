@@ -4,7 +4,7 @@ import { isPairedKind, movementBody } from "../app/dialogs/movement-payload.ts";
 
 test("gasto sai (negativo) e mantém a categoria escolhida", () => {
   const body = movementBody(
-    { description: "Passeio", amount: "50,00", category_id: "cat-1" },
+    { description: "Passeio", amount: "50", category_id: "cat-1" },
     "expense",
     "",
     undefined,

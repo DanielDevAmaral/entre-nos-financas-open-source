@@ -104,6 +104,9 @@ export function PlanGroup({
           {groupItems.map((i) => {
             const done = i.status === "done";
             const partial = i.status === "partial";
+            const remaining = partial && i.planned_cents !== null && i.paid_cents !== null
+              ? BigInt(i.planned_cents) - BigInt(i.paid_cents)
+              : 0n;
             const isCounted = i.event_id !== null || i.derived;
             const unlinkedPaidCents = paidWithoutEntryCents(i);
             const showLinkButton =
@@ -170,6 +173,11 @@ export function PlanGroup({
                         {isSeriesBill(i)
                           ? fixedSubtitle(i, today, hidden)
                           : itemStatusText(i, today)}
+                        {remaining > 0n && (
+                          <span className="block">
+                            Faltam {money(remaining.toString(), currency, hidden)}
+                          </span>
+                        )}
                         {i.funding && (
                           <span className="block">
                             {i.funding.received_date

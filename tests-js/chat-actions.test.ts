@@ -176,6 +176,17 @@ test("chat proposals require explicit confirmation, isolate users, reject tamper
       "pending",
     );
     catalog.items = (await readRoutine(db, user, "2026-10")).items;
+    const partial = await propose({
+      type: "plan_status",
+      target: "p0",
+      status: "done",
+      amount_cents: "9000",
+      date: "2026-10-22",
+    });
+    assert.ok(partial.details.some((detail) => detail.endsWith("→ Parcial")));
+    await resolve(partial.id);
+    catalog.items = (await readRoutine(db, user, "2026-10")).items;
+    assert.equal(catalog.items[0].status, "partial");
     const paid = await propose({
       type: "plan_status",
       target: "p0",

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { asUser, recordAudit, type Database } from "./db.ts";
 import type { Identity } from "./auth.ts";
-import { cents, dateOnly } from "../domain/finance.ts";
+import { dateOnly, inputCents } from "../domain/finance.ts";
 import { UserError } from "./imports.ts";
 
 // A bill is a liability reminder, never a second expense or a bank posting.
@@ -20,8 +20,8 @@ export async function saveManualCard(db: Database, u: Identity, raw: unknown) {
     .strict()
     .parse(raw);
   dateOnly(v.month + "-01");
-  const amount = v.amount.trim() ? cents(v.amount) : null,
-    limit = v.limit.trim() ? cents(v.limit) : null;
+  const amount = v.amount.trim() ? inputCents(v.amount) : null,
+    limit = v.limit.trim() ? inputCents(v.limit) : null;
   if ((amount !== null && amount < 0n) || (limit !== null && limit < 0n))
     throw new UserError("Use valores iguais ou maiores que zero.");
   if ((amount === null) !== !v.due_date)

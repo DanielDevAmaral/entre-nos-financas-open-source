@@ -428,25 +428,29 @@ try {
     label: "Conta planejada",
     purpose: "expense",
     currency: "BRL",
-    amount: "50,00",
+    amount: "50",
     due_date: "2026-01-20",
     notes: "teste",
   });
   assert.equal(item.status, 200);
   const before = (await call("family/month?month=2026-01")).data;
   assert.equal(before.routine.items.length, 1);
+  assert.equal(before.routine.items[0].planned_cents, "5000");
   assert.equal(
     (
       await call("routine/check", {
         id: item.data.id,
         version: 1,
         status: "done",
-        amount: "49,00",
+        amount: "49,5",
         date: "2026-01-19",
       })
     ).status,
     200,
   );
+  const checked = (await call("routine?month=2026-01")).data.items[0];
+  assert.equal(checked.status, "partial");
+  assert.equal(checked.paid_cents, "4950");
   assert.equal(
     (
       await call("routine/check", {

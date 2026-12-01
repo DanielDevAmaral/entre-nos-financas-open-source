@@ -27,7 +27,8 @@ export function MovementForm({
 }) {
   const [kind, setKind] = useState(initialKind),
     [from, setFrom] = useState(""),
-    [to, setTo] = useState("");
+    [to, setTo] = useState(""),
+    [amountError, setAmountError] = useState("");
   const account = accounts.find((a) => a.id === from),
     counter = accounts.find((a) => a.id === to),
     paired = isPairedKind(kind);
@@ -36,8 +37,9 @@ export function MovementForm({
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         const v = formValues(e);
-        // Valor inválido segue indo como {} para a API responder o erro (igual a antes).
-        void submit(movementBody(v, kind, to, counter?.currency) ?? {});
+        const body = movementBody(v, kind, to, counter?.currency);
+        setAmountError(body ? "" : "Digite um valor como 50 ou 1.234,56.");
+        if (body) void submit(body);
       }}
     >
       <Field label="O que aconteceu?">
@@ -122,12 +124,14 @@ export function MovementForm({
           </Select>
         </Field>
       )}
-      <Field label={`Valor ${account?.currency ?? currency}`}>
+      <Field label={`Valor ${account?.currency ?? currency}`} error={amountError}>
         <input
           name="amount"
           inputMode="decimal"
-          pattern="[0-9.]+,[0-9]{2}"
+          aria-invalid={!!amountError}
+          onChange={() => { if (amountError) setAmountError(""); }}
           placeholder="0,00"
+          maxLength={30}
           required
         />
       </Field>
@@ -136,8 +140,8 @@ export function MovementForm({
           <input
             name="counter_amount"
             inputMode="decimal"
-            pattern="[0-9.]+,[0-9]{2}"
             placeholder="0,00"
+            maxLength={30}
             required
           />
         </Field>

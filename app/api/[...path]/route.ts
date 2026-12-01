@@ -186,7 +186,11 @@ import {
   limitedBody,
   HttpError,
 } from "../../../src/server/http.ts";
-import { cents, dateOnly } from "../../../src/domain/finance.ts";
+import {
+  dateOnly,
+  FinanceInputError,
+  inputCents,
+} from "../../../src/domain/finance.ts";
 import { plainMoney, brDate } from "../../../src/domain/format.ts";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -833,7 +837,7 @@ async function handleRequest(
         .strict()
         .parse(await bodyJson(request));
       const amount = input.opening?.trim()
-        ? cents(input.opening).toString()
+        ? inputCents(input.opening).toString()
         : null;
       const day = input.opening_date ? dateOnly(input.opening_date) : null;
       if ((amount === null) !== (day === null))
@@ -865,7 +869,7 @@ async function handleRequest(
         .object({ id: z.uuid(), opening: z.string(), date: z.string() })
         .strict()
         .parse(await bodyJson(request));
-      const amount = cents(input.opening).toString(),
+      const amount = inputCents(input.opening).toString(),
         day = dateOnly(input.date);
       await asUser(db, user.userId, async (tx) => {
         const account = await accountFor(tx, user.familyId, input.id);
@@ -966,7 +970,7 @@ async function handleRequest(
         .strict()
         .parse(await bodyJson(request));
       // planned null = "sem teto a partir deste mês".
-      const amount = input.planned === null ? null : cents(input.planned);
+      const amount = input.planned === null ? null : inputCents(input.planned);
       if (amount !== null && amount < 0n)
         throw new UserError("Orçamento não pode ser negativo.");
       await asUser(db, user.userId, async (tx) => {
@@ -1213,7 +1217,7 @@ async function handleRequest(
         400,
       );
     }
-    if (error instanceof UserError) {
+    if (error instanceof UserError || error instanceof FinanceInputError) {
       logSecurity("input_rejected", requestId, 400);
       return json({ error: error.message }, 400);
     }

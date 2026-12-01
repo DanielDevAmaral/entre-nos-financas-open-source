@@ -357,6 +357,7 @@ export function MonthPage() {
       <CheckDialog
         open={modal === "check"}
         selected={selected}
+        hidden={hidden}
         action={action}
         onClose={close}
         onSaved={period.reload}
