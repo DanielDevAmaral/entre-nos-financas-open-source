@@ -4,6 +4,7 @@ import type { MonthModel } from "./model.ts";
 import { money } from "../lib/money.ts";
 import { brDate } from "../../src/domain/format.ts";
 import type { Currency } from "../../src/domain/finance.ts";
+import { paymentAgenda } from "../../src/domain/payment-agenda.ts";
 import type { paymentReminders } from "../../src/domain/reminders.ts";
 import { Button } from "../ds/button.tsx";
 import { Icon } from "../ds/icon.tsx";
@@ -22,7 +23,8 @@ export function AttentionStrip({
   currency,
   hidden,
   onConfigureAlarms,
-  onReviewCard,
+  today,
+  onCheckItem,
   onOpenItem,
 }: {
   cards: Data["cards"];
@@ -32,25 +34,13 @@ export function AttentionStrip({
   currency: Currency;
   hidden: boolean;
   onConfigureAlarms: () => void;
-  onReviewCard: (localAccountId: string) => void;
+  today: string;
+  onCheckItem: (item: MonthItem) => void;
   onOpenItem: (item: MonthItem) => void;
 }) {
-  const manualBills = cards.filter(
-    (c) =>
-      c.manual_bill &&
-      !c.manual_bill.paid &&
-      BigInt(c.manual_bill.amount_cents) > 0n,
-  );
-  const reviewCards = cards.filter((c) => c.projection && !c.projection.needs_review);
-  const datedReminders = reminders.dated;
+  const agenda = paymentAgenda(cards, reminders.dated);
   const gaps = model.show.gaps ? model.pendingRows : [];
-
-  const totalActionable =
-    manualBills.length +
-    reviewCards.length +
-    datedReminders.length +
-    gaps.length;
-
+  const totalActionable = agenda.length + gaps.length;
   const missingDates = reminders.missingDates;
 
   // Tudo em dia: barra compacta de 1 linha sem poluir a tela.
@@ -100,95 +90,58 @@ export function AttentionStrip({
         </Button>
       </div>
 
-      {/* Vencimentos urgentes, faturas de cartão e lembretes datados */}
-      {(manualBills.length > 0 || reviewCards.length > 0 || datedReminders.length > 0) && (
+      {agenda.length > 0 && (
         <div className="flex flex-col divide-y divide-border -mx-2.5">
-          {manualBills.map((c) => (
-            <a
-              key={"manual-" + c.id}
-              href={"#card-" + c.local_account_id}
-              className={`${rowCls} no-underline text-inherit`}
-            >
-              <span className="min-w-0 flex-1">
-                <strong className="block truncate text-sm font-medium text-ink">
-                  {c.name}
-                </strong>
-                <small className="block text-xs text-muted">
-                  Fatura informada · vence {brDate(c.manual_bill!.due_date)}
-                </small>
-              </span>
-              <span className="flex shrink-0 items-center gap-2.5">
-                <StatusChip tone="warn" label="Em aberto" />
-                <span className="font-numeric text-sm font-semibold tabular-nums text-ink">
-                  {money(c.manual_bill!.amount_cents, currency, hidden)}
-                </span>
-              </span>
-            </a>
-          ))}
-
-          {reviewCards.map((c) => (
-            <button
-              key={"card-cycle-" + c.id}
-              type="button"
-              className={rowCls}
-              onClick={() => onReviewCard(c.local_account_id)}
-            >
-              <span className="min-w-0 flex-1">
-                <strong className="block truncate text-sm font-medium text-ink">
-                  {c.name}
-                </strong>
-                <small className="block text-xs text-muted">
-                  Conferir fatura · vencimento {brDate(c.projection!.due_date)}
-                </small>
-              </span>
-              <span className="flex shrink-0 items-center gap-2.5">
-                <StatusChip tone="accent" label="Estimativa" />
-                <span className="font-numeric text-sm font-semibold tabular-nums text-ink">
-                  {money(c.projection!.total_cents, currency, hidden)}
-                </span>
-              </span>
-            </button>
-          ))}
-
-          {datedReminders.map((r) => {
-            const tone =
-              r.urgency === "overdue"
-                ? "danger"
-                : r.urgency === "today"
-                  ? "warn"
-                  : "neutral";
-            const badge =
-              r.urgency === "overdue"
+          {agenda.map((entry) => {
+            const planItem = entry.source === "plan";
+            const review = entry.source === "bank-review";
+            const estimated = entry.source === "cycle";
+            const overdue = entry.due_date < today;
+            const dueToday = entry.due_date === today;
+            const badge = review
+              ? "A conferir"
+              : estimated ? "Estimativa" : overdue
                 ? "Em atraso"
-                : r.urgency === "today"
+                : dueToday
                   ? "Vence hoje"
-                  : `Vence ${brDate(r.due_date!)}`;
-            const target = items.find((i) => i.id === r.id);
-            return (
-              <button
-                key={r.id}
-                type="button"
-                className={rowCls}
-                onClick={() => target && onOpenItem(target)}
-              >
+                  : "Em aberto";
+            const source = {
+              plan: "Plano do mês",
+              manual: "Fatura informada",
+              cycle: "Estimativa pelo ciclo",
+              "bank-review": "Fatura do banco",
+            }[entry.source];
+            const content = (
+              <>
                 <span className="min-w-0 flex-1">
-                  <strong className="block truncate text-sm font-medium text-ink">
-                    {r.label}
+                  <strong className="block break-words text-sm font-medium text-ink">
+                    {entry.title}
                   </strong>
                   <small className="block text-xs text-muted">
-                    {r.urgency === "overdue"
-                      ? "Compromisso vencido no plano"
-                      : r.urgency === "today"
-                        ? "Programado para hoje"
-                        : "Vencimento próximo"}
+                    {source} · {brDate(entry.due_date)}
                   </small>
                 </span>
-                <span className="flex shrink-0 items-center gap-2.5">
-                  <StatusChip tone={tone} label={badge} />
-                  <span className="font-numeric text-sm font-semibold tabular-nums text-ink">
-                    {money(r.remaining_cents, currency, hidden)}
-                  </span>
+                <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2.5">
+                  <StatusChip tone={review || dueToday ? "warn" : estimated ? "Estimativa" : overdue ? "danger" : "neutral"} label={badge} />
+                  {(planItem || entry.amount_cents !== null) && (
+                    <span className="font-numeric text-sm font-semibold tabular-nums text-ink">
+                      {money(entry.amount_cents, currency, hidden)}
+                    </span>
+                  )}
                 </span>
+              </>
+            );
+            if (!planItem) {
+              return (
+                <a key={entry.id} href={"#card-" + entry.target} className={rowCls + " no-underline text-inherit"}>
+                  {content}
+                </a>
+              );
+            }
+            const target = items.find((item) => item.id === entry.target);
+            return (
+              <button key={entry.id} type="button" className={rowCls} onClick={() => target && onCheckItem(target)}>
+                {content}
               </button>
             );
           })}

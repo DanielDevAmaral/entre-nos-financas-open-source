@@ -245,13 +245,8 @@ export function MonthPage() {
           currency={currency}
           hidden={hidden}
           onConfigureAlarms={() => goSpace({ painel: "notifications" })}
-          onReviewCard={(account) => {
-            router.push(
-              withMonth("/movimentos", month, { filtro: "review", conta: account }),
-              { scroll: false },
-            );
-            window.scrollTo({ top: 0 });
-          }}
+          today={current}
+          onCheckItem={(item) => reader ? openItem(item) : open("check", item)}
           onOpenItem={openItem}
         />
       </div>
