@@ -191,7 +191,21 @@ export function SpaceScreen() {
   const renderSectionContent = (sectionId: SectionId) => {
     switch (sectionId) {
       case "appearance":
-        return session.preferencesLoaded ? (
+        if (!session.preferencesLoaded) {
+          return session.preferencesLoadFailed ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="m-0 text-sm text-danger" role="alert">
+                Não foi possível carregar suas preferências.
+              </p>
+              <Button variant="quiet" size="sm" onClick={() => void session.reloadPreferences()}>
+                Tentar novamente
+              </Button>
+            </div>
+          ) : (
+            <p className="text-sm text-muted" role="status">Carregando seu perfil…</p>
+          );
+        }
+        return (
           <PreferencesPanel
             key={user.email}
             preferences={session.preferences}
@@ -199,7 +213,7 @@ export function SpaceScreen() {
             name={user.name}
             onTour={session.replayTour}
           />
-        ) : null;
+        );
       case "couple":
         return (
           <Panel title="Um espaço para vocês dois" className="mb-0">

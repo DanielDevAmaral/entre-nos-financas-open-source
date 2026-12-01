@@ -5,7 +5,7 @@
  * preferências do load() de family.tsx. Quem precisa aplicar tema/accent no
  * DOM faz isso no consumidor — este hook só gerencia o dado.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.ts";
 import {
   defaultPreferences,
@@ -18,6 +18,7 @@ export type UsePreferences = {
   preferences: Preferences;
   /** false até as preferências DESTA pessoa chegarem (evita abrir o tour cedo). */
   loaded: boolean;
+  loadFailed: boolean;
   /** Atualiza só o estado local (gancho para persistir depois). */
   updatePreferences: (p: Preferences) => void;
   /** Rebusca as preferências da pessoa logada. */
@@ -30,35 +31,49 @@ export function usePreferences(user: AuthUser | null): UsePreferences {
     preferences: Preferences;
   } | null>(null);
 
+  const email = user?.email ?? null;
+  const request = useRef<AbortController | null>(null);
+  const [failedFor, setFailedFor] = useState<string | null>(null);
+
   const reload = useCallback(async () => {
-    if (!user) {
+    request.current?.abort();
+    setFailedFor(null);
+    if (!email) {
       setPersonal(null);
       return;
     }
-    const prefs = await api<Preferences>("profile/preferences");
-    setPersonal((prior) =>
-      prior?.email === user.email &&
-      prior.preferences.revision >= prefs.revision &&
-      (!prefs.onboarding_done || prior.preferences.onboarding_done)
-        ? prior
-        : { email: user.email, preferences: prefs },
-    );
-  }, [user]);
+    const controller = new AbortController();
+    request.current = controller;
+    try {
+      const prefs = await api<Preferences>("profile/preferences", undefined, controller.signal);
+      if (controller.signal.aborted) return;
+      setPersonal((prior) =>
+        prior?.email === email &&
+        prior.preferences.revision >= prefs.revision &&
+        (!prefs.onboarding_done || prior.preferences.onboarding_done)
+          ? prior
+          : { email, preferences: prefs },
+      );
+    } catch {
+      if (!controller.signal.aborted) setFailedFor(email);
+    }
+  }, [email]);
 
   useEffect(() => {
     void reload();
+    return () => request.current?.abort();
   }, [reload]);
 
   const updatePreferences = useCallback(
     (p: Preferences) => {
-      if (user) setPersonal({ email: user.email, preferences: p });
+      if (email) setPersonal({ email, preferences: p });
     },
-    [user],
+    [email],
   );
 
-  const loaded = !!user && personal?.email === user.email;
+  const loaded = !!email && personal?.email === email;
   const preferences =
     loaded && personal ? personal.preferences : defaultPreferences;
 
-  return { preferences, loaded, updatePreferences, reload };
+  return { preferences, loaded, loadFailed: !!email && failedFor === email, updatePreferences, reload };
 }

@@ -16,6 +16,8 @@ export type Session = {
   preferences: Preferences;
   /** false até as preferências desta pessoa chegarem. */
   preferencesLoaded: boolean;
+  preferencesLoadFailed: boolean;
+  reloadPreferences: () => Promise<void>;
   updatePreferences: (p: Preferences) => void;
   hidden: boolean;
   setHidden: (hidden: boolean) => void;
