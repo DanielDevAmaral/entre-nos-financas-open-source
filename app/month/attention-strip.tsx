@@ -100,7 +100,9 @@ export function AttentionStrip({
             const dueToday = entry.due_date === today;
             const badge = review
               ? "A conferir"
-              : estimated ? "Estimativa" : overdue
+              : estimated
+                ? "Estimativa"
+                : overdue
                 ? "Em atraso"
                 : dueToday
                   ? "Vence hoje"
@@ -122,7 +124,7 @@ export function AttentionStrip({
                   </small>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2.5">
-                  <StatusChip tone={review || dueToday ? "warn" : estimated ? "Estimativa" : overdue ? "danger" : "neutral"} label={badge} />
+                  <StatusChip tone={review ? "warn" : estimated ? "accent" : dueToday ? "warn" : overdue ? "danger" : "neutral"} label={badge} />
                   {(planItem || entry.amount_cents !== null) && (
                     <span className="font-numeric text-sm font-semibold tabular-nums text-ink">
                       {money(entry.amount_cents, currency, hidden)}
