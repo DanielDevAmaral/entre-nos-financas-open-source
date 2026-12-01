@@ -1,6 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import type { readCards, readCardProjection } from "../src/server/cards.ts";
+import { useCallback, useState, type FormEvent } from "react";
 import { cardOverview } from "../src/domain/card-overview";
 import { formatted, brDate } from "../src/domain/format.ts";
 import { Button } from "./button";
@@ -10,8 +9,22 @@ import { LimitBar } from "./ds/limit-bar";
 import { Panel } from "./ds/panel";
 import { StatusChip } from "./ds/status-chip";
 import type { ReactNode } from "react";
-type Cards = Awaited<ReturnType<typeof readCards>>;
-type CardProjection = Awaited<ReturnType<typeof readCardProjection>>;
+import {
+  useCardProjection,
+  useRevealCardFromHash,
+} from "./family-cards-hooks.ts";
+import {
+  cycleDefaults,
+  cycleSuccessMessage,
+  cycleSummary,
+  resolveCardBill,
+  resolveLimit,
+  summaryView,
+  type BillView,
+  type Card,
+  type Cards,
+  type Money,
+} from "./family-cards-model.ts";
 export function CardsPanel({
   cards,
   month,
@@ -29,54 +42,15 @@ export function CardsPanel({
 }) {
   const [expandedCard, setExpandedCard] = useState<string | null>(null);
   const overview = cardOverview(cards);
-  const revealedHash = useRef("");
-  // Resumo da fatura que VENCE neste mês (AC3.3). Reusa a mesma projeção da aba
-  // Futuro; aqui mostramos só a fatura do mês corrente por cartão.
-  const [projection, setProjection] = useState<CardProjection | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    setProjection(null);
-    void fetch("/api/cards/projection?month=" + month, {
-      cache: "no-store",
-      signal: controller.signal,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d) setProjection(d as CardProjection);
-      })
-      .catch(() => {
-        // Complementar; silencia para não quebrar o painel de cartões.
-      });
-    return () => controller.abort();
-  }, [month]);
-  useEffect(() => {
-    let frame = 0;
-    const reveal = () => {
-      if (!location.hash.startsWith("#card-")) revealedHash.current = "";
-      if (revealedHash.current === location.hash) return;
-      const card = cards.find(
-        (c) => location.hash === "#card-" + c.local_account_id,
-      );
-      if (card) {
-        revealedHash.current = location.hash;
-        setExpandedCard(card.id);
-        frame = requestAnimationFrame(() =>
-          document
-            .getElementById("card-" + card.local_account_id)
-            ?.scrollIntoView({ block: "start", behavior: "instant" }),
-        );
-      }
-    };
-    reveal();
-    window.addEventListener("hashchange", reveal);
-    return () => {
-      window.removeEventListener("hashchange", reveal);
-      cancelAnimationFrame(frame);
-    };
-  }, [cards]);
-  const money = (v: string | null) =>
+  const projection = useCardProjection(month);
+  useRevealCardFromHash(
+    cards,
+    useCallback((id: string) => setExpandedCard(id), []),
+  );
+  const money: Money = (v) =>
     hidden ? "••••" : v === null ? "Não informado" : formatted(v, "BRL");
   if (!cards.length) return null;
+  const rowById = new Map(overview.rows.map((r) => [r.id, r]));
   const totalLabel =
     overview.unknown === cards.length
       ? "A conferir"
@@ -98,15 +72,15 @@ export function CardsPanel({
         }
       >
         {!hidden &&
-          overview.rows
-            .filter((r) => r.share > 0)
-            .map((r) => (
+          overview.rows.map((r, i) =>
+            r.share > 0 ? (
               <span
                 key={r.id}
-                className={"h-full flex-none card-color-" + (overview.rows.indexOf(r) % 5)}
+                className={"h-full flex-none card-color-" + (i % 5)}
                 style={{ width: r.share + "%" }}
               />
-            ))}
+            ) : null,
+          )}
       </div>
       <p className="ds-caption text-xs">
         {overview.hasEstimates ? "Inclui estimativas. " : ""}
@@ -115,269 +89,172 @@ export function CardsPanel({
           : ""}
         Faturas e compras não são somadas duas vezes.
       </p>
-      {cards.map((c) => (
-        <details
+      {cards.map((c, i) => (
+        <CardRow
           key={c.id}
-          id={"card-" + c.local_account_id}
-          className="credit-account border-t border-border first:border-t-0"
+          card={c}
+          colorIndex={i}
+          summary={summaryView(rowById.get(c.id)!, money)}
           open={expandedCard === c.id}
-        >
-          <summary
-            className="credit-bank-summary flex cursor-pointer list-none items-center gap-3 py-3 after:opacity-60 after:content-['⌄'] [&::-webkit-details-marker]:hidden"
-            onClick={(event) => {
-              event.preventDefault();
-              setExpandedCard((old) => (old === c.id ? null : c.id));
-            }}
-          >
-            <span
-              className={"size-3 shrink-0 rounded-full card-color-" + (cards.indexOf(c) % 5)}
-              aria-hidden="true"
-            />
-            <span className="min-w-0 flex-1">
-              <strong className="block text-sm font-medium">
-                {c.name}
-                {c.last_four ? " · " + c.last_four : ""}
-              </strong>
-              <small className="block text-xs opacity-60">
-                {overview.rows.find((r) => r.id === c.id)!.source}
-                {overview.rows.find((r) => r.id === c.id)!.due_date
-                  ? " · " +
-                    brDate(overview.rows.find((r) => r.id === c.id)!.due_date!)
-                  : ""}
-              </small>
-            </span>
-            <strong className="text-sm font-medium whitespace-nowrap tabular-nums">
-              {overview.rows.find((r) => r.id === c.id)!.amount_cents === null
-                ? "—"
-                : money(overview.rows.find((r) => r.id === c.id)!.amount_cents)}
-            </strong>
-          </summary>
-          <div className="credit-bank-detail flex flex-col gap-3 pb-3">
-            {c.connected
-              ? (() => {
-                  const projBill = projection?.cards
-                    .find((p) => p.account_id === c.local_account_id)
-                    ?.months.find((m) => m.due_month === month);
-                  const firstBankBill = c.bills[0];
-                  const hasReviewBill = c.bills.some((b) => b.needs_review);
-                  if (projBill) {
-                    const isClosedBank =
-                      projBill.source === "bank" &&
-                      !projBill.provisional &&
-                      !hasReviewBill;
-                    const status = isClosedBank ? (
-                      <StatusChip tone="ok" label="Fechada" />
-                    ) : hasReviewBill && projBill.source === "bank" ? (
-                      <StatusChip tone="warn" label="A conferir" />
-                    ) : (
-                      <StatusChip tone="accent" label="Estimativa" />
-                    );
-                    const dueLabel = firstBankBill?.due_date
-                      ? brDate(firstBankBill.due_date)
-                      : c.projection
-                        ? brDate(c.projection.due_date)
-                        : null;
-                    const amount =
-                      hasReviewBill &&
-                      projBill.bank_cents === "0" &&
-                      projBill.cycle_cents === "0"
-                        ? "Conferir valor"
-                        : money(projBill.total_cents);
-                    return (
-                      <Bill
-                        title="Fatura do mês"
-                        amount={amount}
-                        status={status}
-                        sub={
-                          <>
-                            {projBill.source === "bank"
-                              ? "Informado pelo banco"
-                              : projBill.source === "cycle"
-                                ? "Estimado pelo ciclo"
-                                : "Banco e estimativa"}
-                            {dueLabel ? ` · vence ${dueLabel}` : ""}
-                            {projBill.provisional ? " · provisório" : ""}
-                            {projBill.purchase_count
-                              ? ` · ${projBill.purchase_count} compra(s)`
-                              : ""}
-                          </>
-                        }
-                      >
-                        {hasReviewBill && (
-                          <small className="block text-xs text-warn">
-                            O provedor retornou um valor que precisa de conferência
-                            no banco.
-                          </small>
-                        )}
-                      </Bill>
-                    );
-                  }
-                  if (firstBankBill) {
-                    return (
-                      <Bill
-                        title={
-                          "Fatura com vencimento em " +
-                          brDate(firstBankBill.due_date)
-                        }
-                        amount={
-                          firstBankBill.needs_review
-                            ? "Conferir valor"
-                            : money(firstBankBill.total_cents)
-                        }
-                        status={
-                          firstBankBill.needs_review ? (
-                            <StatusChip tone="warn" label="A conferir" />
-                          ) : (
-                            <StatusChip tone="ok" label="Fechada" />
-                          )
-                        }
-                        sub={
-                          firstBankBill.close_date
-                            ? "Fechamento: " + brDate(firstBankBill.close_date)
-                            : "Informada pelo banco"
-                        }
-                      >
-                        {firstBankBill.needs_review && (
-                          <small className="block text-xs text-warn">
-                            O provedor retornou um valor que precisa de conferência
-                            no banco.
-                          </small>
-                        )}
-                      </Bill>
-                    );
-                  }
-                  if (c.projection) {
-                    return (
-                      <Bill
-                        title={
-                          "Estimativa para " + brDate(c.projection.due_date)
-                        }
-                        amount={money(c.projection.total_cents)}
-                        status={
-                          c.projection.needs_review ? (
-                            <StatusChip tone="warn" label="A conferir" />
-                          ) : (
-                            <StatusChip tone="accent" label="Estimativa" />
-                          )
-                        }
-                        sub={
-                          <>
-                            Compras de {brDate(c.projection.start_date)} a{" "}
-                            {brDate(c.projection.close_date)} ·{" "}
-                            {c.projection.purchase_count} compra(s)
-                          </>
-                        }
-                      />
-                    );
-                  }
-                  return (
-                    <Bill
-                      title="Posição atual do cartão"
-                      amount={money(c.balance_cents)}
-                      status={
-                        <StatusChip tone="neutral" label="Posição atual" />
-                      }
-                      sub={
-                        c.credit_due_date
-                          ? "Vencimento informado: " + brDate(c.credit_due_date)
-                          : "Sem fatura fechada neste mês"
-                      }
-                    />
-                  );
-                })()
-              : c.manual_bill && (
-                  <Bill
-                    title="Fatura informada"
-                    amount={money(c.manual_bill.amount_cents)}
-                    status={
-                      <StatusChip
-                        tone={c.manual_bill.paid ? "ok" : "warn"}
-                        label={c.manual_bill.paid ? "Paga" : "Em aberto"}
-                      />
-                    }
-                    sub={<>Vencimento: {brDate(c.manual_bill.due_date)}</>}
-                  />
-                )}
-            {(() => {
-              const total = c.connected
-                ? c.credit_limit_cents
-                : c.manual_limit_cents;
-              if (total === null) return null;
-              const totalBig = BigInt(total);
-              const usedBig =
-                c.committed_credit_cents !== null
-                  ? BigInt(c.committed_credit_cents)
-                  : null;
-              const ratio =
-                totalBig > 0n && usedBig !== null
-                  ? Math.min(
-                      100,
-                      Math.max(0, Number((usedBig * 100n) / totalBig)),
-                    )
-                  : 0;
-              const tone =
-                ratio >= 90 ? "danger" : ratio >= 75 ? "warn" : "accent";
-              return (
-                <LimitBar
-                  usedLabel="Limite usado"
-                  usedValue={money(c.committed_credit_cents)}
-                  availableLabel="Disponível"
-                  availableValue={
-                    c.available_credit_cents !== null
-                      ? money(c.available_credit_cents)
-                      : undefined
-                  }
-                  totalLabel="Limite total"
-                  totalValue={money(total)}
-                  ratio={hidden ? 0 : ratio}
-                  tone={hidden ? "accent" : tone}
-                />
-              );
-            })()}
-            {c.credit_limits_review && (
-              <p className="ds-caption text-xs text-warn">
-                Os limites retornados precisam de conferência no banco.
-              </p>
-            )}
-            {c.bills_read_ok === false && (
-              <p className="ds-caption text-xs text-muted">
-                A consulta detalhada de faturas não ficou disponível nesta
-                leitura. Os dados anteriores foram preservados.
-              </p>
-            )}
-            {!c.connected && (
-              <ManualCardForm
-                key={c.id + month}
-                card={c}
-                month={month}
-                reader={reader}
-                onRefresh={onRefresh}
-              />
-            )}
-            {c.connected && (
-              <CycleForm
-                accountId={c.local_account_id}
-                cycle={c.cycle}
-                cycleSchedule={c.cycle_schedule}
-                creditDue={c.credit_due_date}
-                creditClose={c.credit_close_date}
-                reader={reader}
-                onRefresh={onRefresh}
-              />
-            )}
-            {c.connected && (
-              <Button
-                type="button"
-                onClick={() => onReview(c.local_account_id)}
-              >
-                Ver compras no Extrato
-              </Button>
-            )}
-          </div>
-        </details>
+          onToggle={() =>
+            setExpandedCard((old) => (old === c.id ? null : c.id))
+          }
+          bill={resolveCardBill(c, projection, month, money)}
+          money={money}
+          hidden={hidden}
+          month={month}
+          reader={reader}
+          onReview={onReview}
+          onRefresh={onRefresh}
+        />
       ))}
       </Panel>
     </div>
+  );
+}
+
+function CardRow({
+  card: c,
+  colorIndex,
+  summary,
+  open,
+  onToggle,
+  bill,
+  money,
+  hidden,
+  month,
+  reader,
+  onReview,
+  onRefresh,
+}: {
+  card: Card;
+  colorIndex: number;
+  summary: { meta: string; amount: string };
+  open: boolean;
+  onToggle: () => void;
+  bill: BillView | null;
+  money: Money;
+  hidden: boolean;
+  month: string;
+  reader: boolean;
+  onReview: (account: string) => void;
+  onRefresh: () => Promise<void>;
+}) {
+  return (
+    <details
+      id={"card-" + c.local_account_id}
+      className="credit-account border-t border-border first:border-t-0"
+      open={open}
+    >
+      <summary
+        className="credit-bank-summary flex cursor-pointer list-none items-center gap-3 py-3 after:opacity-60 after:content-['⌄'] [&::-webkit-details-marker]:hidden"
+        onClick={(event) => {
+          event.preventDefault();
+          onToggle();
+        }}
+      >
+        <span
+          className={"size-3 shrink-0 rounded-full card-color-" + (colorIndex % 5)}
+          aria-hidden="true"
+        />
+        <span className="min-w-0 flex-1">
+          <strong className="block text-sm font-medium">
+            {c.name}
+            {c.last_four ? " · " + c.last_four : ""}
+          </strong>
+          <small className="block text-xs opacity-60">{summary.meta}</small>
+        </span>
+        <strong className="text-sm font-medium whitespace-nowrap tabular-nums">
+          {summary.amount}
+        </strong>
+      </summary>
+      <div className="credit-bank-detail flex flex-col gap-3 pb-3">
+        {bill && <CardBill bill={bill} />}
+        <CardLimit card={c} money={money} hidden={hidden} />
+        {c.credit_limits_review && (
+          <p className="ds-caption text-xs text-warn">
+            Os limites retornados precisam de conferência no banco.
+          </p>
+        )}
+        {c.bills_read_ok === false && (
+          <p className="ds-caption text-xs text-muted">
+            A consulta detalhada de faturas não ficou disponível nesta
+            leitura. Os dados anteriores foram preservados.
+          </p>
+        )}
+        {!c.connected && (
+          <ManualCardForm
+            key={c.id + month}
+            card={c}
+            month={month}
+            reader={reader}
+            onRefresh={onRefresh}
+          />
+        )}
+        {c.connected && (
+          <CycleForm
+            accountId={c.local_account_id}
+            cycle={c.cycle}
+            cycleSchedule={c.cycle_schedule}
+            creditDue={c.credit_due_date}
+            creditClose={c.credit_close_date}
+            reader={reader}
+            onRefresh={onRefresh}
+          />
+        )}
+        {c.connected && (
+          <Button type="button" onClick={() => onReview(c.local_account_id)}>
+            Ver compras no Extrato
+          </Button>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function CardBill({ bill }: { bill: BillView }) {
+  return (
+    <Bill
+      title={bill.title}
+      amount={bill.amount}
+      status={<StatusChip tone={bill.status.tone} label={bill.status.label} />}
+      sub={bill.sub}
+    >
+      {bill.reviewNote && (
+        <small className="block text-xs text-warn">
+          O provedor retornou um valor que precisa de conferência no banco.
+        </small>
+      )}
+    </Bill>
+  );
+}
+
+function CardLimit({
+  card,
+  money,
+  hidden,
+}: {
+  card: Card;
+  money: Money;
+  hidden: boolean;
+}) {
+  const limit = resolveLimit(card);
+  if (!limit) return null;
+  return (
+    <LimitBar
+      usedLabel="Limite usado"
+      usedValue={money(card.committed_credit_cents)}
+      availableLabel="Disponível"
+      availableValue={
+        card.available_credit_cents !== null
+          ? money(card.available_credit_cents)
+          : undefined
+      }
+      totalLabel="Limite total"
+      totalValue={money(limit.total)}
+      ratio={hidden ? 0 : limit.ratio}
+      tone={hidden ? "accent" : limit.tone}
+    />
   );
 }
 
@@ -412,12 +289,36 @@ function Bill({
   );
 }
 
-// Vencimento − N dias, em UTC puro (mesma convenção T12:00:00Z do app).
-function minusDays(isoDate: string, days: number): string {
-  const d = new Date(isoDate + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() - days);
-  return d.toISOString().slice(0, 10);
+function ScheduledChange({
+  scheduled,
+  reader,
+  busy,
+  onCancel,
+}: {
+  scheduled: NonNullable<NonNullable<Card["cycle_schedule"]>["scheduled"]>;
+  reader: boolean;
+  busy: boolean;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="ds-caption text-xs opacity-60 flex flex-col gap-2" role="status">
+      <p>
+        Mudança agendada: a partir de {brDate(scheduled.valid_from)} o
+        cartão passa a fechar dia {scheduled.closing_day} e vencer dia{" "}
+        {scheduled.due_day}.
+        {scheduled.first_close_date && scheduled.first_due_date
+          ? ` A primeira fatura no novo ciclo fecha em ${brDate(scheduled.first_close_date)} e vence em ${brDate(scheduled.first_due_date)}.`
+          : ""}
+      </p>
+      {!reader && (
+        <Button type="button" onClick={onCancel} disabled={busy}>
+          Cancelar mudança
+        </Button>
+      )}
+    </div>
+  );
 }
+
 function CycleForm({
   accountId,
   cycle,
@@ -428,8 +329,8 @@ function CycleForm({
   onRefresh,
 }: {
   accountId: string;
-  cycle: Cards[number]["cycle"];
-  cycleSchedule: Cards[number]["cycle_schedule"];
+  cycle: Card["cycle"];
+  cycleSchedule: Card["cycle_schedule"];
   creditDue: string | null;
   creditClose: string | null;
   reader: boolean;
@@ -442,32 +343,12 @@ function CycleForm({
   // retornou: vencimento do cartão; fechamento do banco quando há, senão
   // estima vencimento − 10 dias (a pessoa confirma; nada grava sozinho).
   const scheduled = cycleSchedule?.scheduled ?? null;
-  const dueDefault =
-    cycleSchedule?.open_due_date ??
-    cycle?.effective_due_date ??
-    creditDue ??
-    "";
-  const closeEstimated = !cycle && !creditClose && creditDue !== null;
-  const closeDefault =
-    cycleSchedule?.open_close_date ??
-    cycle?.effective_close_date ??
-    creditClose ??
-    (creditDue ? minusDays(creditDue, 10) : "");
-  // Mensagem de sucesso conforme a ação devolvida pelo servidor.
-  function successMessage(result: {
-    action?: string;
-    valid_from?: string | null;
-    first_close_date?: string | null;
-    first_due_date?: string | null;
-  }): string {
-    if (result.action === "schedule" || result.action === "replace_future")
-      return `Mudança agendada a partir de ${brDate(result.valid_from ?? "")}. A primeira fatura no novo ciclo fecha em ${brDate(result.first_close_date ?? "")} e vence em ${brDate(result.first_due_date ?? "")}.`;
-    if (result.action === "cancel_future")
-      return "Mudança cancelada. O ciclo atual continua valendo.";
-    if (result.action === "unchanged")
-      return "Nada mudou: esse já é o ciclo do cartão.";
-    return "Ciclo salvo.";
-  }
+  const { dueDefault, closeDefault, closeEstimated } = cycleDefaults(
+    cycle,
+    cycleSchedule,
+    creditDue,
+    creditClose,
+  );
   async function submit(closeDate: string, dueDate: string) {
     if (busy) return;
     setBusy(true);
@@ -488,7 +369,7 @@ function CycleForm({
       // Sucesso do POST é definitivo assim que o servidor responde ok. A
       // atualização da tela (onRefresh) é um passo separado: se falhar, o
       // ciclo já foi salvo, só a tela não recarregou.
-      setMessage(successMessage(result));
+      setMessage(cycleSuccessMessage(result));
       try {
         await onRefresh();
       } catch {
@@ -524,30 +405,15 @@ function CycleForm({
   return (
     <Collapsible
       defaultOpen={!cycle && creditDue !== null && !reader}
-      summary={
-        cycle
-          ? `Ciclo informado: fecha dia ${cycle.closing_day} · vence dia ${cycle.due_day}`
-          : creditDue !== null
-            ? "Confirmar fechamento e vencimento sugeridos pelo banco"
-            : "Informar fechamento e vencimento"
-      }
+      summary={cycleSummary(cycle, creditDue)}
     >
       {scheduled && (
-        <div className="ds-caption text-xs opacity-60 flex flex-col gap-2" role="status">
-          <p>
-            Mudança agendada: a partir de {brDate(scheduled.valid_from)} o
-            cartão passa a fechar dia {scheduled.closing_day} e vencer dia{" "}
-            {scheduled.due_day}.
-            {scheduled.first_close_date && scheduled.first_due_date
-              ? ` A primeira fatura no novo ciclo fecha em ${brDate(scheduled.first_close_date)} e vence em ${brDate(scheduled.first_due_date)}.`
-              : ""}
-          </p>
-          {!reader && (
-            <Button type="button" onClick={cancelScheduled} disabled={busy}>
-              Cancelar mudança
-            </Button>
-          )}
-        </div>
+        <ScheduledChange
+          scheduled={scheduled}
+          reader={reader}
+          busy={busy}
+          onCancel={cancelScheduled}
+        />
       )}
       {!reader && (
         <form
@@ -610,7 +476,7 @@ function ManualCardForm({
   reader,
   onRefresh,
 }: {
-  card: Cards[number];
+  card: Card;
   month: string;
   reader: boolean;
   onRefresh: () => Promise<void>;
