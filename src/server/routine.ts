@@ -311,7 +311,8 @@ export async function checkItemTx(
   if (!item || item.version !== input.version)
     throw new UserError("O item mudou no outro aparelho. Atualize sua lista.");
   const planned = item.planned_cents === null ? null : BigInt(item.planned_cents);
-  const status = planPaymentStatus(input.status, planned, amount);
+  // Conciliação pode encerrar a obrigação pelo valor efetivamente negociado.
+  const status = input.event_id ? input.status : planPaymentStatus(input.status, planned, amount);
   if (status === "partial" && planned !== null && planned > 0n && amount === 0n)
     throw new UserError("Informe um valor maior que zero ou deixe em aberto.");
   let otherAccountAllowed = false;

@@ -70,10 +70,11 @@ function CheckForm({ selected, hidden, action, onClose, onSaved }: CheckFormProp
       onSubmit={(e) => {
         const v = formValues(e);
         void action.work(async () => {
+          const payment = v.amount?.trim() ? inputCents(v.amount) : null;
           await api("routine/check", {
             id: selected.id,
             version: selected.version,
-            status,
+            status: planPaymentStatus(status, planned, payment),
             amount: v.amount || null,
             date: v.date || null,
             event_id: v.event_id || null,
