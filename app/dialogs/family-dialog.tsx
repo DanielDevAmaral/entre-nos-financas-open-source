@@ -37,10 +37,13 @@ export function FamilyDialog({
       ref={dialog}
       className="ui-dialog-backdrop fixed inset-0 m-0 hidden h-dvh max-h-none w-screen max-w-none items-center justify-center bg-transparent p-4 text-ink backdrop:bg-black/45 backdrop:backdrop-blur-[2px] open:flex"
       onCancel={(event) => {
-        if (busy) event.preventDefault();
-        else onClose();
+        event.preventDefault();
+        if (!busy) onClose();
       }}
-      onClose={onClose}
+      onClose={() => {
+        // close() fires later, after the parent can have opened another dialog.
+        if (open && !dialog.current?.open) onClose();
+      }}
       onClick={(e) => {
         if (e.target === dialog.current && !busy) onClose();
       }}
