@@ -8,7 +8,7 @@ Primeiro publique uma instalação própria em HTTPS, conforme [Hospedagem](HOSP
 2. Toque em **Compartilhar → Adicionar à Tela de Início**.
 3. Confirme o nome e, se disponível, **Abrir como app**.
 4. Abra pelo ícone instalado.
-5. Em **Perfil → Notificações**, toque em **Ativar neste aparelho** e permita o envio.
+5. Em **Nosso espaço → Notificações**, toque em **Ativar neste aparelho** e permita o envio.
 6. Toque em **Enviar teste** e confira a exibição. Repita no aparelho da outra pessoa.
 
 Web Push requer iOS/iPadOS 16.4 ou posterior e a instalação na Tela de Início. O aceite do serviço de push não comprova exibição física; confira Foco e os ajustes do sistema se o teste não aparecer.

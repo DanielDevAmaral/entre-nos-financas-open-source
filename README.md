@@ -9,11 +9,13 @@ Aplicação de finanças para casais, pensada para o celular, com instalação c
 
 ## Funcionalidades
 
-- **Mês:** entradas previstas, custos fixos/variáveis, cartões, objetivos e gráfico por categoria. Marcar pago/recebido acompanha o plano sem duplicar movimentos.
-- **Movimentos:** totais confirmados, busca, filtros e histórico por dia. Transferências próprias e pagamentos de fatura são separados do consumo.
-- **Futuro:** posições e movimentos de investimentos com valores conhecidos, sem inventar cotação ou rentabilidade.
+- **Agora** (tela inicial): o mês escolhido, com entradas previstas, contas fixas, gastos do dia a dia e cartões. Marcar pago/recebido acompanha o plano sem duplicar movimentos.
+- **Extrato:** o histórico do que já entrou e saiu, com busca, filtros e itens a conferir. Transferências próprias e pagamentos de fatura são separados do consumo.
+- **Hábitos:** o que entra, o que sai e para onde o dinheiro vai, mês a mês (contas fixas e dia a dia).
+- **Planos:** quanto deve sobrar até o próximo salário, metas e reservas, e um simulador para testar mudanças antes de decidir.
 - **Judite:** consultas locais e integração opcional com IA externa/RAG dos meses disponíveis. Alterações geram uma prévia para confirmação.
-- **Personalização:** foto, cor, tema e disposição dos cards por usuário; tour curto no primeiro acesso.
+- **Nosso espaço** (pela sua foto): perfil, casal, contas e cartões, contas fixas, categorias, notificações, privacidade e instalação do app.
+- **Personalização:** foto, cor, tema e disposição dos cards por usuário; tour curto no primeiro acesso, que pode ser revisto em **Nosso espaço → Meu perfil**.
 - **Famílias:** acessos individuais, permissões e isolamento. Novas famílias somente por administrador designado, sem inscrição pública.
 - **Lembretes:** Web Push por aparelho, com teste; a entrega depende de instalação, permissões, navegador e sistema.
 - **Histórico opcional:** adaptadores PDF/CSV/XLSX e Meu Pluggy em leitura, com revisão e proteção contra repetições. Layouts e cobertura variam.
@@ -55,12 +57,13 @@ Abra **http://127.0.0.1:3210**. Para desenvolvimento: `npm run dev`. O servidor 
 ## Onboarding, passo a passo
 
 1. **Crie o espaço:** informe nome, e-mail e senha de pelo menos 12 caracteres. Não existe senha padrão.
-2. **Adicione a outra pessoa:** em Perfil → Nosso casal, crie um acesso individual de edição ou leitura. Entregue a senha por canal privado.
-3. **Planeje o mês:** escolha o período na faixa do mês. Use o **+** para entradas, gastos e edição da tela; informe categorias e vencimentos.
-4. **Acompanhe as contas:** marque pago/recebido e registre o que aconteceu fora do plano. Revise evidências antes de confirmar movimentos.
-5. **Personalize:** escolha foto, cor, tema e ordem dos cards. As preferências acompanham a conta.
-6. **Use a Judite:** informe o período na mensagem. As consultas locais funcionam sem compartilhar dados com um provedor de IA.
-7. **Instale no celular:** depois de hospedar em HTTPS, adicione à Tela de Início e ative/teste notificações em cada aparelho.
+2. **Adicione a outra pessoa:** toque na sua foto para abrir **Nosso espaço** e, em **Nosso casal**, crie um acesso individual de edição ou leitura. Entregue a senha por canal privado.
+3. **Planeje o mês em Agora:** escolha o mês no topo da tela. Use o **+** para entradas, gastos e edição da tela; informe categorias e vencimentos.
+4. **Acompanhe as contas:** em **Agora**, marque pago/recebido e registre o que aconteceu fora do plano. Confira o histórico em **Extrato** e revise evidências antes de confirmar movimentos.
+5. **Veja hábitos e planos:** **Hábitos** mostra para onde o dinheiro vai; **Planos** mostra quanto deve sobrar até o próximo salário e cuida de metas e reservas.
+6. **Personalize:** em **Nosso espaço → Meu perfil**, escolha foto, cor e tema; a ordem dos cards se edita pelo **+** em **Agora**. As preferências acompanham a conta.
+7. **Use a Judite:** informe o período na mensagem. As consultas locais funcionam sem compartilhar dados com um provedor de IA.
+8. **Instale no celular:** depois de hospedar em HTTPS, adicione à Tela de Início (**Nosso espaço → Instalar o app**) e ative/teste em **Nosso espaço → Notificações** em cada aparelho.
 
 [Onboarding completo →](docs/ONBOARDING.md) · [iPhone, Android e desktop →](docs/PWA.md)
 
