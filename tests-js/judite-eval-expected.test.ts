@@ -7,7 +7,8 @@ import type { Identity } from "../src/server/auth.ts";
 import { readCategorySpend } from "../src/server/insights.ts";
 import { runTool, type ToolContext } from "../src/server/judite-tools.ts";
 import { readState } from "../src/server/state.ts";
-import { B_EMPTY_BACK, E, SCENARIOS, ym } from "../scripts/judite-eval-scenarios.ts";
+import { settledToday } from "../src/server/bank-settled.ts";
+import { B_EMPTY_BACK, E, SCENARIOS, day, ym } from "../scripts/judite-eval-scenarios.ts";
 
 // Cada esperado das perguntas do eval foi escrito à mão (com a conta ao lado
 // em scripts/judite-eval-scenarios.ts). Aqui o código de produção precisa
@@ -82,9 +83,13 @@ test("B: maiores gastos do mês passado e Pix sem nome nem CPF", async () => {
 });
 
 test("B: contas fixas e cartões do mês", async () => {
-  const fixed = (await run("B", { name: "contas_fixas" })) as { contas: { nome: string; valor_cents: string; situacao: string }[] };
+  const fixed = (await run("B", { name: "contas_fixas" })) as { contas: { nome: string; vencimento: string; valor_cents: string; situacao: string }[] };
   const bill = (n: string) => fixed.contas.find((c) => c.nome === n)!;
-  assert.deepEqual([bill("Aluguel").valor_cents, bill("Aluguel").situacao], ["180000", "atrasada"]);
+  const dueDay = day(0, 1);
+  const rent = bill("Aluguel");
+  assert.deepEqual([rent.vencimento, rent.valor_cents, rent.situacao], [
+    dueDay, "180000", dueDay < settledToday() ? "atrasada" : "pendente",
+  ]);
   assert.equal(bill("Internet").valor_cents, "12000");
   assert.equal(bill("Escola").valor_cents, "95000");
   const cards = (await run("B", { name: "cartoes" })) as { cartoes: { cartao: string; faturas: { vencimento_mes: string; total_cents: string }[] }[] };
@@ -94,10 +99,13 @@ test("B: contas fixas e cartões do mês", async () => {
 });
 
 test("B: falta_pagar junta contas, faturas e atrasos sem contar compra do cartão duas vezes", async () => {
-  type Item = { nome: string; tipo: string; valor_cents: string; situacao: string };
+  type Item = { nome: string; tipo: string; vencimento: string; valor_cents: string; situacao: string };
   const r = (await run("B", { name: "falta_pagar" })) as { itens: Item[]; total_cents: string; atrasadas_cents: string; atrasadas: number };
   const item = (nome: string) => r.itens.filter((i) => i.nome === nome);
-  assert.deepEqual(item("Aluguel").map((i) => [i.valor_cents, i.situacao]), [["180000", "atrasada"]]);
+  const dueDay = day(0, 1);
+  assert.deepEqual(item("Aluguel").map((i) => [i.vencimento, i.valor_cents, i.situacao]), [
+    [dueDay, "180000", dueDay < settledToday() ? "atrasada" : "a vencer"],
+  ]);
   assert.equal(item("Internet")[0]?.valor_cents, "12000");
   assert.equal(item("Escola")[0]?.valor_cents, "95000");
   // A compra parcelada e a da loja estão DENTRO da fatura: nenhuma aparece de novo.

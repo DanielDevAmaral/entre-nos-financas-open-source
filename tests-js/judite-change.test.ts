@@ -58,8 +58,12 @@ test("F03: pagar tudo no dia 5 não muda o custo; o caixa vem comparado de forma
   assert.equal(out.caixa.sem_dia_a_dia, true);
   assert.equal(out.caixa.padrao_atual.dias.length, 4);
   assert.equal(out.caixa.meses.length, 3);
-  // O total do mês é o mesmo nas duas versões: no fim do mês o saldo não muda; o menor saldo pode mudar.
-  for (const m of out.caixa.meses) assert.ok(Number(m.diferenca_cents) <= 0, `${m.mes}: pagar tudo de uma vez não pode subir o menor saldo`);
+  // Concentrar pode adiantar ou adiar parte dos pagamentos, dependendo do calendário.
+  for (const m of out.caixa.meses) {
+    assert.equal(BigInt(m.diferenca_cents), BigInt(m.menor_saldo_depois_cents) - BigInt(m.menor_saldo_antes_cents));
+    assert.ok(m.dia_antes.startsWith(m.mes));
+    assert.ok(m.dia_depois.startsWith(m.mes));
+  }
   assert.deepEqual(await counts(), before);
 });
 
