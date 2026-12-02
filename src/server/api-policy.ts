@@ -116,6 +116,11 @@ const writes = new Set([
   "categories/tags/delete",
   "budgets",
   "events",
+  "events/rename",
+  "events/cancel",
+  "events/restore",
+  "events/kind",
+  "accounts/rename",
   "members",
   "imports/preview",
 ]);
